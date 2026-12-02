@@ -60,12 +60,7 @@ window.firebaseUploadScore = async function(st) {
       activeTitle:   window.NLSecurity ? NLSecurity.clip(activeTitleText, 80) : activeTitleText,
       activeTitleId: st.activeTitle || '',
       titlePos:      achObj?.title?.position || '',
-      firstLogin:  st.firstOpenTs || Date.now(),
-      updated:     Date.now(),
-      // Für Seltenheits-Berechnung
-      allBadges:       (st.unlockedBadges||[]).map(b=>b.name).slice(0,60),
-      allAchievements: (st.unlockedAchievements||[]).map(a=>a.id).slice(0,60),
-      // Für alle sichtbar
+      updated:       Date.now(),
       streakFactor:    st.streakFactor    || 0,
       streakMax:       st.streakMax       || 0,
       activityPos:     st.activityPos     || 20,
@@ -73,22 +68,7 @@ window.firebaseUploadScore = async function(st) {
       weeklyCount:     Object.keys(st.weeklyDone||{}).length,
       officeMapStreak: st.officeMapStreak || 0,
       officeMapTotal:  st.officeMapTotal  || 0,
-      // Admin
-      streakFreezes:      freezesRem,
-      streakFrozen:       st.streakFrozen || false,
-      dailyDoneToday:     !!(st.dailyDone||{})[todayStr],
-      weeklyDoneThisWeek: !!(st.weeklyDone||{})[weekKey],
-      modulDailyCount:    st.modulDailyCount  || 0,
-      modulWeeklyCount:   st.modulWeeklyCount || 0,
-      schoolDayCount:     Object.values(st.schoolDays||{}).filter(Boolean).length,
-      absenceCount:       (st.absences||[]).length,
-totalOpenCount:     st.totalOpenCount || 1,
-      surveyDone:         st.surveyDone     || false,
-      avgClicksPerDay:    st.totalOpenCount > 0
-                          ? Math.round((st.totalClickCount||0)/(st.totalOpenCount||1)) : 0,
-      lastCodeTs,
-      introCompleted: st.introCompleted || false,
-      allTitles,
+      updated:         Date.now()
     });
   } catch(e) { console.warn('Firebase Upload Fehler:', e); }
 };
@@ -114,8 +94,7 @@ window.firebaseGetAllUsers = async function() {
 
 /** Admin: User aus RTDB löschen */
 window.firebaseDeleteUser = async function(name) {
-  const own = !!(window.NLSecurity && NLSecurity.consumeOwnKeyDelete(name));
-  if (!_adminOk() && !own) throw new Error('Keine Berechtigung');
+  if (!_adminOk()) throw new Error('Keine Berechtigung');
   await _db.ref('leaderboard/' + _fbKey(name)).remove();
 };
 
@@ -222,7 +201,8 @@ window.firebaseTestTimelineWrite = async function() {
 /** Timeline: Letzte N Ereignisse laden */
 window.firebaseGetTimeline = async function(limit = 300) {
   try {
-    const snap = await _db.ref('timeline').once('value');
+    const cap = Math.min(200, Math.max(1, Number(limit) || 50));
+    const snap = await _db.ref('timeline').orderByChild('ts').limitToLast(cap).once('value');
     const data = snap.val();
     if (!data) return [];
     const items = Object.values(data)

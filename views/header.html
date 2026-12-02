@@ -16,8 +16,14 @@
       </div>
       <span class="rank-badge" id="headerRank">🌱 Praktikantin</span>
     </div>
+    <div class="kohle-chip">
+      <span class="kohle-chip-label">🪨 Kohle</span>
+      <strong id="kohleDisplay">0</strong>
+      <button type="button" id="kohleKioskLink" class="kohle-kiosk-link" hidden onclick="openKioskFromHeader()">Zum Kiosk</button>
+    </div>
     <div class="plb plb-0" id="prestigeLvlBadge" data-tip="Prestige Level: 0 – Standard">–</div>
     <div class="mlb" id="moduleBadge" data-tip="Kein Modul">–</div>
+    <button class="gear-btn" onclick="nlSignIn()" title="Anmelden">🔑</button>
     <button class="gear-btn" onclick="openSettings()" title="Einstellungen">⚙️</button>
   </div>
 </header>

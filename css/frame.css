@@ -36,6 +36,10 @@ html.light-mode header { background:rgba(240,246,255,0.96); }
 .header-user { text-align:right; }
 .username-wrap { display:flex;align-items:center;gap:7px;justify-content:flex-end; }
 .header-user .username { font-weight:800;font-size:1.28rem;color:var(--prestige-color);letter-spacing:0.02em;text-shadow:0 0 14px var(--prestige-glow);transition:color .5s,text-shadow .5s;font-family:var(--font-main); }
+.kohle-chip { display:flex; flex-direction:column; align-items:flex-end; gap:2px; min-width:88px; padding:6px 10px; border-radius:12px; background:rgba(255,255,255,0.04); border:1px solid var(--card-border); }
+.kohle-chip-label { font-size:0.62rem; letter-spacing:0.08em; text-transform:uppercase; color:var(--text-muted); font-weight:700; }
+.kohle-chip strong { font-family:var(--font-accent); font-size:1.15rem; line-height:1; color:#e8c96b; }
+.kohle-kiosk-link { border:none; background:transparent; color:var(--prestige-color); font-family:var(--font-main); font-size:0.68rem; font-weight:800; cursor:pointer; padding:0; text-decoration:underline; }
 .header-title-pill { background:linear-gradient(135deg,rgba(232,201,107,0.18),rgba(201,168,76,0.08));border:1px solid rgba(201,168,76,0.50);color:var(--title-color);font-size:0.68rem;font-weight:700;padding:2px 9px;border-radius:50px;white-space:nowrap;letter-spacing:0.03em;text-shadow:0 0 8px var(--title-glow);font-family:var(--font-main); }
 .rank-badge { display:inline-flex;align-items:center;gap:4px;background:linear-gradient(90deg,rgba(90,106,138,0.5),var(--prestige-color));color:var(--navy);font-size:0.68rem;font-weight:800;padding:2px 10px;border-radius:50px;text-transform:uppercase;letter-spacing:0.06em;transition:background .5s;font-family:var(--font-main); }
 .plb { position:relative;display:flex;align-items:center;justify-content:center;border-radius:50%;font-weight:900;color:#fff;cursor:default;flex-shrink:0;transition:all .5s; }

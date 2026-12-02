@@ -241,8 +241,16 @@ function equippedId(category) {
 }
 
 function updateKioskTabLabel() {
+  const open = isKioskUnlocked();
   const lock = document.getElementById('kioskTabLock');
-  if (lock) lock.textContent = isKioskUnlocked() ? '' : ' 🔒';
+  if (lock) lock.textContent = open ? '' : ' 🔒';
+  const link = document.getElementById('kohleKioskLink');
+  if (link) link.hidden = !open;
+}
+
+function openKioskFromHeader() {
+  const btn = document.getElementById('kioskTabBtn');
+  if (typeof switchTab === 'function') switchTab('kiosk', btn);
 }
 
 function renderKiosk() {

@@ -905,11 +905,13 @@ function closeLevelUpModal() {
 }
 
 function _showAchievementModalNow(ach) {
+  const xp = Number(ach.xp) || 0;
+  const kohle = ach.kohle !== undefined ? ach.kohle : kohleFromXp(xp);
   document.getElementById('achModalIcon').textContent  = ach.emoji;
   document.getElementById('achModalTitle').textContent = ach.name;
   document.getElementById('achModalDesc').textContent  =
-    ach.xp > 0
-      ? `${ach.desc} (+${ach.xp.toLocaleString('de-DE')} XP)`
+    xp > 0
+      ? `${ach.desc} (${rewardLabel(xp, kohle)})`
       : ach.desc;
   openModal('achievementModal');
   setTimeout(() => document.getElementById('achievementModal')?.focus(), 50);
@@ -1797,7 +1799,7 @@ function processHistory() {
 
   const lastD  = new Date(state.activityLastProcessed + 'T12:00:00');
   const todayD = new Date(today                       + 'T12:00:00');
-  const diff   = daysBetween(lastD, todayD);
+  const diff   = Math.min(120, Math.max(0, daysBetween(lastD, todayD)));
 
   for (let i = 1; i <= diff; i++) {
     const d = new Date(lastD);
@@ -1995,7 +1997,9 @@ if (found.badge) {
     if (found.badge) state.adminCodeBadges.push(found.badge.name);
   }
 
-  _showCodeFeedback(fb, 'success', found.msg);
+  if (!(found.badge && !found.adminOnly)) {
+    _showCodeFeedback(fb, 'success', `${found.msg} ${rewardLabel(gained.xp, gained.kohle)}`.trim());
+  }
   if (input) input.value = '';
 
   const newAchs    = checkAchievements();
@@ -2007,7 +2011,8 @@ if (found.badge) {
       emoji: found.badge.emoji,
       name:  found.badge.name,
       desc:  found.badge.desc,
-      xp:    found.xp
+      xp:    gained.xp,
+      kohle: gained.kohle
     }});
   }
   scheduleModals(gainedRanks, newAchs);
@@ -4197,13 +4202,7 @@ function saveSettings() {
       window.firebaseLogTimeline({ name: oldName, xp: 0, title: `→ ${newName}`, label: 'Umbenennung', type: 'rename' });
     }
     state.name = newName;
-    saveState(); // Schreibt neuen Eintrag mit neuem Namen
-    NLSecurity.permitOwnKeyDelete(oldName);
-    if (typeof window.firebaseDeleteUser === 'function') {
-      window.firebaseDeleteUser(oldName).catch(e => console.warn('[Rename] Delete old entry:', e));
-    }
-    // Auch im Archiv prüfen und ggf. umbenennen
-    if (typeof window.firebaseSetInactive === 'undefined') {} // kein Archiv-Eintrag erwartet
+    saveState();
   } else {
     state.name = newName;
     saveState();
@@ -5227,7 +5226,10 @@ function importSave() {
   const raw = (document.getElementById('importCode')?.value||'').trim();
   if (!raw) { showToast('⚠️ Bitte einen Backup-Code einfügen.'); return; }
   try {
-    const p = migrateStoredSecrets(JSON.parse(decodeURIComponent(escape(atob(raw)))));
+    const parsed = JSON.parse(decodeURIComponent(escape(atob(raw))));
+    const check = NLSecurity.validateImport(parsed);
+    if (!check.ok) { showToast('❌ ' + check.error); return; }
+    const p = migrateStoredSecrets(parsed);
     if (!p.name) throw new Error('Kein Name');
 
     state = {

@@ -4,9 +4,6 @@
 (function (root) {
   'use strict';
 
-  const ADMIN_HASH = '246e6785c2fec4674ea04ab63bed77f1b220995d9f878b9a5e9b4bf2eb6aec10';
-  const SUPER_HASH = '8f2a9499521df7f545a24172694624e9b872d75d24a148118e23d78c0fc9b5b3';
-
   function rotr(n, s) { return (n >>> s) | (n << (32 - s)); }
 
   /** SHA-256, UTF-8, synchron. Funktioniert auch beim Öffnen per file://. */
@@ -165,6 +162,37 @@ function safeEmoji(value) {
     return next;
   }
 
+  function validateImport(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, error: 'Format' };
+    if (raw._isAdmin || raw._isSuperAdmin || raw.role || raw.uid || raw.admin) {
+      return { ok: false, error: 'Privilegierte Felder sind im Import nicht erlaubt.' };
+    }
+    const name = cleanName(raw.name || '');
+    if (!name) return { ok: false, error: 'Name fehlt oder ist ungültig.' };
+    const xp = num(raw.xp, 0, 5000000, -1);
+    const totalXP = num(raw.totalXP, 0, 5000000, -1);
+    if (xp < 0 || totalXP < 0) return { ok: false, error: 'XP liegt außerhalb des erlaubten Bereichs.' };
+    const lists = ['usedCodes', 'unlockedBadges', 'unlockedAchievements', 'logbuch', 'absences', 'ownedCosmetics'];
+    for (const key of lists) {
+      if (raw[key] !== undefined && !Array.isArray(raw[key])) return { ok: false, error: key + ' muss eine Liste sein.' };
+      if (Array.isArray(raw[key]) && raw[key].length > 500) return { ok: false, error: key + ' ist zu lang.' };
+    }
+    return {
+      ok: true,
+      value: {
+        name,
+        xp,
+        totalXP,
+        kohle: num(raw.kohle, 0, 5000000, Math.floor(totalXP / 10)),
+        prestige: num(raw.prestige, 0, 5, 0),
+        gender: raw.gender === 'male' ? 'male' : 'female',
+        module: clip(String(raw.module || ''), 80),
+        theme: raw.theme === 'light' ? 'light' : 'dark',
+        fontCombo: num(raw.fontCombo, 1, 3, 1)
+      }
+    };
+  }
+
   function sanitizeLeaderEntry(entry) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
     const out = {};
@@ -229,8 +257,10 @@ function safeEmoji(value) {
     'streakFreezes', 'modulDailyCount', 'modulWeeklyCount', 'schoolDayCount', 'absenceCount',
     'totalOpenCount', 'avgClicksPerDay', 'lastCodeTs', 'firstLogin', 'updated', 'inactiveSince', 'kohle'
   ]);
+  let _claims = { admin: false, super: false, uid: '' };
   let adminLevel = 0;
-  let ownDeleteName = '';
+  const ADMIN_HASH = '246e6785c2fec4674ea04ab63bed77f1b220995d9f878b9a5e9b4bf2eb6aec10';
+  const SUPER_HASH = '8f2a9499521df7f545a24172694624e9b872d75d24a148118e23d78c0fc9b5b3';
 
   function tryAdminCode(raw) {
     const digest = sha256(String(raw ?? ''));
@@ -238,19 +268,36 @@ function safeEmoji(value) {
     if (eqHash(digest, ADMIN_HASH)) { adminLevel = 1; return 'admin'; }
     return '';
   }
-  function lockAdmin() { adminLevel = 0; ownDeleteName = ''; }
-  function isAdmin() { return adminLevel >= 1; }
-  function isSuper() { return adminLevel >= 2; }
-  function permitOwnKeyDelete(name) { ownDeleteName = String(name || ''); }
-  function consumeOwnKeyDelete(name) {
-    if (ownDeleteName && ownDeleteName === name) { ownDeleteName = ''; return true; }
-    return false;
+  function lockAdmin() { adminLevel = 0; }
+  function isAdmin() { return adminLevel >= 1 || _claims.admin === true; }
+  function isSuper() { return adminLevel >= 2 || _claims.super === true; }
+  function currentUid() { return _claims.uid || ''; }
+
+  function bindAuthClaims() {
+    if (!root.firebase || typeof root.firebase.auth !== 'function') return;
+    root.firebase.auth().onIdTokenChanged(async (user) => {
+      if (!user) {
+        _claims = { admin: false, super: false, uid: '' };
+      } else {
+        try {
+          const token = await user.getIdTokenResult();
+          _claims = {
+            admin: token.claims.admin === true,
+            super: token.claims.super === true,
+            uid: user.uid
+          };
+        } catch (e) {
+          _claims = { admin: false, super: false, uid: user.uid };
+        }
+      }
+      if (typeof root.updateSessionChrome === 'function') root.updateSessionChrome();
+    });
   }
 
   root.NLSecurity = {
     sha256, esc, clip, num, cleanName, isSafeImage, safeEmoji, safePicValue, fillPic,
     packEntry, unpackEntry, migrateHash, sanitizeLeaderEntry, sanitizeTimelineItem,
-    sanitizeAnswers, sanitizeAvatar, tryAdminCode, lockAdmin, isAdmin, isSuper,
-    permitOwnKeyDelete, consumeOwnKeyDelete
+    sanitizeAnswers, sanitizeAvatar, validateImport, tryAdminCode, lockAdmin, isAdmin, isSuper, currentUid, bindAuthClaims
   };
+  bindAuthClaims();
 })(typeof globalThis !== 'undefined' ? globalThis : this);

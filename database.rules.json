@@ -3,39 +3,43 @@
     ".read": false,
     ".write": false,
     "leaderboard": {
-      ".read": true,
+      ".read": "auth != null",
       "$id": {
-        ".write": "!newData.exists() || (newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 80 && newData.child('xp').isNumber() && newData.child('xp').val() >= 0 && newData.child('xp').val() <= 5000000 && (!newData.child('kohle').exists() || (newData.child('kohle').isNumber() && newData.child('kohle').val() >= 0 && newData.child('kohle').val() <= 5000000)) && (!newData.child('profilePic').exists() || (newData.child('profilePic').isString() && newData.child('profilePic').val().length <= 200000)))"
+        ".write": false
       }
     },
-    "archiv": {
-      ".read": true,
-      "$id": {
-        ".write": "!newData.exists() || (newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 80 && newData.child('xp').isNumber() && newData.child('xp').val() >= 0 && newData.child('xp').val() <= 5000000)"
-      }
-    },
-    "umfrage": {
-      ".read": true,
-      "$id": {
-        ".write": "!newData.exists() || (newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 80 && newData.child('ts').isNumber())",
-        "answers": {
-          "$q": {
-            ".validate": "newData.isString() && newData.val().length <= 2000"
-          }
+    "users": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid == $uid || auth.token.admin == true)",
+        "profile": {
+          ".write": "auth != null && auth.uid == $uid && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 40 && !newData.child('xp').exists() && !newData.child('role').exists() && !newData.child('admin').exists()"
         }
       }
     },
-    "timeline": {
-      ".read": true,
+    "archiv": {
+      ".read": "auth != null && auth.token.admin == true",
       "$id": {
-        ".write": "!newData.exists() || (newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 40 && newData.child('ts').isNumber() && newData.child('title').isString() && newData.child('title').val().length <= 120 && newData.child('label').isString() && newData.child('label').val().length <= 80 && newData.child('type').isString() && newData.child('type').val().length <= 40)"
+        ".write": "auth != null && auth.token.admin == true && (!newData.exists() || (newData.child('name').isString() && newData.child('name').val().length <= 80))"
+      }
+    },
+    "umfrage": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid == $uid || auth.token.admin == true)",
+        ".write": "auth != null && auth.uid == $uid && newData.child('name').isString() && newData.child('name').val().length <= 40 && newData.child('ts').isNumber()"
+      }
+    },
+    "timeline": {
+      ".read": "auth != null && auth.token.super == true",
+      ".indexOn": ["ts"],
+      "$id": {
+        ".write": false
       }
     },
     "kiosk": {
       "items": {
-        ".read": true,
+        ".read": "auth != null",
         "$id": {
-          ".write": "!newData.exists() || (newData.child('id').val() == $id && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 40 && newData.child('desc').isString() && newData.child('desc').val().length <= 120 && newData.child('icon').isString() && newData.child('icon').val().length <= 16 && newData.child('price').isNumber() && newData.child('price').val() >= 0 && newData.child('price').val() <= 100000 && newData.child('visible').isBoolean() && newData.child('discountPercent').isNumber() && newData.child('discountPercent').val() >= 0 && newData.child('discountPercent').val() <= 90 && newData.child('discountPermanent').isBoolean() && newData.child('discountFrom').isString() && newData.child('discountFrom').val().length <= 40 && newData.child('discountTo').isString() && newData.child('discountTo').val().length <= 40)"
+          ".write": "auth != null && auth.token.admin == true && newData.child('id').val() == $id && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 40 && newData.child('price').isNumber() && newData.child('price').val() >= 0 && newData.child('price').val() <= 100000 && newData.child('discountPercent').isNumber() && newData.child('discountPercent').val() >= 0 && newData.child('discountPercent').val() <= 90 && newData.child('visible').isBoolean()"
         }
       }
     }
