@@ -1,0 +1,76 @@
+/* ══════════════════════════════════════════════════════════
+   1. CSS-VARIABLEN
+   ══════════════════════════════════════════════════════════ */
+:root {
+  --navy:           #0f1e3c;
+  --navy-light:     #162a52;
+  --navy-mid:       #1e3a6e;
+  --slate:          #2d4270;
+  --cream:          #f5f0e8;
+  --cream-dark:     #e8e0d0;
+  --text-light:     #d4c9b0;
+  --text-muted:     #8a9abf;
+  --success:        #3dba7a;
+  --error:          #e05555;
+  --warning:        #f59e0b;
+  --prestige-color: #7a8aac;
+  --prestige-glow:  rgba(120,138,172,0.18);
+  --card-bg:        rgba(22,42,82,0.88);
+  --card-border:    rgba(120,138,172,0.22);
+  --radius: 14px;
+  --shadow: 0 8px 32px rgba(0,0,0,0.35);
+  --font-main:   'Plus Jakarta Sans', sans-serif;
+  --font-accent: 'DM Sans', sans-serif;
+  --bg-base: #0f1e3c;
+  --bg-o1:   rgba(120,138,172,0.07);
+  --bg-o2:   rgba(30,58,110,0.60);
+  --title-color: #e8c96b;
+  --title-glow:  rgba(232,201,107,0.25);
+}
+html.light-mode {
+  --navy:        #edf2fb; --navy-light: #ffffff;  --navy-mid:   #d9e4f5;
+  --slate:       #b0c0de; --cream:      #1a2540;  --cream-dark: #2a3a5a;
+  --text-light:  #3a4e70; --text-muted: #5a6e9a;
+  --card-bg:     rgba(255,255,255,0.94);
+  --card-border: rgba(100,130,200,0.22);
+  --shadow:      0 8px 32px rgba(0,0,0,0.12);
+  --bg-base:     #dce8f8;
+  --bg-o1:       rgba(100,130,200,0.06);
+  --bg-o2:       rgba(180,200,240,0.30);
+}
+html.light-mode body { background: var(--bg-base); }
+
+/* Akkordeon Badge-Kategorien */
+.badge-section-toggle { cursor:pointer; user-select:none; }
+.badge-section-toggle::after { content:' ▾'; font-size:0.75rem; transition:transform .25s; display:inline-block; }
+.badge-section-toggle.collapsed::after { content:' ▸'; }
+.badge-section-body { overflow:hidden; transition:max-height .3s ease; }
+.badge-section-body.collapsed { display:none; }
+
+/* Browser-eigene Passwort-Anzeige-Icons unterdrücken */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear,
+input[type="password"]::-webkit-credentials-auto-fill-button,
+input[type="password"]::-webkit-strong-password-auto-fill-button {
+  display: none !important;
+}
+
+input[type="password"] { -webkit-appearance: none; }
+
+/* ══════════════════════════════════════════════════════════
+   2. RESET & BODY
+   ══════════════════════════════════════════════════════════ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: var(--font-main);
+  background: var(--bg-base);
+  color: var(--cream);
+  min-height: 100vh;
+  overflow-x: hidden;
+  background-image:
+    radial-gradient(ellipse at 10% 20%, var(--bg-o1) 0%, transparent 50%),
+    radial-gradient(ellipse at 90% 80%, var(--bg-o2) 0%, transparent 50%),
+    repeating-linear-gradient(45deg, transparent, transparent 40px,
+      rgba(120,138,172,0.02) 40px, rgba(120,138,172,0.02) 41px);
+}
+

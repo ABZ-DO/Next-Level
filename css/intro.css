@@ -1,0 +1,124 @@
+/* ══════════════════════════════════════════════════════════
+   5. INTERAKTIVES INTRO-MODAL — Gold-Design
+   ══════════════════════════════════════════════════════════ */
+#introModal {
+  position: fixed; inset: 0; z-index: 998;
+  background: rgba(5,10,25,0.92);
+  display: flex; align-items: center; justify-content: center;
+  backdrop-filter: blur(10px);
+  overflow-y: auto;
+}
+#introModal.hidden { display: none; }
+
+/* Skip-Button */
+.intro-skip-btn {
+  position: fixed; bottom: 24px; right: 24px; z-index: 9999;
+  background: rgba(45,66,112,0.80); border: 1.5px solid var(--slate);
+  color: var(--text-muted); font-family: var(--font-main);
+  font-size: 0.76rem; font-weight: 700; padding: 7px 16px;
+  border-radius: 50px; cursor: pointer; transition: all .2s;
+  text-transform: uppercase; letter-spacing: 0.04em;
+  backdrop-filter: blur(6px);
+}
+.intro-skip-btn:hover { border-color: #c9a84c; color: #c9a84c; }
+
+/* Intro-Card — jetzt Gold-Design wie Anmeldemaske */
+.intro-modal-card {
+  background: #162a52;
+  border: 2px solid #c9a84c;
+  border-radius: 22px; padding: 38px 44px;
+  text-align: center; max-width: 680px; width: min(680px, 94vw);
+  box-shadow: 0 0 60px rgba(201,168,76,0.28), 0 8px 32px rgba(0,0,0,0.45);
+  animation: popIn .5s cubic-bezier(0.175,0.885,0.32,1.275) both;
+  max-height: 90vh; overflow-y: auto;
+  font-family: var(--font-main);
+  margin: 20px auto;
+}
+
+/* Schritt-Indikator — Gold */
+.intro-steps-indicator { display:flex;gap:6px;justify-content:center;margin-bottom:22px; }
+.intro-dot { width:8px;height:8px;border-radius:50%;background:rgba(201,168,76,0.2);transition:all .3s; }
+.intro-dot.active { background:#c9a84c; transform:scale(1.25); }
+.intro-dot.done   { background:var(--success); }
+
+/* Schritte */
+.intro-step { display:none; }
+.intro-step.active { display:block; animation:fadeIn .3s ease; }
+
+.intro-emoji-big { font-size:3.4rem; display:block; margin-bottom:14px; }
+.intro-headline {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.65rem; color: #c9a84c;
+  margin-bottom: 8px;
+  text-shadow: 0 0 30px rgba(201,168,76,0.4);
+}
+.intro-sub { color:#8a9abf;font-size:0.90rem;line-height:1.7;margin-bottom:22px;font-family:var(--font-main); }
+.intro-sub strong { color:#e8c96b; }
+
+/* Info-Grid im Intro (Stil wie Streak/Fortschritt-Infoboxen) */
+.intro-info-grid { display:flex;flex-direction:column;gap:10px;margin-bottom:20px; }
+.intro-info-item {
+  display: flex; align-items: flex-start; gap: 13px;
+  background: rgba(201,168,76,0.05);
+  border: 1px solid rgba(201,168,76,0.22);
+  border-radius: 12px; padding: 12px 14px;
+  text-align: left;
+}
+.intro-info-icon {
+  width: 36px; height: 36px; border-radius: 9px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.2rem; flex-shrink: 0;
+}
+.intro-info-icon.gold   { background:rgba(201,168,76,0.12); border:1px solid rgba(201,168,76,0.35); }
+.intro-info-icon.green  { background:rgba(61,186,122,0.12);  border:1px solid rgba(61,186,122,0.3);  }
+.intro-info-icon.blue   { background:rgba(59,130,246,0.12);  border:1px solid rgba(59,130,246,0.3);  }
+.intro-info-icon.orange { background:rgba(249,115,22,0.12);  border:1px solid rgba(249,115,22,0.3);  }
+.intro-info-title { font-weight:800;font-size:0.86rem;color:#e8c96b;margin-bottom:2px;font-family:var(--font-main); }
+.intro-info-desc  { font-size:0.76rem;color:#8a9abf;line-height:1.45;font-family:var(--font-main); }
+.intro-info-code  { font-size:0.80rem;color:#c9a84c;font-weight:800;margin-top:6px;font-family:'Courier New',monospace;word-break:break-all; }
+
+/* Code-Box im Intro */
+.intro-code-box {
+  background: rgba(201,168,76,0.07);
+  border: 1.5px solid rgba(201,168,76,0.4);
+  border-radius: 12px; padding: 14px 18px; margin-bottom: 16px; text-align: left;
+}
+.intro-code-label { font-size:0.70rem;font-weight:800;color:#c9a84c;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:8px;font-family:var(--font-main); }
+.intro-code-input-row { display:flex; gap:8px; }
+.intro-code-input {
+  flex:1; padding:10px 14px;
+  background: #0f1e3c; border: 1.5px solid #2d4270;
+  border-radius: 10px; color: var(--cream);
+  font-family: 'Courier New', monospace; font-size: 0.86rem;
+  outline: none; transition: border-color .2s;
+}
+.intro-code-input:focus  { border-color: #c9a84c; }
+.intro-code-input.success{ border-color: var(--success); }
+.intro-code-input.error  { border-color: var(--error); }
+
+/* Badge-Unlock-Karte im Intro */
+.intro-badge-unlock {
+  background: linear-gradient(135deg, rgba(201,168,76,0.12), rgba(255,215,0,0.05));
+  border: 1.5px solid rgba(201,168,76,0.55);
+  border-radius: 14px; padding: 16px 20px;
+  display: flex; align-items: center; gap: 15px;
+  margin-bottom: 12px; text-align: left;
+  animation: slideIn .4s ease both;
+}
+.intro-badge-emoji { font-size:2.4rem; flex-shrink:0; }
+.intro-badge-info .intro-badge-name { font-weight:800;font-size:0.94rem;color:#e8c96b;margin-bottom:3px;font-family:var(--font-main); }
+.intro-badge-info .intro-badge-desc { font-size:0.78rem;color:#8a9abf;line-height:1.45;font-family:var(--font-main); }
+
+/* Achievement-Unlock-Karte im Intro */
+.intro-ach-unlock {
+  background: linear-gradient(135deg, rgba(61,186,122,0.10), rgba(61,186,122,0.03));
+  border: 1.5px solid rgba(61,186,122,0.45);
+  border-radius: 14px; padding: 14px 18px;
+  display: flex; align-items: center; gap: 13px;
+  margin-bottom: 16px; text-align: left;
+  animation: slideIn .4s ease .15s both;
+}
+.intro-ach-emoji { font-size:1.8rem; flex-shrink:0; }
+.intro-ach-info .intro-ach-name { font-weight:800;font-size:0.88rem;color:var(--success);margin-bottom:2px;font-family:var(--font-main); }
+.intro-ach-info .intro-ach-desc { font-size:0.76rem;color:#8a9abf;font-family:var(--font-main); }
+

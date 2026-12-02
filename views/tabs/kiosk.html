@@ -1,0 +1,38 @@
+  <!-- TAB: Kiosk -->
+  <div class="tab-panel" id="tab-kiosk">
+    <div class="kiosk-head">
+      <div>
+        <div class="tile-title"><span class="icon">🏪</span> Kiosk</div>
+        <p class="kiosk-lead">Gib Kohle für Cosmetics aus und gestalte deinen Charakter.</p>
+      </div>
+      <div class="kiosk-head-actions">
+        <div class="kiosk-wallet">🪨 <strong id="kioskKohle">0</strong></div>
+        <button type="button" class="kiosk-gear" id="kioskGearBtn" onclick="toggleKioskAdmin()" title="Kiosk verwalten" hidden>⚙️</button>
+      </div>
+    </div>
+
+    <div id="kioskLock" class="kiosk-lock">
+      <div class="kiosk-lock-icon">🔒</div>
+      <h2>Der Kiosk ist noch verschlossen</h2>
+      <p>Ab <strong>Rang 7, Stempel-Profi</strong>, kannst du hier Kohle für Cosmetics ausgeben. Dein Charakter wartet schon.</p>
+    </div>
+
+    <div id="kioskOpen" hidden>
+      <div class="kiosk-stage">
+        <div class="kiosk-stage-preview" id="kioskStagePreview"></div>
+        <div>
+          <div class="kiosk-stage-kicker">Dein Charakter</div>
+          <div class="kiosk-stage-name" id="kioskStageName">Azubi</div>
+          <p class="kiosk-stage-note" id="kioskStageNote">Haut, Augen und Frisur wechselst du mit den Karten unten.</p>
+        </div>
+      </div>
+      <div class="kiosk-filters" id="kioskFilters"></div>
+      <div class="kiosk-grid" id="kioskGrid"></div>
+    </div>
+
+    <div id="kioskAdmin" class="kiosk-admin" hidden>
+      <div class="kiosk-admin-title">⚙️ Kiosk verwalten</div>
+      <p class="kiosk-admin-note">Sichtbar schaltet das Angebot im Shop. Ein Rabatt gilt dauerhaft oder nur zwischen den beiden Zeitpunkten.</p>
+      <div id="kioskAdminList"></div>
+    </div>
+  </div>

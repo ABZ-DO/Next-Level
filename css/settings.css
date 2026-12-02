@@ -1,0 +1,56 @@
+/* ══════════════════════════════════════════════════════════
+   22. EINSTELLUNGS-MODAL
+   ══════════════════════════════════════════════════════════ */
+.settings-modal { background:linear-gradient(160deg,var(--navy-light),var(--navy-mid));border:2px solid var(--prestige-color);border-radius:22px;padding:30px 34px;max-width:720px;width:min(720px,94vw);box-shadow:0 0 60px var(--prestige-glow),var(--shadow);animation:popIn .4s cubic-bezier(0.175,0.885,0.32,1.275) both;max-height:90vh;overflow-y:auto;font-family:var(--font-main);margin:20px auto; }
+.settings-modal h2 { font-family:'Playfair Display',serif;font-size:1.35rem;color:var(--prestige-color);margin-bottom:20px;display:flex;align-items:center;gap:9px; }
+.settings-section { margin-bottom:18px; }
+.settings-section-title { font-size:0.70rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:9px;font-family:var(--font-main); }
+.font-options { display:flex;flex-direction:column;gap:7px;margin-bottom:16px; }
+.font-option { display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:11px;border:1.5px solid var(--slate);background:rgba(255,255,255,0.03);cursor:pointer;transition:all .2s; }
+.font-option input[type="radio"] { display:none; }
+.font-option.selected { border-color:var(--prestige-color);background:rgba(120,138,172,0.08); }
+.font-option:hover { border-color:var(--prestige-color); }
+.font-option-radio { width:16px;height:16px;border-radius:50%;border:2px solid var(--slate);flex-shrink:0;transition:all .2s;display:flex;align-items:center;justify-content:center; }
+.font-option.selected .font-option-radio { border-color:var(--prestige-color);background:var(--prestige-color); }
+.font-option.selected .font-option-radio::after { content:'✓';font-size:9px;color:var(--navy);font-weight:900; }
+.font-option-labels { flex:1; }
+.font-option-main { font-weight:700;font-size:0.86rem;color:var(--cream);font-family:var(--font-main); }
+.font-option-hint { font-size:0.71rem;color:var(--text-muted);margin-top:1px; }
+/* Anrede-Optionen in Einstellungen */
+.gender-options { display:flex;gap:8px; }
+.gender-option { flex:1;display:flex;align-items:center;gap:10px;padding:9px 13px;border-radius:10px;border:1.5px solid var(--slate);background:rgba(255,255,255,0.03);cursor:pointer;transition:all .2s; }
+.gender-option input[type="radio"] { display:none; }
+.gender-option.selected { border-color:var(--prestige-color);background:rgba(120,138,172,0.08); }
+.gender-option:hover { border-color:var(--prestige-color); }
+.gender-option-radio { width:16px;height:16px;border-radius:50%;border:2px solid var(--slate);flex-shrink:0;transition:all .2s;display:flex;align-items:center;justify-content:center; }
+.gender-option.selected .gender-option-radio { border-color:var(--prestige-color);background:var(--prestige-color); }
+.gender-option.selected .gender-option-radio::after { content:'✓';font-size:9px;color:var(--navy);font-weight:900; }
+.gender-option-text { font-weight:700;font-size:0.84rem;color:var(--cream);font-family:var(--font-main); }
+.toggle-row { display:flex;align-items:center;justify-content:space-between;padding:8px 0; }
+.toggle-label-wrap { display:flex;flex-direction:column; }
+.toggle-label    { font-size:0.86rem;color:var(--cream);font-weight:600;font-family:var(--font-main); }
+.toggle-sublabel { font-size:0.72rem;color:var(--text-muted);margin-top:2px;font-family:var(--font-main); }
+.toggle-switch   { position:relative;width:44px;height:23px;flex-shrink:0; }
+.toggle-switch input { opacity:0;width:0;height:0; }
+.toggle-slider   { position:absolute;inset:0;cursor:pointer;background:rgba(255,255,255,0.12);border-radius:50px;transition:background .3s; }
+.toggle-slider::before { content:'';position:absolute;height:17px;width:17px;left:3px;top:3px;background:#fff;border-radius:50%;transition:transform .3s;box-shadow:0 2px 4px rgba(0,0,0,0.3); }
+input:checked+.toggle-slider { background:var(--prestige-color); }
+input:checked+.toggle-slider::before { transform:translateX(21px); }
+.profile-preview-wrap { display:flex;align-items:center;gap:13px;margin-bottom:11px; }
+#settingsProfilePic { width:52px;height:52px;border-radius:50%;border:2px solid var(--prestige-color);background:var(--navy);display:flex;align-items:center;justify-content:center;font-size:1.7rem;overflow:hidden;flex-shrink:0; }
+#settingsProfilePic img { width:100%;height:100%;object-fit:cover; }
+.school-days-grid { display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap; }
+.school-day-btn { padding:6px 11px;border-radius:8px;border:1.5px solid var(--slate);background:rgba(255,255,255,0.04);color:var(--text-muted);font-family:var(--font-main);font-size:0.77rem;font-weight:700;cursor:pointer;transition:all .2s; }
+.school-day-btn.active { border-color:var(--prestige-color);background:rgba(120,138,172,0.15);color:var(--prestige-color); }
+.absence-list { display:flex;flex-direction:column;gap:4px;margin-top:8px;max-height:95px;overflow-y:auto; }
+.absence-item { display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,0.04);border-radius:6px;padding:4px 10px;font-size:0.77rem;font-family:var(--font-main); }
+.absence-remove { background:none;border:none;color:var(--error);cursor:pointer;font-size:0.95rem;padding:0 0 0 7px; }
+.settings-danger-zone { background:rgba(224,85,85,0.06);border:1px solid rgba(224,85,85,0.28);border-radius:10px;padding:12px 15px;margin-bottom:8px; }
+.settings-danger-zone-title { font-size:0.70rem;font-weight:800;color:var(--error);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:8px;font-family:var(--font-main); }
+/* ── Dev-Log ─── */
+.devlog-list { display:flex; flex-direction:column; gap:14px; }
+.devlog-entry { background:var(--card-bg); border:1px solid var(--card-border); border-radius:12px; padding:14px 18px; }
+.devlog-version { font-family:var(--font-accent); font-size:1.1rem; font-weight:800; color:var(--prestige-color); margin-bottom:4px; }
+.devlog-date { font-size:0.72rem; color:var(--text-muted); margin-bottom:8px; }
+.devlog-changes { font-size:0.83rem; color:var(--cream); line-height:1.6; }
+

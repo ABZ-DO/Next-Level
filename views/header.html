@@ -1,0 +1,25 @@
+<!-- HEADER -->
+<header>
+  <div class="header-brand" onclick="onLogoClick()" title="Next Level">
+    <span class="logo-icon" id="logoIcon">🚀</span>
+    <div><h1>Next Level</h1><small>Dein Begleiter im Ausbildungszentrum.</small></div>
+  </div>
+  <div class="header-right">
+<div class="profile-pic-wrap" style="display:inline-flex;align-items:center;gap:6px">
+<span id="adminModePill" title="Admin-Modus aktiviert – klicken zum Beenden" onclick="closeAdminPanel()" style="cursor:pointer">Admin-Modus</span>
+      <div id="profilePicCircle">👤</div>
+    </div>
+    <div class="header-user">
+<div class="username-wrap">
+        <div class="header-title-pill" id="headerTitlePill" style="display:none"></div>
+        <div class="username" id="headerName">–</div>
+      </div>
+      <span class="rank-badge" id="headerRank">🌱 Praktikantin</span>
+    </div>
+    <div class="plb plb-0" id="prestigeLvlBadge" data-tip="Prestige Level: 0 – Standard">–</div>
+    <div class="mlb" id="moduleBadge" data-tip="Kein Modul">–</div>
+    <button class="gear-btn" onclick="openSettings()" title="Einstellungen">⚙️</button>
+  </div>
+</header>
+
+

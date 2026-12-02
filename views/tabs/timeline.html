@@ -1,0 +1,57 @@
+  <!-- TAB: Timeline (nur Super-Admin) -->
+<div class="tab-panel" id="tab-timeline">
+    <!-- Überschrift + Aktualisieren -->
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <div class="tile-title" style="margin-bottom:0"><span class="icon">📡</span> Globale Timeline</div>
+      <button class="btn btn-ghost btn-sm" onclick="renderTimeline()">🔄 Aktualisieren</button>
+    </div>
+
+    <!-- Filter-Container -->
+    <div id="tlFilterBox" style="padding:10px 12px;background:rgba(255,255,255,0.03);border-radius:9px;
+      border:1px solid var(--card-border);margin-bottom:12px;transition:border-color .2s,box-shadow .2s">
+
+<!-- Schnellfilter -->
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+        <button class="btn btn-ghost btn-sm" id="tlf-today"     onclick="tlSetFilter('today')"    >Heute</button>
+        <button class="btn btn-ghost btn-sm" id="tlf-yesterday" onclick="tlSetFilter('yesterday')" >Gestern</button>
+        <button class="btn btn-ghost btn-sm" id="tlf-thisweek"  onclick="tlSetFilter('thisweek')" >Diese Woche</button>
+        <button class="btn btn-ghost btn-sm" id="tlf-lastweek"  onclick="tlSetFilter('lastweek')" >Letzte Woche</button>
+        <button class="btn btn-ghost btn-sm" id="tlf-thismonth" onclick="tlSetFilter('thismonth')">Dieser Monat</button>
+        <button class="btn btn-ghost btn-sm" id="tlf-lastmonth" onclick="tlSetFilter('lastmonth')">Letzter Monat</button>
+<button class="btn btn-ghost btn-sm" id="tlf-older"     onclick="tlSetFilter('older')"    >Älter</button>
+        <button class="btn btn-ghost btn-sm" id="tlf-admin_login" onclick="tlSetFilter('admin_login')"
+          style="border-style:dashed;opacity:0.75">🛡️ Admin-Anm.</button>
+      </div>
+
+<!-- Von/Bis -->
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <span style="font-size:0.78rem;color:var(--text-muted);font-weight:700">📅 Zeitraum:</span>
+        <div class="date-pill" onclick="document.getElementById('tlFrom').showPicker()">
+          <input type="date" id="tlFrom" oninput="updateDatePill(this)" style="color-scheme:dark">
+          <span class="date-pill-label" id="tlFrom-lbl">📅 Von</span>
+        </div>
+        <span style="color:var(--text-muted);font-size:0.78rem">–</span>
+        <div class="date-pill" onclick="document.getElementById('tlTo').showPicker()">
+          <input type="date" id="tlTo" oninput="updateDatePill(this)" style="color-scheme:dark">
+          <span class="date-pill-label" id="tlTo-lbl">📅 Bis</span>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="tlSetFilter('custom')" style="font-size:0.78rem">🔍 Filtern</button>
+<button class="btn btn-ghost btn-sm" onclick="tlResetFilter()" style="font-size:0.78rem">✕</button>
+      </div>
+    </div>
+
+    <div id="timelineList"></div>
+
+    <!-- Löschen ans Ende -->
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:18px;
+      padding:8px 12px;background:rgba(239,68,68,0.05);border-radius:9px;border:1px solid rgba(239,68,68,0.2)">
+      <span style="font-size:0.78rem;color:#ef4444;font-weight:700">🗑 Einträge löschen bis:</span>
+      <div class="date-pill" onclick="document.getElementById('tlDeleteUntil').showPicker()">
+        <input type="date" id="tlDeleteUntil" oninput="updateDatePill(this)" style="color-scheme:dark">
+        <span class="date-pill-label" id="tlDeleteUntil-lbl">📅 Klick</span>
+      </div>
+      <button class="btn btn-danger btn-sm" onclick="tlDeleteOld()" style="font-size:0.78rem">🗑 Löschen</button>
+      <span style="font-size:0.73rem;color:var(--text-muted)">Alle Einträge an diesem Datum und älter.</span>
+    </div>
+  </div>
+

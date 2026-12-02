@@ -1,0 +1,28 @@
+/* ══════════════════════════════════════════════════════════
+   13. TABS — erweitert um Logbuch
+   ══════════════════════════════════════════════════════════ */
+.tabs { display:flex;gap:3px;margin-bottom:18px;flex-wrap:wrap; }
+.tab-btn { padding:7px 13px;border-radius:8px;border:none;font-family:var(--font-main);font-size:0.76rem;font-weight:700;cursor:pointer;transition:all .2s;text-transform:uppercase;letter-spacing:0.04em;background:rgba(255,255,255,0.05);color:var(--text-muted); }
+.tab-btn.active { background:linear-gradient(135deg,rgba(90,106,138,0.6),var(--prestige-color));color:var(--navy); }
+.tab-btn:hover:not(.active) { background:rgba(255,255,255,0.1);color:var(--cream); }
+.tab-panel { display:none; }
+.tab-panel.active { display:block;animation:fadeIn .25s ease; }
+@keyframes fadeIn { from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)} }
+
+/* ══════════════════════════════════════════════════════════
+   14. CODE-EINGABE
+   ══════════════════════════════════════════════════════════ */
+.code-input-wrap { position:relative;flex:1; }
+.code-input { width:100%;padding:12px 44px 12px 16px;background:var(--navy);border:1.5px solid var(--slate);border-radius:10px;color:var(--cream);font-family:var(--font-main);font-size:0.97rem;outline:none;transition:border-color .2s;letter-spacing:0.04em; }
+.code-input:focus { border-color:var(--prestige-color); }
+.code-input::placeholder { letter-spacing:normal;color:var(--text-muted); }
+.eye-btn { position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--text-muted);font-size:1.05rem;padding:4px;border-radius:6px;transition:color .2s,background .2s;line-height:1;user-select:none; }
+.eye-btn:hover { color:var(--prestige-color);background:rgba(255,255,255,0.06); }
+.code-row { display:flex;gap:9px;align-items:stretch; }
+.eye-countdown { font-size:0.72rem;color:var(--warning);font-weight:700;margin-top:5px;display:none;font-family:var(--font-main); }
+.eye-countdown.visible { display:block; }
+.code-feedback { margin-top:12px;padding:12px 16px;border-radius:10px;font-weight:700;font-size:0.90rem;display:none;animation:slideIn .3s ease both;font-family:var(--font-main); }
+@keyframes slideIn { from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)} }
+.code-feedback.success { background:rgba(61,186,122,0.15);border:1px solid var(--success);color:var(--success); }
+.code-feedback.error   { background:rgba(224,85,85,0.15);border:1px solid var(--error);color:var(--error); }
+

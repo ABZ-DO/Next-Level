@@ -1,0 +1,161 @@
+<!-- EINSTELLUNGS-MODAL (ohne Sonstiges, ohne "(Standard)" bei Weiblich) -->
+<div id="settingsModal" class="modal-overlay hidden" data-modal="settings">
+  <div class="settings-modal" id="settingsModalInner">
+    <h2>⚙️ Einstellungen</h2>
+
+    <div class="settings-section">
+      <div class="settings-section-title">👤 Benutzername</div>
+      <input type="text" class="field-input" id="settingsNameInput" placeholder="Neuen Nickname eingeben..." maxlength="32" style="margin-bottom:8px" />
+    </div>
+
+<!-- NEU: Modul-Anzeige (statisch, nur lesen) -->
+    <div class="settings-section">
+      <div class="settings-section-title">🚀 Dein Modul</div>
+      <div id="settingsModuleDisplay" style="
+        padding: 10px 14px;
+        background: rgba(255,255,255,0.04);
+        border: 1.5px solid var(--card-border);
+        border-radius: 10px;
+        font-size: 0.90rem;
+        font-weight: 700;
+        color: var(--prestige-color);
+        font-family: var(--font-main);
+      ">–</div>
+    </div>
+
+    <!-- Anrede — ohne "(Standard)" -->
+    <div class="settings-section">
+      <div class="settings-section-title">🪪 Anrede (für Titel &amp; Ränge)</div>
+      <div class="gender-options">
+        <label class="gender-option selected" id="genderOptF" onclick="selectGender('female')">
+          <input type="radio" name="gender" value="female" checked />
+          <div class="gender-option-radio"></div>
+          <div class="gender-option-text">Weiblich</div>
+        </label>
+        <label class="gender-option" id="genderOptM" onclick="selectGender('male')">
+          <input type="radio" name="gender" value="male" />
+          <div class="gender-option-radio"></div>
+          <div class="gender-option-text">Männlich</div>
+        </label>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-section-title">🖼️ Profilbild</div>
+      <div class="profile-preview-wrap">
+        <div id="settingsProfilePic"></div>
+        <div style="flex:1">
+          <p style="font-size:0.80rem;color:var(--text-muted);line-height:1.4;margin:0">
+            Deinen Charakter wählst du im Kiosk. Haut, Augen und Frisur sind Cosmetics.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="settings-section">
+      <div class="settings-section-title">🔤 Schriftart-Kombination</div>
+      <div class="font-options">
+        <label class="font-option" id="fontOpt1" onclick="selectFont(1)">
+          <input type="radio" name="fontCombo" value="1" />
+          <div class="font-option-radio"></div>
+          <div class="font-option-labels">
+            <div class="font-option-main">Frisch &amp; Professionell</div>
+            <div class="font-option-hint" style="font-family:'Plus Jakarta Sans',sans-serif">Plus Jakarta Sans &amp; <span style="font-family:'DM Sans',sans-serif;font-weight:700">DM Sans</span></div>
+          </div>
+        </label>
+        <label class="font-option" id="fontOpt2" onclick="selectFont(2)">
+          <input type="radio" name="fontCombo" value="2" />
+          <div class="font-option-radio"></div>
+          <div class="font-option-labels">
+            <div class="font-option-main">Klar &amp; Modern</div>
+            <div class="font-option-hint" style="font-family:'Inter',sans-serif">Inter &amp; <span style="font-family:'Rajdhani',sans-serif;font-weight:700">Rajdhani</span></div>
+          </div>
+        </label>
+        <label class="font-option" id="fontOpt3" onclick="selectFont(3)">
+          <input type="radio" name="fontCombo" value="3" />
+          <div class="font-option-radio"></div>
+          <div class="font-option-labels">
+            <div class="font-option-main">Freundlich &amp; Futuristisch</div>
+            <div class="font-option-hint" style="font-family:'Nunito',sans-serif">Nunito &amp; <span style="font-family:'Orbitron',monospace;font-weight:700">Orbitron</span></div>
+          </div>
+        </label>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="settings-section">
+      <div class="settings-section-title">🌙 Erscheinungsbild</div>
+      <div class="toggle-row">
+        <div class="toggle-label-wrap">
+          <div class="toggle-label" id="themeLabel">Dark Mode</div>
+          <div class="toggle-sublabel">Helles Design aktivieren</div>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="darkModeToggle" onchange="toggleTheme()" />
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="settings-section">
+      <div class="settings-section-title">🏫 Berufsschultage (kein Streak-Verlust)</div>
+      <p class="hint" style="margin-bottom:8px">Kein Streak-Verlust und keine Aktivitäts-Strafe an Schultagen.</p>
+      <div class="school-days-grid">
+        <button class="school-day-btn" id="sd1" onclick="toggleSchoolDay(1)">Mo</button>
+        <button class="school-day-btn" id="sd2" onclick="toggleSchoolDay(2)">Di</button>
+        <button class="school-day-btn" id="sd3" onclick="toggleSchoolDay(3)">Mi</button>
+        <button class="school-day-btn" id="sd4" onclick="toggleSchoolDay(4)">Do</button>
+        <button class="school-day-btn" id="sd5" onclick="toggleSchoolDay(5)">Fr</button>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-section-title">🏖️ Abwesenheiten (Urlaub, Fortbildungen…)</div>
+      <p class="hint" style="margin-bottom:8px">Kein Streak-Verlust, aber die Aktivitätsleiste bewegt sich Richtung Cold.</p>
+      <div style="display:flex;gap:7px;align-items:flex-end;flex-wrap:wrap">
+<div style="display:flex;flex-direction:column;gap:3px">
+          <label style="font-size:0.69rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.06em">Von</label>
+          <div class="date-pill" onclick="document.getElementById('absenceFrom').showPicker()">
+            <input type="date" id="absenceFrom" oninput="updateDatePill(this)" style="color-scheme:dark">
+            <span class="date-pill-label" id="absenceFrom-lbl">📅 Klick</span>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:3px">
+          <label style="font-size:0.69rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.06em">Bis</label>
+          <div class="date-pill" onclick="document.getElementById('absenceTo').showPicker()">
+            <input type="date" id="absenceTo" oninput="updateDatePill(this)" style="color-scheme:dark">
+            <span class="date-pill-label" id="absenceTo-lbl">📅 Klick</span>
+          </div>
+        </div>
+        <button class="btn btn-ghost btn-sm" style="flex-shrink:0" onclick="addAbsence()">+ Hinzufügen</button>
+      </div>
+      <div class="absence-list" id="absenceList"></div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- Konto zurücksetzen — Danger Zone -->
+    <div class="settings-danger-zone">
+      <div class="settings-danger-zone-title">⚠️ Konto zurücksetzen</div>
+      <p class="hint" style="margin-bottom:10px;color:var(--text-muted)">
+        Alle Daten (XP, Kohle, Abzeichen, Achievements, Codes) werden <strong>unwiderruflich gelöscht</strong>.
+      </p>
+      <button class="btn btn-danger btn-sm" onclick="closeModal('settingsModal');openConfirmModal()">🗑️ Konto komplett zurücksetzen</button>
+    </div>
+
+<div style="font-size:0.73rem;color:var(--text-muted);margin-bottom:4px"><span id="settingsVersion">v6.0</span> &nbsp;·&nbsp; Next Level</div>
+    <div style="font-size:0.70rem;color:var(--text-muted);margin-bottom:14px">© J.W. ABZ</div>
+
+    <div class="flex-row" style="justify-content:flex-end">
+      <button class="btn btn-ghost btn-sm" onclick="closeModal('settingsModal')">Abbrechen</button>
+      <button class="btn btn-gold btn-sm"  onclick="saveSettings()">✅ Speichern</button>
+    </div>
+  </div>
+</div>
+
+

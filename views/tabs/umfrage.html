@@ -1,0 +1,12 @@
+<!-- TAB: Umfrage-Ergebnisse (nur Admin) -->
+  <div class="tab-panel" id="tab-umfrage">
+    <div class="tile-title"><span class="icon">📋</span> Umfrage-Ergebnisse</div>
+    <div style="display:flex;gap:8px;margin-bottom:14px">
+<button class="btn btn-ghost btn-sm" onclick="renderUmfrageResults()">🔄 Aktualisieren</button>
+      <button class="btn btn-ghost btn-sm" onclick="adminForceShowSurvey()" style="border-color:var(--warning);color:var(--warning)">🔧 Umfrage anzeigen & testen</button>
+    </div>
+    <div id="umfrageResultsWrap">
+      <p style="color:var(--text-muted);font-size:0.84rem">⏳ Lade Ergebnisse…</p>
+    </div>
+  </div>
+

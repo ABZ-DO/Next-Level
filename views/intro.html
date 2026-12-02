@@ -1,0 +1,130 @@
+<!-- ══════════════════════════════════════════════════════════
+     INTERAKTIVES INTRO-MODAL (3 Schritte) — Gold-Design
+     ══════════════════════════════════════════════════════════ -->
+<div id="introModal" class="hidden">
+  <div class="intro-modal-card">
+
+    <!-- Schritt-Indikator -->
+    <div class="intro-steps-indicator">
+      <div class="intro-dot active" id="introDot0"></div>
+      <div class="intro-dot"        id="introDot1"></div>
+      <div class="intro-dot"        id="introDot2"></div>
+    </div>
+
+    <!-- SCHRITT 0: Willkommen -->
+    <div class="intro-step active" id="introStep0">
+      <span class="intro-emoji-big">🚀</span>
+      <div class="intro-headline" id="introWelcomeHeadline">Willkommen!</div>
+      <p class="intro-sub" style="margin-bottom:18px">Bereit für dein nächstes Level? 🚀</p>
+      <div class="intro-info-grid">
+        <div class="intro-info-item">
+          <div class="intro-info-icon gold">⚡</div>
+          <div>
+            <div class="intro-info-title">XP sammeln &amp; aufsteigen</div>
+            <div class="intro-info-desc">Löse Codes ein, erledige Challenges und steige Ränge und Prestige Level auf!</div>
+          </div>
+        </div>
+        <div class="intro-info-item">
+          <div class="intro-info-icon green">🏅</div>
+          <div>
+            <div class="intro-info-title">Abzeichen &amp; Achievements</div>
+            <div class="intro-info-desc">Schalte besondere Meilensteine und Titel frei!</div>
+          </div>
+        </div>
+        <div class="intro-info-item">
+          <div class="intro-info-icon blue">📊</div>
+          <div>
+            <div class="intro-info-title">Bestenliste &amp; Prestige</div>
+            <div class="intro-info-desc">Vergleiche dich mit deinen Kolleginnen und Kollegen!</div>
+          </div>
+        </div>
+      </div>
+      <button class="btn btn-wide" id="introStep0Btn" onclick="introNextStep()"
+        style="background:linear-gradient(135deg,#c9a84c,#e8c96b);color:#0f1e3c;font-weight:800;justify-content:center">
+        Weiter →
+      </button>
+    </div>
+
+    <!-- SCHRITT 1: Ehrensache-Code -->
+    <div class="intro-step" id="introStep1">
+      <span class="intro-emoji-big">🤝</span>
+      <div class="intro-headline">Dein erstes Versprechen</div>
+      <div class="intro-info-grid" style="margin-bottom:16px">
+        <div class="intro-info-item">
+          <div class="intro-info-icon gold">🔑</div>
+          <div>
+            <div class="intro-info-title">Codes erhältst du durch echten Einsatz.</div>
+            <div class="intro-info-desc">
+              Gib deinen allerersten Code ein, um fortzufahren:<br>
+              <span class="intro-info-code">Code: IchWerdeMeineCodesNiemalsWeitergeben</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="intro-code-box">
+        <div class="intro-code-label">🔑 Startcode eingeben</div>
+        <div class="intro-code-input-row">
+          <input type="text" class="intro-code-input" id="introCodeInput"
+            placeholder="Code hier eingeben..."
+            onkeydown="if(event.key==='Enter') redeemIntroCode()" />
+          <button class="btn btn-sm" id="introCodeBtn" onclick="redeemIntroCode()"
+            style="background:linear-gradient(135deg,#c9a84c,#e8c96b);color:#0f1e3c;font-weight:800">✓</button>
+        </div>
+        <div id="introCodeError" style="font-size:0.74rem;color:var(--error);margin-top:6px;display:none">
+          ⚠️ Bitte gib den Code exakt so ein wie angegeben.
+        </div>
+      </div>
+    </div>
+
+    <!-- SCHRITT 2: Badge + Achievement Freischaltung -->
+    <div class="intro-step" id="introStep2">
+      <span class="intro-emoji-big">🎉</span>
+      <div class="intro-headline">Gut gemacht!</div>
+      <p class="intro-sub" style="margin-bottom:14px">
+        Du hast gerade dein erstes <strong>Abzeichen</strong> und dein erstes
+        <strong>Achievement</strong> freigeschaltet!
+      </p>
+      <!-- Badge-Unlock -->
+      <div class="intro-badge-unlock">
+        <span class="intro-badge-emoji">🤝</span>
+        <div class="intro-badge-info">
+          <div class="intro-badge-name">🏅 Ehrensache</div>
+          <div class="intro-badge-desc">Gib deine Codes niemals weiter! — Abzeichen freigeschaltet!</div>
+        </div>
+      </div>
+      <!-- Achievement-Unlock -->
+      <div class="intro-ach-unlock">
+        <span class="intro-ach-emoji">⭐</span>
+        <div class="intro-ach-info">
+          <div class="intro-ach-name">🏆 Achievement: Starter</div>
+          <div class="intro-ach-desc">Erstes Abzeichen freigeschaltet! +50 XP erhalten.</div>
+        </div>
+      </div>
+      <div class="intro-info-grid" style="margin-bottom:20px">
+        <div class="intro-info-item">
+          <div class="intro-info-icon green">🚀</div>
+          <div>
+            <div class="intro-info-title">Bereit loszulegen?</div>
+            <div class="intro-info-desc">
+              Im Tab <strong style="color:#e8c96b">„Abzeichen"</strong> siehst du deine Abzeichen.
+              Im Tab <strong style="color:#e8c96b">„Achievements"</strong> findest du Meilensteine.
+              Sammle weiter und steige auf! 🚀
+            </div>
+          </div>
+        </div>
+      </div>
+      <button class="btn btn-wide" id="introStep2Btn" onclick="introFinish()"
+        style="background:linear-gradient(135deg,#c9a84c,#e8c96b);color:#0f1e3c;font-weight:800;justify-content:center">
+        🚀 Los geht's!
+      </button>
+    </div>
+
+  </div>
+</div>
+
+<!-- Skip-Button (Intro) -->
+<button class="intro-skip-btn" id="introSkipBtn" onclick="introSkip()" style="display:none">
+  Intro überspringen ✕
+</button>
+
+

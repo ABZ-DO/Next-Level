@@ -1,0 +1,91 @@
+  <!-- ═══ SPALTE 1: Fortschritt + Streak + Office Map ═══ -->
+  <div style="display:flex;flex-direction:column;gap:18px">
+
+    <!-- Fortschritt -->
+    <div class="tile">
+      <div class="tile-title">
+        <span class="icon">⚡</span> Dein Fortschritt
+        <button class="info-btn" onclick="openModal('fortschrittInfoModal')">ℹ️</button>
+      </div>
+      <div class="xp-label">Aktuelle XP</div>
+      <div class="xp-big" id="xpDisplay">0</div>
+      <div class="xp-sub" id="xpTotalSub" style="display:none">Gesamt: <strong id="xpTotalDisplay">0</strong> XP</div>
+      <div class="kohle-row">
+        <div class="kohle-label">🪨 Kohle</div>
+        <div class="kohle-value" id="kohleDisplay">0</div>
+      </div>
+      <div class="xp-next" id="xpNext">Noch <strong>100 XP</strong> bis Rang 2</div>
+      <div class="prog-wrap"><div class="prog-fill" id="progFill" style="width:0%"></div></div>
+      <div class="prog-pct" id="progPct">0%</div>
+      <div class="prestige-display mt-12" id="prestigeDisplay" style="display:none">
+        <span class="prestige-icon-big" id="prestigeIconBig">✦</span>
+        <div><div class="prestige-level-name" id="prestigeLevelName">Bronze – Prestige I</div></div>
+      </div>
+	  <!-- NEU: Vitrine — bis zu 3 ausgewählte Achievements -->
+      <div id="vitrineWrap" style="display:none;margin-top:12px">
+<div style="font-size:0.68rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.07em;margin-bottom:6px;font-family:var(--font-main);display:flex;align-items:center;gap:6px">⭐ Meine Vitrine <button class="info-btn" onclick="openVitrineInfo()" style="font-size:0.85rem;line-height:1" title="Was ist die Vitrine?">ℹ️</button></div>
+        <div id="vitrineRow" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+      </div>
+      <div id="prestigeBtnWrap" style="display:none;margin-top:14px">
+        <button class="btn btn-prestige btn-wide" onclick="offerPrestige()">✨ Prestige aufsteigen!</button>
+        <p class="hint" style="text-align:center;margin-top:4px">Du hast alle Ränge gemeistert!</p>
+      </div>
+    </div>
+
+    <!-- Streak -->
+    <div class="tile">
+      <div class="tile-title">
+        <span class="icon">🔥</span> Streak
+        <button class="info-btn" onclick="openModal('streakInfoModal')">ℹ️</button>
+      </div>
+      <div class="streak-freezes" id="streakFreezes"></div>
+      <div class="streak-display" style="margin-top:10px">
+        <div class="streak-flame-wrap" id="streakFlameWrap">
+          <span class="streak-flame sf-0" id="streakFlame">🔥</span>
+          <span class="streak-count-over" id="streakCountOver" style="font-size:1rem">0</span>
+        </div>
+        <div class="streak-info">
+          <div class="streak-label">Gesamte Challenges</div>
+          <div class="streak-days"      id="streakDaysLabel">0 Challenges erledigt</div>
+          <div class="streak-val-label" id="streakFactorLabel">Streak: 0 — fang an!</div>
+          <div class="streak-record">
+            <span>🏆 Rekord:</span>
+            <span class="streak-record-val" id="streakRecordLabel">0</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ NEU: OFFICE MAP ═══ -->
+<div class="tile office-map-tile">
+      <div class="tile-title"><span class="icon">🗺️</span> Office Map
+        <button class="info-btn" onclick="openModal('officeMapInfoModal')">ℹ️</button>
+      </div>
+      <div class="office-map-info">
+        <div class="office-map-info-icon">💪</div>
+        <div class="office-map-info-text">
+          <div class="office-map-info-title">Magnete richtig gesetzt?</div>
+          <div class="office-map-info-desc">
+            Magnete der anwesenden/mobilen Azubis korrekt gesetzt?
+          </div>
+        </div>
+      </div>
+      <div class="office-map-note">
+        Im Home-Office: Team-Check-in vor Bestätigung prüfen.
+      </div>
+      <div class="office-map-done-msg" id="officeMapDoneMsg" style="display:none">
+✅ Heute bereits eingecheckt!<br><span style="font-size:0.8rem;opacity:0.85">(+50 XP · +5 Kohle)</span>
+      </div>
+      <div id="officeMapBtnWrap">
+        <button class="btn btn-success btn-wide" onclick="checkInOfficeMap()">📍 Ja, ich bin eingecheckt!</button>
+      </div>
+      <div class="office-map-streak" id="officeMapStreak" style="display:none">
+        <span>🔥 Office-Streak:</span>
+        <span class="office-map-streak-val" id="officeMapStreakVal">0</span>
+        <span>Tag(e) in Folge</span>
+      </div>
+    </div>
+
+  </div><!-- Ende Spalte 1 -->
+
+

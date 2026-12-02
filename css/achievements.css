@@ -1,0 +1,35 @@
+/* ══════════════════════════════════════════════════════════
+   16. ACHIEVEMENTS
+   ══════════════════════════════════════════════════════════ */
+.ach-list { display:flex;flex-direction:column;gap:10px; }
+.ach-card { display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:12px;border:1px solid rgba(201,168,76,0.25);background:linear-gradient(135deg,rgba(201,168,76,0.05) 0%,rgba(255,215,0,0.02) 100%);position:relative;overflow:hidden;transition:all .25s;font-family:var(--font-main); }
+.ach-card::before { content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,rgba(201,168,76,0.55),transparent);opacity:.5; }
+.ach-card.unlocked { border-color:rgba(201,168,76,0.65);box-shadow:0 0 16px rgba(201,168,76,0.12);background:linear-gradient(135deg,rgba(201,168,76,0.10) 0%,rgba(255,215,0,0.04) 100%); }
+.ach-card.unlocked::before { opacity:1; }
+.ach-card.locked { opacity:.52;filter:grayscale(30%); }
+.ach-icon-wrap { width:48px;height:48px;border-radius:12px;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:rgba(201,168,76,0.10);border:1.5px solid rgba(201,168,76,0.30);font-size:1.7rem;transition:all .25s; }
+.ach-card.unlocked .ach-icon-wrap { background:rgba(201,168,76,0.18);border-color:rgba(201,168,76,0.6);box-shadow:0 0 12px rgba(201,168,76,0.2); }
+.ach-body { flex:1;min-width:0; }
+.ach-name { font-weight:800;font-size:0.90rem;color:var(--cream);margin-bottom:2px;display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-family:var(--font-main); }
+.ach-card.locked .ach-name { color:var(--text-muted); }
+.ach-desc { font-size:0.76rem;color:var(--text-muted);line-height:1.45;font-family:var(--font-main); }
+.ach-bonus { display:inline-flex;align-items:center;gap:4px;background:rgba(61,186,122,0.12);border:1px solid rgba(61,186,122,0.35);color:var(--success);font-size:0.68rem;font-weight:700;padding:2px 7px;border-radius:50px;margin-top:5px;font-family:var(--font-main); }
+.ach-title-tag { background:linear-gradient(135deg,rgba(232,201,107,0.18),rgba(201,168,76,0.08));border:1px solid rgba(201,168,76,0.45);color:var(--title-color);font-size:0.66rem;font-weight:700;padding:1px 8px;border-radius:50px;white-space:nowrap;font-family:var(--font-main); }
+.ach-status { flex-shrink:0;font-size:1.2rem; }
+.ach-card.ach-secret-special { border-color:rgba(245,158,11,0.4);background:linear-gradient(135deg,rgba(245,158,11,0.06) 0%,rgba(239,68,68,0.03) 100%); }
+.ach-card.ach-secret-special::before { background:linear-gradient(90deg,transparent,rgba(245,158,11,0.5),transparent); }
+.ach-card.ach-secret-special .ach-icon-wrap { background:rgba(245,158,11,0.12);border-color:rgba(245,158,11,0.4); }
+.ach-group-label { font-size:0.72rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.08em;margin:16px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--card-border);display:flex;align-items:center;gap:6px;font-family:var(--font-main);cursor:pointer;user-select:none; }
+.ach-group-label::after { content:' ▾';font-size:0.9rem;margin-left:auto; }
+.ach-group-label.ach-collapsed::after { content:' ▸'; }
+.ach-group-body.ach-hidden { display:none; }
+.ach-separator   { font-size:0.73rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.08em;margin:14px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--card-border);font-family:var(--font-main); }
+
+/* Titel-Selektor */
+.title-selector-section { background:linear-gradient(135deg,rgba(232,201,107,0.06),rgba(201,168,76,0.03));border:1px solid rgba(201,168,76,0.3);border-radius:12px;padding:14px 16px;margin-bottom:20px; }
+.title-selector-label { font-size:0.73rem;font-weight:800;color:var(--title-color);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:10px;font-family:var(--font-main); }
+.title-select { width:100%;padding:10px 14px;background:var(--navy);border:1.5px solid rgba(201,168,76,0.4);border-radius:10px;color:var(--cream);font-family:var(--font-main);font-size:0.90rem;outline:none;cursor:pointer;transition:border-color .2s;margin-bottom:10px; }
+.title-select:focus { border-color:var(--title-color); }
+.title-preview-line { font-size:0.82rem;color:var(--text-muted);display:flex;align-items:center;gap:8px;font-family:var(--font-main); }
+.title-preview-name { font-weight:800;font-size:0.88rem;color:var(--prestige-color);font-family:var(--font-main); }
+

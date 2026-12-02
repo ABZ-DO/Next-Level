@@ -1,0 +1,15 @@
+  <!-- TAB: Backup -->
+  <div class="tab-panel" id="tab-backup">
+    <div class="tile-title"><span class="icon">💾</span> Backup &amp; Wiederherstellung</div>
+    <p style="color:var(--text-muted);font-size:0.84rem;margin-bottom:14px">Exportiere deinen Spielstand und importiere ihn auf einem anderen Gerät.</p>
+    <strong class="text-gold" style="font-size:0.84rem">▼ EXPORT</strong>
+    <textarea class="backup-code mt-8" id="exportCode" readonly placeholder="Klicke auf 'Exportieren'…"></textarea>
+    <div class="flex-row mt-8">
+      <button class="btn btn-gold btn-sm" onclick="exportAndCopy()">📤 Exportieren &amp; Kopieren</button>
+    </div>
+    <div class="divider"></div>
+    <strong class="text-gold" style="font-size:0.84rem">▲ IMPORT</strong>
+    <textarea class="backup-code mt-8" id="importCode" placeholder="Backup-Code einfügen…"></textarea>
+    <button class="btn btn-ghost btn-sm mt-8" onclick="importSave()">📥 Importieren &amp; Wiederherstellen</button>
+  </div>
+

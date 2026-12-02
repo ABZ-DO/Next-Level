@@ -1,0 +1,96 @@
+<!-- LEVEL-UP MODAL -->
+<div id="levelUpModal" class="modal-overlay hidden" data-modal="levelup" tabindex="-1">
+  <div class="levelup-modal">
+    <div style="font-size:3.6rem;margin-bottom:8px">🎉</div>
+    <div class="levelup-headline" id="levelupHeadline">RANG AUFGESTIEGEN!</div>
+    <div class="levelup-sub"      id="levelupSub">Du hast einen neuen Rang erreicht!</div>
+    <div class="levelup-ranks"    id="levelupRanks"></div>
+    <button class="btn btn-wide" onclick="closeLevelUpModal()"
+      style="background:linear-gradient(135deg,var(--prestige-color),color-mix(in srgb,var(--prestige-color) 70%,#fff 30%));color:var(--navy);font-weight:800;justify-content:center">
+      🚀 Weiter!
+    </button>
+  </div>
+</div>
+
+<!-- PRESTIGE MODAL -->
+<div id="prestigeModal" class="modal-overlay hidden" data-modal="prestige">
+  <div class="prestige-modal">
+    <span class="prestige-big-icon" id="prestigeBigIcon">✦</span>
+    <div class="prestige-headline"   id="prestigeHeadline">PRESTIGE LEVEL UP!</div>
+    <div class="prestige-description" id="prestigeDesc"></div>
+    <button class="btn btn-wide" id="prestigeCloseBtn" onclick="closePrestigeModal()">✨ Weiter geht's!</button>
+  </div>
+</div>
+
+<!-- PRESTIGE BESTÄTIGUNG -->
+<div id="prestigeConfirmModal" class="modal-overlay hidden" data-modal="prestigeconfirm">
+  <div class="prestige-confirm-modal">
+    <h3 id="prestigeConfTitle">🌟 Prestige-Aufstieg?</h3>
+    <p  id="prestigeConfText"></p>
+    <div class="flex-row" style="justify-content:center;gap:10px">
+      <button class="btn btn-gold btn-sm"  onclick="doPrestige()">✨ Ja, aufsteigen!</button>
+      <button class="btn btn-ghost btn-sm" onclick="closeModal('prestigeConfirmModal')">Abbrechen</button>
+    </div>
+  </div>
+</div>
+
+<!-- PRESTIGE AUSSTEHEND -->
+<div id="prestigePendingModal" class="modal-overlay hidden" data-modal="prestigepending">
+  <div class="prestige-pending-modal">
+    <span class="prestige-pending-icon">✨</span>
+    <div class="prestige-pending-headline">Prestige-Aufstieg ausstehend!</div>
+    <p class="prestige-pending-text">
+      Du hast alle 10 Ränge gemeistert! 🏆<br><br>
+      Steige bitte zunächst ins nächste <strong style="color:var(--prestige-color)">Prestige-Level</strong> auf,
+      bevor du neue Codes eingeben kannst.<br><br>
+      Klicke auf <strong>„✨ Prestige aufsteigen!"</strong> in der linken Spalte.
+    </p>
+    <button class="btn btn-gold btn-wide" onclick="closeModal('prestigePendingModal')">Alles klar!</button>
+  </div>
+</div>
+
+<!-- BESTÄTIGUNGS-DIALOG (Reset) -->
+<div id="confirmModal" class="modal-overlay hidden" data-modal="confirm">
+  <div class="confirm-modal">
+    <h3>⚠️ Wirklich zurücksetzen?</h3>
+    <p>Alle Daten werden <strong>unwiderruflich gelöscht</strong>.<br><br>Bist du sicher?</p>
+    <div class="confirm-buttons">
+      <button class="btn btn-danger btn-sm" onclick="confirmResetAll()">Ja, alles löschen</button>
+      <button class="btn btn-ghost btn-sm"  onclick="closeModal('confirmModal')">Abbrechen</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODUL-CHALLENGE: Code beim Ausbilder holen -->
+<div id="modulChallengeCodeInfoModal" class="modal-overlay hidden" data-modal="modulcodeinfo">
+  <div class="challenge-confirm-modal">
+    <h3>🌐 Modul-Challenge erledigt?</h3>
+    <p>Super! Hol dir jetzt den <strong>Bestätigungscode</strong> bei deinen Ausbilder*innen ab und gib ihn im Codes-Tab ein.</p>
+    <div class="flex-row" style="justify-content:center;gap:10px;margin-top:14px">
+      <button class="btn btn-gold btn-sm" onclick="closeModal('modulChallengeCodeInfoModal')">✅ Alles klar!</button>
+    </div>
+  </div>
+</div>
+
+<!-- CHALLENGE BESTÄTIGUNG -->
+<div id="challengeConfirmModal" class="modal-overlay hidden" data-modal="challconfirm">
+  <div class="challenge-confirm-modal">
+    <h3 id="chalConfTitle">Challenge erledigt?</h3>
+    <p  id="chalConfText">Hast du die Challenge auch wirklich erledigt?</p>
+    <div class="flex-row" style="justify-content:center;gap:10px">
+      <button class="btn btn-success btn-sm" onclick="confirmChallengeDone()">✅ Ja, erledigt!</button>
+      <button class="btn btn-ghost btn-sm"   onclick="closeChallengeConfirm()">Abbrechen</button>
+    </div>
+  </div>
+</div>
+
+<!-- ACHIEVEMENT MODAL -->
+<div id="achievementModal" class="modal-overlay hidden" data-modal="achievement" tabindex="-1">
+  <div class="achievement-modal">
+    <span class="ach-modal-icon" id="achModalIcon">⭐</span>
+    <h3 id="achModalTitle">Achievement freigeschaltet!</h3>
+    <p  id="achModalDesc"></p>
+    <button class="btn btn-gold btn-wide" onclick="closeAchievementModal()">🏆 Super!</button>
+  </div>
+</div>
+

@@ -1,0 +1,19 @@
+  <!-- TAB: Achievements -->
+  <div class="tab-panel" id="tab-achievements">
+    <div class="tile-title"><span class="icon">🏆</span> Achievements</div>
+    <div class="title-selector-section">
+      <div class="title-selector-label">🏷️ Aktiver Titel</div>
+      <select id="titleSelect" class="title-select" onchange="setActiveTitle(this.value)">
+        <option value="">Kein Titel</option>
+      </select>
+      <div class="title-preview-line">Vorschau: &nbsp;<span class="title-preview-name" id="titlePreviewName">–</span></div>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px">
+      <p class="badge-count" id="achCount" style="margin-bottom:0">0 von 0 Achievements freigeschaltet</p>
+      <span id="achProgressLabel" style="font-size:0.72rem;color:var(--text-muted);font-weight:700"></span>
+    </div>
+    <div class="badge-progress-wrap" style="margin-bottom:16px"><div class="badge-progress-fill" id="achProgressFill" style="width:0%"></div></div>
+    <div class="ach-list" id="achGrid"></div>
+  </div>
+
+

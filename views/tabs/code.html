@@ -1,0 +1,108 @@
+      <!-- TAB: Code -->
+      <div class="tab-panel active" id="tab-code">
+        <div class="tile-title"><span class="icon">🔑</span> Geheimcode einlösen</div>
+        <p style="color:var(--text-muted);font-size:0.84rem;margin-bottom:14px">Erhalte Codes bei Schulungen, Workshops oder besonderen Anlässen.</p>
+        <div class="code-row">
+          <div class="code-input-wrap">
+            <input type="password" class="code-input" id="codeInput"
+              placeholder="Code hier eingeben..."
+              onkeydown="if(event.key==='Enter') redeemCode()" />
+            <button class="eye-btn" id="eyeBtn" onclick="toggleCodeVisibility()" title="Code anzeigen" type="button">👁️</button>
+          </div>
+          <button class="btn btn-gold" onclick="redeemCode()">✓ Einlösen</button>
+        </div>
+        <div class="eye-countdown" id="eyeCountdown">🔒 Wird in <span id="eyeTimer">10</span>s automatisch verborgen</div>
+        <div class="code-feedback" id="codeFeedback"></div>
+
+        <!-- ADMIN PANEL -->
+        <div id="adminPanel">
+          <div class="divider"></div>
+          <div class="admin-header-row">
+            <div class="admin-title">🛡️ Administrator-Konsole</div>
+            <button class="admin-close-btn" onclick="closeAdminPanel()">✕ Schließen</button>
+          </div>
+          <p class="hint" style="margin-bottom:10px">Hash-Generator: Klartext → SHA-256 für den Quellcode. Der Klartext steht danach nicht mehr in der Datei.</p>
+          <div class="admin-gen-row">
+            <div class="admin-field"><label>Klartext-Code</label><input type="text" id="adminPlain" placeholder="MEIN-CODE" /></div>
+            <div class="admin-field"><label>XP-Wert</label><input type="number" id="adminXP" placeholder="50" min="1" /></div>
+            <div class="admin-field"><label>Emoji</label><input type="text" id="adminEmoji" placeholder="🏆" /></div>
+            <div class="admin-field"><label>Badge-Name</label><input type="text" id="adminBadgeName" placeholder="Mein Badge" /></div>
+            <div class="admin-field"><label>Geheim?</label>
+              <select id="adminSecret" style="width:100%;padding:8px 11px;background:var(--navy);border:1.5px solid var(--slate);border-radius:7px;color:var(--cream);font-family:var(--font-main);font-size:0.86rem;outline:none">
+                <option value="false">Nein</option>
+                <option value="true">Ja</option>
+              </select>
+            </div>
+            <button class="btn btn-gold btn-sm" onclick="generateHash()" style="white-space:nowrap;align-self:flex-end">Hash erzeugen</button>
+          </div>
+          <div class="admin-result" id="adminResult"></div>
+          <div class="divider"></div>
+          <div class="admin-title">📋 Alle Codes</div>
+          <div class="admin-code-list" id="adminCodeList">Wird geladen…</div>
+          <div class="divider"></div>
+          <p class="hint" style="color:#c9a84c;margin-bottom:9px">💡 Im Abzeichen-Tab: Klicke ein Abzeichen zum Zurücksetzen (XP-Abzug).</p>
+
+          <!-- Test-Steuerung -->
+          <div class="admin-title" style="margin-bottom:9px">🧪 Test-Steuerung</div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+            <div style="background:rgba(255,255,255,0.04);border:1px solid var(--slate);border-radius:10px;padding:9px 13px;flex:1;min-width:150px">
+              <div style="font-size:0.68rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px">🔥 Streak</div>
+              <div style="display:flex;gap:5px;align-items:center">
+                <button class="btn btn-danger btn-sm"  onclick="adminAdjustStreak(-1)"         style="font-size:1rem;padding:4px 11px;letter-spacing:0">−</button>
+                <span id="adminStreakDisplay" style="font-family:var(--font-accent);font-size:1rem;color:var(--cream);min-width:28px;text-align:center">0</span>
+                <button class="btn btn-success btn-sm" onclick="adminAdjustStreak(+1)"         style="font-size:1rem;padding:4px 11px;letter-spacing:0">+</button>
+                <button class="btn btn-ghost btn-sm"   onclick="adminAdjustStreak('simulate')" style="font-size:0.70rem">▶ Tag sim.</button>
+                <button class="btn btn-danger btn-sm"  onclick="adminResetStreakCount()"        style="font-size:0.70rem">✕ Reset</button>
+              </div>
+            </div>
+            <div style="background:rgba(255,255,255,0.04);border:1px solid var(--slate);border-radius:10px;padding:9px 13px;flex:1;min-width:150px">
+              <div style="font-size:0.68rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px">⚖️ Activity Bar</div>
+              <div style="display:flex;gap:5px;align-items:center">
+                <button class="btn btn-danger btn-sm"  onclick="adminAdjustActivity(-1)"      style="font-size:1rem;padding:4px 11px;letter-spacing:0">−</button>
+                <span id="adminActivityDisplay" style="font-family:var(--font-accent);font-size:1rem;color:var(--cream);min-width:28px;text-align:center">20</span>
+                <button class="btn btn-success btn-sm" onclick="adminAdjustActivity(+1)"      style="font-size:1rem;padding:4px 11px;letter-spacing:0">+</button>
+                <button class="btn btn-ghost btn-sm"   onclick="adminAdjustActivity('reset')" style="font-size:0.70rem">↺ Mitte</button>
+              </div>
+            </div>
+          </div>
+
+         <!-- Modul dauerhaft wechseln -->
+          <div class="admin-title" style="margin-bottom:8px">🌐 Modul dauerhaft wechseln</div>
+          <div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px">
+            <select id="adminModuleTestSelect" style="flex:1;padding:8px 11px;background:var(--navy);border:1.5px solid var(--slate);border-radius:7px;color:var(--cream);font-family:var(--font-main);font-size:0.83rem;outline:none">
+              <option value="">— Modul des Users —</option>
+              <option value="Personal & Organisation">Personal &amp; Organisation</option>
+              <option value="Finanzen">Finanzen</option>
+              <option value="Recht & Ordnung">Recht &amp; Ordnung</option>
+              <option value="Leistungsverwaltung">Leistungsverwaltung</option>
+              <option value="Digital">Digital</option>
+            </select>
+            <button class="btn btn-ghost btn-sm" onclick="adminTestModuleChallenges()">▶ Laden</button>
+            <button class="btn btn-ghost btn-sm" onclick="adminResetModuleTest()">✕ Reset</button>
+          </div>
+
+          <!-- Challenge-Reset -->
+          <div class="admin-title" style="margin-bottom:8px">🔄 Challenge zurücksetzen</div>
+          <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">
+            <button class="btn btn-sm" onclick="adminResetDailyChallenge()"       style="background:rgba(245,158,11,0.15);border:1.5px solid var(--warning);color:var(--warning)">🌅 Daily (Pers.) zurücksetzen</button>
+            <button class="btn btn-sm" onclick="adminResetWeeklyChallenge()"      style="background:rgba(245,158,11,0.15);border:1.5px solid var(--warning);color:var(--warning)">📅 Weekly (Pers.) zurücksetzen</button>
+            <button class="btn btn-sm" onclick="adminResetModuleDailyChallenge()" style="background:rgba(245,158,11,0.15);border:1.5px solid var(--warning);color:var(--warning)">🌅 Daily (Modul) zurücksetzen</button>
+            <button class="btn btn-sm" onclick="adminResetModuleWeeklyChallenge()"style="background:rgba(245,158,11,0.15);border:1.5px solid var(--warning);color:var(--warning)">📅 Weekly (Modul) zurücksetzen</button>
+          </div>
+
+          <!-- Admin Reset-Toggle -->
+          <div class="admin-reset-toggle-row">
+            <div>
+              <div class="admin-reset-toggle-label">Admin-Werte beim Schließen zurücksetzen</div>
+              <div class="admin-reset-toggle-sub">AUS (Standard): XP &amp; Abzeichen bleiben nach Schließen erhalten</div>
+            </div>
+            <label class="toggle-switch"><input type="checkbox" id="adminResetToggle" /><span class="toggle-slider"></span></label>
+          </div>
+
+          <div class="flex-row" style="margin-top:12px">
+            <button class="btn btn-danger btn-sm" onclick="openConfirmModal()">⚠️ Gesamten Fortschritt zurücksetzen</button>
+          </div>
+        </div>
+      </div><!-- Ende Tab Code -->
+
+

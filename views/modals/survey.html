@@ -1,0 +1,25 @@
+<!-- FORTSCHRITT INFO MODAL -->
+<!-- UMFRAGE-MODAL (erscheint ab 1000 XP, Pflicht) -->
+<div id="surveyModal" class="modal-overlay hidden" data-modal="survey" tabindex="-1" style="z-index:10500" onclick="event.stopPropagation()">
+  <div class="survey-sheet" style="background:linear-gradient(160deg,var(--navy-light),var(--navy-mid));border:2px solid var(--prestige-color);
+    border-radius:22px;padding:28px 32px;max-width:720px;width:min(720px,94vw);box-shadow:0 0 60px var(--prestige-glow),var(--shadow);
+    animation:popIn .5s cubic-bezier(0.175,0.885,0.32,1.275) both;font-family:var(--font-main);
+    max-height:92vh;overflow-y:auto;margin:16px auto">
+    <div style="font-family:'Playfair Display',serif;font-size:1.2rem;color:var(--prestige-color);margin-bottom:6px">
+      🎉 Bronze Prestige — Herzlichen Glückwunsch!
+    </div>
+<p style="color:var(--text-muted);font-size:0.84rem;margin-bottom:6px;line-height:1.6">
+      Du hast dein erstes Prestige erreicht Level — Respekt! 💪 Bevor du weiterlegst, freuen wir uns sehr über dein Feedback. Das dauert nur eine Minute.
+    </p>
+    <div style="background:rgba(245,158,11,0.10);border:1px solid rgba(245,158,11,0.35);border-radius:10px;
+      padding:9px 13px;font-size:0.82rem;color:#f59e0b;margin-bottom:16px;display:flex;align-items:center;gap:8px">
+      🎁 <span>Als Dankeschön erhältst du nach dem Absenden <strong>+200 XP und +20 Kohle</strong> und natürlich ein Achievement!</span>
+    </div>
+    <div id="surveyQWrap"></div>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px">
+      <button class="btn btn-gold btn-wide" id="surveySubmitBtn" onclick="_submitSurveyNative()">✅ Absenden</button>
+      <button class="btn btn-ghost btn-wide" onclick="_surveyLater()" style="font-size:0.82rem;opacity:0.75">⏰ Ich nehme später teil</button>
+    </div>
+  </div>
+</div>
+

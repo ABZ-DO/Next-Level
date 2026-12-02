@@ -1,0 +1,100 @@
+/* ══════════════════════════════════════════════════════════
+   4. ONBOARDING (Name-Eingabe) — erweitert mit Anrede & Modul
+   ══════════════════════════════════════════════════════════ */
+#onboarding { position:fixed;inset:0;z-index:999;background:rgba(10,16,36,0.97);display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px);overflow-y:auto; }
+#onboarding.hidden { display:none; }
+.onboard-card {
+  background: #162a52;
+  border: 1px solid #c9a84c;
+  border-radius: 20px;
+  padding: 36px 42px;
+  text-align: center;
+  max-width: 680px; width: min(680px, 94vw);
+  box-shadow: 0 0 60px rgba(201,168,76,0.28), 0 8px 32px rgba(0,0,0,0.45);
+  animation: popIn .5s cubic-bezier(0.175,0.885,0.32,1.275) both;
+  max-height: 95vh; overflow-y: auto;
+  margin: 20px auto;
+}
+@keyframes popIn { from{opacity:0;transform:scale(0.85) translateY(20px)} to{opacity:1;transform:scale(1) translateY(0)} }
+.onboard-card .crest { font-size:62px;margin-bottom:12px;display:block; }
+.onboard-card h1 { font-family:'Playfair Display',serif;font-size:2.1rem;color:#c9a84c;margin-bottom:5px; }
+.onboard-card > p { color:#8a9abf;font-size:0.93rem;margin-bottom:16px; }
+.onboard-card .field-input { background:#0f1e3c;border-color:#2d4270;color:#f5f0e8; }
+.onboard-card .field-input:focus { border-color:#c9a84c; }
+.onboard-card .btn-gold { background:linear-gradient(135deg,#c9a84c,#e8c96b)!important;color:#0f1e3c!important;box-shadow:0 4px 18px rgba(201,168,76,0.4)!important; }
+.onboard-card .btn-gold:hover { transform:translateY(-2px);box-shadow:0 6px 24px rgba(201,168,76,0.55)!important; }
+
+/* Fairplay-Box (ersetzt "Gib nur die Codes..." Bullet) */
+.fairplay-box {
+  display: flex; align-items: flex-start; gap: 13px;
+  background: rgba(201,168,76,0.07);
+  border: 1.5px solid rgba(201,168,76,0.40);
+  border-radius: 12px; padding: 14px 16px;
+  margin-bottom: 16px; text-align: left;
+}
+.fairplay-icon { font-size: 1.5rem; flex-shrink: 0; margin-top: 2px; }
+.fairplay-title { font-weight:800;font-size:0.84rem;color:#c9a84c;margin-bottom:4px;font-family:var(--font-main); }
+.fairplay-desc  { font-size:0.79rem;color:#8a9abf;line-height:1.5;font-family:var(--font-main); }
+
+/* Disclaimer-Box */
+.disclaimer-box { background:rgba(201,168,76,0.07);border:1px solid rgba(201,168,76,0.35);border-radius:12px;padding:16px 20px;margin-bottom:16px;text-align:left; }
+.disclaimer-title { font-weight:800;font-size:0.84rem;color:#c9a84c;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:10px; }
+.disclaimer-list { list-style:none;display:flex;flex-direction:column;gap:6px; }
+.disclaimer-list li { font-size:0.81rem;color:#8a9abf;display:flex;gap:8px;align-items:flex-start;line-height:1.4; }
+.disclaimer-list li::before { content:'▸';color:#c9a84c;flex-shrink:0;margin-top:1px; }
+.disclaimer-consent { font-size:0.77rem;color:#8a9abf;margin-bottom:14px;font-style:italic; }
+
+/* Anrede-Buttons im Onboarding */
+.onboard-section-label {
+  font-size: 0.72rem; font-weight: 800;
+  color: #c9a84c; text-transform: uppercase;
+  letter-spacing: 0.07em; margin-bottom: 9px;
+  text-align: left; font-family: var(--font-main);
+}
+.onboard-gender-options { display:flex;gap:8px;margin-bottom:16px; }
+.onboard-gender-btn {
+  flex: 1; padding: 10px 12px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(201,168,76,0.3);
+  background: rgba(255,255,255,0.03);
+  color: #8a9abf;
+  font-family: var(--font-main);
+  font-size: 0.83rem; font-weight: 700;
+  cursor: pointer; transition: all .2s;
+}
+.onboard-gender-btn:hover { border-color: #c9a84c; color: #c9a84c; }
+.onboard-gender-btn.selected {
+  border-color: #c9a84c;
+  background: rgba(201,168,76,0.12);
+  color: #c9a84c;
+}
+
+/* Modul-Buttons im Onboarding */
+.onboard-module-options { display:flex;flex-direction:column;gap:7px;margin-bottom:16px; }
+.onboard-module-btn {
+  width: 100%; padding: 11px 16px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(201,168,76,0.3);
+  background: rgba(255,255,255,0.03);
+  color: #8a9abf;
+  font-family: var(--font-main);
+  font-size: 0.83rem; font-weight: 700;
+  cursor: pointer; transition: all .2s;
+  text-align: left;
+}
+.onboard-module-btn:hover { border-color: #c9a84c; color: #c9a84c; background: rgba(201,168,76,0.05); }
+.onboard-module-btn.selected {
+  border-color: #c9a84c;
+  background: rgba(201,168,76,0.13);
+  color: #c9a84c;
+}
+
+/* Pflichtfeld-Fehler */
+.onboard-required-err {
+  font-size: 0.74rem; color: var(--error);
+  margin-top: 4px; margin-bottom: 10px;
+  text-align: left; display: none;
+  font-family: var(--font-main);
+}
+.onboard-required-err.visible { display: block; }
+
