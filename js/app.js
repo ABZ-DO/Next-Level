@@ -1188,6 +1188,11 @@ async function obSubmitName() {
   try {
     found = await lookupAccountName(name);
   } catch (error) {
+    const accountApiMissing = !error || !error.code || error.code === 'ERROR';
+    if (accountApiMissing) {
+      obShowStep('module');
+      return;
+    }
     nameErr.textContent = '⚠️ Der Name kann gerade nicht geprüft werden.';
     nameErr.classList.add('visible');
     return;
