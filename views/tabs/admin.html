@@ -1,0 +1,190 @@
+<!-- TAB: Admin -->
+<div class="tab-panel" id="tab-admin">
+  <div id="adminPanel">
+    <div class="admin-page-head">
+      <div>
+        <div class="tile-title"><span class="icon">🛡️</span> Administrator</div>
+        <p class="hint">Werkzeuge für dieses Gerät. Benutzer, Umfrage und Timeline bleiben eigene Bereiche.</p>
+      </div>
+      <button class="admin-close-btn" onclick="closeAdminPanel()">Schließen</button>
+    </div>
+
+    <div class="admin-subnav" role="tablist">
+      <button type="button" class="admin-sub active" onclick="showAdminPane('home', this)">Übersicht</button>
+      <button type="button" class="admin-sub" onclick="toggleAdminPreview()">Normalansicht</button>
+      <button type="button" class="admin-sub" onclick="showAdminPane('users', this)">Benutzer</button>
+      <button type="button" class="admin-sub" onclick="showAdminPane('codes', this)">Codes</button>
+      <button type="button" class="admin-sub" onclick="showAdminPane('test', this)">Test</button>
+    </div>
+
+    <section id="adminPaneHome" class="admin-pane">
+      <div class="admin-card">
+        <h3>Bestenliste</h3>
+        <p>Namen ohne Konto verschwinden aus der öffentlichen Liste. Hier löschst du die Reste dauerhaft.</p>
+        <button class="btn btn-ghost" onclick="adminClearOrphanScores()">Einträge ohne Konto entfernen</button>
+      </div>
+      <div class="admin-card admin-card-danger">
+        <h3>Dieses Gerät</h3>
+        <p>Löscht Spielstand, Konto und Bestenlisteneintrag dieses Nicknames. Danach startet der Wizard neu.</p>
+        <button class="btn btn-danger" onclick="openConfirmModal()">Gesamten Fortschritt zurücksetzen</button>
+      </div>
+    </section>
+
+    <section id="adminPaneUsers" class="admin-pane" hidden>
+      <div class="admin-card">
+        <div class="admin-card-head">
+          <div>
+            <h3>Benutzer</h3>
+            <p id="userMgmtCount">Konten und Bestenlisteneinträge.</p>
+          </div>
+          <div class="admin-test-row">
+            <input class="field-input" id="userMgmtSearch" type="search" placeholder="Nickname suchen" oninput="_renderUserMgmtTable()" />
+            <button class="btn btn-ghost btn-sm" onclick="loadUserMgmtList()">Aktualisieren</button>
+            <button class="btn btn-ghost btn-sm" id="archivToggleBtn" onclick="toggleArchivSection()">Archiv</button>
+          </div>
+        </div>
+        <div id="userMgmtList"><p class="hint">Wird beim Öffnen geladen.</p></div>
+        <div id="adminUserEditor" class="admin-editor" hidden>
+          <h3 id="adminUserEditorTitle">Benutzer</h3>
+          <div class="admin-gen-row">
+            <div class="admin-field"><label>Nickname</label><input class="field-input" id="adminUserName" style="margin:0" /></div>
+            <div class="admin-field"><label>Modul</label>
+              <select id="adminUserModule">
+                <option value="">Unverändert</option>
+                <option>Personal &amp; Organisation</option>
+                <option>Finanzen</option>
+                <option>Recht &amp; Ordnung</option>
+                <option>Leistungsverwaltung</option>
+                <option>Digital</option>
+              </select>
+            </div>
+            <div class="admin-field"><label>XP dazu oder weniger</label><input class="field-input" id="adminUserXp" type="number" placeholder="+100 oder -50" style="margin:0" /></div>
+            <div class="admin-field"><label>Code-XP</label><input class="field-input" id="adminUserCodeXp" type="number" min="1" value="50" style="margin:0" /></div>
+          </div>
+          <p class="hint" id="adminUserXpNow"></p>
+          <div class="admin-test-row">
+            <button type="button" class="btn btn-gold btn-sm" onclick="adminSaveUser()">Speichern</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="adminResetUserPin()">PIN zurücksetzen</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="adminMakeUserCode()">Code erzeugen</button>
+          </div>
+          <p class="hint" id="adminUserResult"></p>
+        </div>
+        <div id="archivSection" hidden>
+          <h3>Archiv</h3>
+          <p>Ehemalige Einträge. Sie spielen nicht mehr mit.</p>
+          <div id="archivList"></div>
+        </div>
+      </div>
+      <div class="admin-card">
+        <h3>Testprofil</h3>
+        <p>Erscheint nur in der Verwaltung, nicht in der Live-Bestenliste.</p>
+        <div class="admin-gen-row">
+          <div class="admin-field"><label>Nickname</label><input class="field-input" id="tuName" placeholder="Nickname" style="margin:0" /></div>
+          <div class="admin-field"><label>Modul</label>
+            <select id="tuModule">
+              <option value="P&amp;O">P&amp;O</option>
+              <option value="F">Finanzen</option>
+              <option value="R&amp;O">R&amp;O</option>
+              <option value="LV">Leistungsverwaltung</option>
+              <option value="D">Digital</option>
+            </select>
+          </div>
+          <div class="admin-field"><label>XP</label><input class="field-input" id="tuXP" type="number" min="0" placeholder="0" style="margin:0" /></div>
+          <div class="admin-field"><label>Prestige</label><input class="field-input" id="tuPrestige" type="number" min="0" max="5" placeholder="0" style="margin:0" /></div>
+        </div>
+        <input type="hidden" id="tuBadges" value="0" />
+        <input type="hidden" id="tuAchievements" value="0" />
+        <input type="hidden" id="tuProfilePic" value="" />
+        <input type="hidden" id="tuVitrine1" value="" />
+        <input type="hidden" id="tuVitrine2" value="" />
+        <input type="hidden" id="tuVitrine3" value="" />
+        <button class="btn btn-gold btn-sm" onclick="createTestUser()" style="margin-top:12px">Testprofil anlegen</button>
+      </div>
+    </section>
+
+    <section id="adminPaneCodes" class="admin-pane" hidden>
+      <div class="admin-card">
+        <h3>Hash-Generator</h3>
+        <p>Aus dem Klartext wird SHA-256. Der Klartext kommt nicht in die Datei.</p>
+        <div class="admin-gen-row">
+          <div class="admin-field"><label>Klartext-Code</label><input type="text" id="adminPlain" placeholder="MEIN-CODE" /></div>
+          <div class="admin-field"><label>XP-Wert</label><input type="number" id="adminXP" placeholder="50" min="1" /></div>
+          <div class="admin-field"><label>Emoji</label><input type="text" id="adminEmoji" placeholder="🏆" /></div>
+          <div class="admin-field"><label>Badge-Name</label><input type="text" id="adminBadgeName" placeholder="Mein Badge" /></div>
+          <div class="admin-field"><label>Geheim?</label>
+            <select id="adminSecret">
+              <option value="false">Nein</option>
+              <option value="true">Ja</option>
+            </select>
+          </div>
+          <button class="btn btn-gold" onclick="generateHash()">Hash erzeugen</button>
+        </div>
+        <div class="admin-result" id="adminResult"></div>
+      </div>
+      <div class="admin-card">
+        <div class="admin-card-head">
+          <div>
+            <h3>Codes</h3>
+            <p>Suche nach Abzeichen. Der Klartext steht nicht in der Liste, nur der Hash.</p>
+          </div>
+          <input class="field-input" id="adminCodeSearch" type="search" placeholder="Abzeichen suchen" oninput="renderAdminCodeList()" />
+        </div>
+        <div class="admin-code-list" id="adminCodeList">Wird geladen…</div>
+      </div>
+    </section>
+
+    <section id="adminPaneTest" class="admin-pane" hidden>
+      <div class="admin-test-grid">
+        <div class="admin-card">
+          <h3>Streak</h3>
+          <div class="admin-test-row">
+            <button class="btn btn-danger btn-sm" onclick="adminAdjustStreak(-1)">−</button>
+            <span id="adminStreakDisplay">0</span>
+            <button class="btn btn-success btn-sm" onclick="adminAdjustStreak(1)">+</button>
+            <button class="btn btn-ghost btn-sm" onclick="adminAdjustStreak('simulate')">Tag simulieren</button>
+            <button class="btn btn-danger btn-sm" onclick="adminResetStreakCount()">Zurücksetzen</button>
+          </div>
+        </div>
+        <div class="admin-card">
+          <h3>Aktivität</h3>
+          <div class="admin-test-row">
+            <button class="btn btn-danger btn-sm" onclick="adminAdjustActivity(-1)">−</button>
+            <span id="adminActivityDisplay">20</span>
+            <button class="btn btn-success btn-sm" onclick="adminAdjustActivity(1)">+</button>
+            <button class="btn btn-ghost btn-sm" onclick="adminAdjustActivity('reset')">Mitte</button>
+          </div>
+        </div>
+      </div>
+      <div class="admin-card">
+        <h3>Modul dieses Geräts</h3>
+        <div class="admin-test-row">
+          <select id="adminModuleTestSelect">
+            <option value="">Modul wählen</option>
+            <option value="Personal &amp; Organisation">Personal &amp; Organisation</option>
+            <option value="Finanzen">Finanzen</option>
+            <option value="Recht &amp; Ordnung">Recht &amp; Ordnung</option>
+            <option value="Leistungsverwaltung">Leistungsverwaltung</option>
+            <option value="Digital">Digital</option>
+          </select>
+          <button class="btn btn-gold btn-sm" onclick="adminTestModuleChallenges()">Übernehmen</button>
+        </div>
+      </div>
+      <div class="admin-card">
+        <h3>Challenge auf diesem Gerät</h3>
+        <div class="admin-test-row">
+          <button class="btn btn-ghost btn-sm" onclick="adminResetDailyChallenge()">Daily persönlich</button>
+          <button class="btn btn-ghost btn-sm" onclick="adminResetWeeklyChallenge()">Weekly persönlich</button>
+          <button class="btn btn-ghost btn-sm" onclick="adminResetModuleDailyChallenge()">Daily Modul</button>
+          <button class="btn btn-ghost btn-sm" onclick="adminResetModuleWeeklyChallenge()">Weekly Modul</button>
+        </div>
+        <div class="admin-reset-toggle-row">
+          <div>
+            <div class="admin-reset-toggle-label">Admin-Werte beim Schließen zurücksetzen</div>
+            <div class="admin-reset-toggle-sub">Aus: XP und Abzeichen aus Admin-Codes bleiben erhalten.</div>
+          </div>
+          <label class="toggle-switch"><input type="checkbox" id="adminResetToggle" /><span class="toggle-slider"></span></label>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>

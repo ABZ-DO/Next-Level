@@ -351,6 +351,24 @@ const CODES = [
     badge: { emoji: '👑', name: 'Ultimative Legende', desc: '[Admin].' },
     secret: true,
     adminOnly: true
+  },
+  // Technik-Check — Zielgruppe Modul Digital. Freigabe per Code.
+  {
+    hash: 'b7e9dfd85731e0ea5a364cb7e38cc73c337cf90f7874e0b6bfa158a3f06d301d',
+    xp: 150,
+    msg: '🖥️ Technik-Check bestanden!',
+    badge: { emoji: '🖥️', name: 'Technik-Check', desc: 'Technik-Check im Modul Digital bestanden.' },
+    secret: false,
+    adminOnly: false
+  },
+  // Instagram-Folgen — Nach Klick auf den Folgen-Button im ABZeichen-Tab wird der Code automatisch eingelöst.
+  {
+    hash: '6ad3c8eb669dfc6cb7f5e726bd0e23cc3679daa4e051cf3afd5469e7e1ba80a2',
+    xp: 50,
+    msg: '📸 Danke fürs Folgen!',
+    badge: { emoji: '📸', name: 'Insider', desc: '@stadtdortmundkarriere auf Instagram gefolgt.' },
+    secret: false,
+    adminOnly: false
   }
 ];
 
@@ -711,6 +729,17 @@ const ACHIEVEMENTS = [
     title: { female: 'die Wochen-MVP', male: 'der Wochen-MVP', position: 'suffix' },
     check: (s) => (s.modulWeeklyCount || 0) >= 20
   },
+  {
+    id: 'avatar_anlegen',
+    group: 'misc',
+    emoji: '🪞',
+    name: 'Gesicht gezeigt',
+    xp: 50,
+    desc: 'Ersten Avatar im Generator angelegt.',
+    bonus: null,
+    title: null,
+    check: (s) => !!s.avatarCreated
+  },
   // Gruppe: Office Map
   {
     id: 'magnetic',
@@ -769,6 +798,18 @@ const ACHIEVEMENTS = [
     check: () => false
   },
   {
+    id: 'undercover',
+    group: 'misc',
+    emoji: '🕶️',
+    name: 'Undercover',
+    xp: 100,
+    desc: 'Die Teilnahme an der Bestenliste zehnmal gewechselt.',
+    bonus: null,
+    title: null,
+    isSpecialSecret: true,
+    check: (s) => (s.lbToggles || 0) >= 10
+  },
+  {
     id: 'feedbaecker',
     group: 'misc',
     emoji: '🍞',
@@ -789,6 +830,74 @@ const ACHIEVEMENTS = [
     bonus: null,
     title: null,
     check: () => false
+  },
+  // Kiosk-Käufe
+  {
+    id: 'buy_1',
+    group: 'misc',
+    emoji: '🛍️',
+    name: 'Shoppi',
+    xp: 50,
+    desc: 'Erstes Cosmetic im Kiosk gekauft.',
+    bonus: null,
+    title: null,
+    check: (s) => (s.ownedCosmetics || []).length >= 1
+  },
+  {
+    id: 'buy_5',
+    group: 'misc',
+    emoji: '🧺',
+    name: 'Sammelleidenschaft',
+    xp: 150,
+    desc: 'Fünf Cosmetics im Kiosk gekauft.',
+    bonus: null,
+    title: null,
+    check: (s) => (s.ownedCosmetics || []).length >= 5
+  },
+  {
+    id: 'buy_10',
+    group: 'misc',
+    emoji: '🛒',
+    name: 'Kiosk-Stammkund*in',
+    xp: 300,
+    desc: 'Zehn Cosmetics im Kiosk gekauft.',
+    bonus: null,
+    title: { female: 'die Stammkundin', male: 'der Stammkunde', position: 'suffix' },
+    check: (s) => (s.ownedCosmetics || []).length >= 10
+  },
+  // Kohle-Ausgaben
+  {
+    id: 'spend_100',
+    group: 'misc',
+    emoji: '🪙',
+    name: 'Erste Investition',
+    xp: 25,
+    desc: '100 Kohle im Kiosk ausgegeben.',
+    bonus: null,
+    title: null,
+    check: (s) => (s.totalKohleSpent || 0) >= 100
+  },
+  {
+    id: 'spend_1k',
+    group: 'misc',
+    emoji: '💰',
+    name: 'Großausgabe',
+    xp: 150,
+    desc: '1.000 Kohle im Kiosk ausgegeben.',
+    bonus: null,
+    title: null,
+    check: (s) => (s.totalKohleSpent || 0) >= 1000
+  },
+  {
+    id: 'spend_10k',
+    group: 'misc',
+    emoji: '💎',
+    name: 'Großzügig',
+    xp: 500,
+    desc: '10.000 Kohle im Kiosk ausgegeben.',
+    bonus: null,
+    title: { female: 'die Großzügige', male: 'der Großzügige', position: 'suffix' },
+    check: (s) => (s.totalKohleSpent || 0) >= 10000
   }
 ];
 
@@ -867,6 +976,17 @@ let state = {
   theme: 'dark',
   badgeSort: 'standard',
   profilePic: null,
+  avatarCreated: false,
+  lbConsent: false,
+  lbOptOut: false,
+  lbToggles: 0,
+  adminRevision: 0,
+  abzBoxSentDate: '',
+  abzBoxClaimDate: '',
+  abzBoxClaimedCount: 0,
+  totalKohleSpent: 0,
+  avatarGender: '',
+  challengeAssign: null,
   // Persönliche Challenges
   dailyDone: {},
   weeklyDone: {},
@@ -1020,7 +1140,10 @@ function persistableState() {
   return raw;
 }
 
+let _resetting = false;
+
 function saveState() {
+  if (_resetting) return;
   if (typeof markKioskUnlock === 'function') markKioskUnlock();
   if (state.name) state._lastKnownName = state.name;
   localStorage.setItem('nlv6', persistableState());
@@ -1094,7 +1217,18 @@ function loadState() {
       kioskUnlocked: !!p.kioskUnlocked,
       kioskUnlockNoted: !!p.kioskUnlockNoted,
       ownedCosmetics: Array.isArray(p.ownedCosmetics) ? p.ownedCosmetics : [],
-      avatar: p.avatar || null
+      avatar: p.avatar || null,
+      avatarCreated: !!p.avatarCreated,
+      adminRevision: p.adminRevision || 0,
+      avatarGender: p.avatarGender || '',
+      challengeAssign: p.challengeAssign || null,
+      lbConsent: !!p.lbConsent,
+      lbOptOut: !!p.lbOptOut,
+      lbToggles: p.lbToggles || 0,
+      abzBoxSentDate: p.abzBoxSentDate || '',
+      abzBoxClaimDate: p.abzBoxClaimDate || '',
+      abzBoxClaimedCount: p.abzBoxClaimedCount || 0,
+      totalKohleSpent: p.totalKohleSpent || 0
     };
   } catch (e) {
     console.warn('State-Ladefehler:', e);
@@ -1137,10 +1271,10 @@ function init() {
         })
         .catch(() => {});
     }
-    // Alle Challenges aus GitHub CSV laden (Persönlich + Modul)
     syncChallengesFromSheets();
-    // Live-Bestenliste starten
     setTimeout(initLiveLeaderboard, 800);
+    if (typeof initSocial === 'function') initSocial();
+    if (typeof initBadgeSettings === 'function') initBadgeSettings();
   }
 }
 
@@ -1169,7 +1303,7 @@ const OB_AVATAR_MALE = [
 
 function obShowStep(step) {
   document.querySelectorAll('.ob-step').forEach((el) => el.classList.toggle('active', el.id === 'obStep' + step.charAt(0).toUpperCase() + step.slice(1)));
-  const map = { welcome: 'obStepWelcome', claim: 'obStepClaim', pin: 'obStepPin', alt: 'obStepAlt', module: 'obStepModule', you: 'obStepYou', code: 'obStepCode' };
+  const map = { welcome: 'obStepWelcome', claim: 'obStepClaim', pin: 'obStepPin', alt: 'obStepAlt', module: 'obStepModule', you: 'obStepYou', setpin: 'obStepSetPin', code: 'obStepCode' };
   document.querySelectorAll('.ob-step').forEach((el) => el.classList.toggle('active', el.id === map[step]));
 }
 
@@ -1179,7 +1313,7 @@ async function obSubmitName() {
   const nameErr = document.getElementById('nameErr');
   if (!name) {
     nameErr.classList.add('visible');
-    nameErr.textContent = rawName.trim() ? '⚠️ Bitte keinen Namen mit < oder > verwenden.' : '⚠️ Bitte gib deinen Namen ein.';
+    nameErr.textContent = rawName.trim() ? '⚠️ Bitte keinen Nickname mit < oder > verwenden.' : '⚠️ Bitte gib einen Nickname ein.';
     return;
   }
   nameErr.classList.remove('visible');
@@ -1212,9 +1346,9 @@ async function obClaimYes() {
     document.getElementById('obPinInput')?.focus();
     return;
   }
-  const result = await openAccountSession('', _obName);
-  if (result !== 'ok') return;
-  obEnterApp(false);
+  _obPinPurpose = 'claim';
+  obShowStep('setpin');
+  document.getElementById('obNewPin')?.focus();
 }
 
 async function obSubmitPin() {
@@ -1238,7 +1372,7 @@ async function obClaimNo() {
     document.getElementById('obSuggestion').textContent = data.suggestion;
     obShowStep('alt');
   } catch (error) {
-    showToast('⚠️ Gerade kein Alternativname verfügbar.');
+    showToast('⚠️ Gerade kein anderer Nickname verfügbar.');
   }
 }
 
@@ -1313,13 +1447,51 @@ function obRenderAvatarStep(rebuild) {
   });
 }
 
-function obGoToCode() {
+let _obPin = '';
+let _obPinPurpose = 'new';
+
+function obGoToPin() {
   const genderErr = document.getElementById('genderErr');
   if (_obSelectedGender !== 'female' && _obSelectedGender !== 'male') {
     genderErr?.classList.add('visible');
     return;
   }
   genderErr?.classList.remove('visible');
+  _obPinPurpose = 'new';
+  obShowStep('setpin');
+  document.getElementById('obNewPin')?.focus();
+}
+
+async function obSaveWizardPin() {
+  const pin = (document.getElementById('obNewPin')?.value || '').trim();
+  const again = (document.getElementById('obNewPinAgain')?.value || '').trim();
+  const err = document.getElementById('obNewPinErr');
+  if (!/^\d{4,8}$/.test(pin) || pin !== again) {
+    if (err) err.textContent = 'Der PIN besteht aus 4 bis 8 Ziffern und muss zweimal gleich sein.';
+    err?.classList.add('visible');
+    return;
+  }
+  err?.classList.remove('visible');
+  if (_obPinPurpose === 'claim') {
+    const opened = await openAccountSession('', _obName);
+    if (opened === 'pin') return;
+    if (opened === 'ok') {
+      try {
+        await setAccountPin(pin, '');
+        window._kioskPinSet = true;
+      } catch (error) {
+        if (err) {
+          err.textContent = 'Der PIN konnte nicht gespeichert werden.';
+          err.classList.add('visible');
+        }
+        return;
+      }
+    }
+    _obPin = '';
+    obEnterApp(false);
+    return;
+  }
+  _obPin = pin;
   obShowStep('code');
   document.getElementById('obCodeInput')?.focus();
 }
@@ -1345,16 +1517,28 @@ async function obFinishNew() {
     return;
   }
   genderErr?.classList.remove('visible');
-  const result = await openAccountSession('', _obName);
-  if (result !== 'ok') return;
+  if (!_obPin) {
+    obShowStep('setpin');
+    return;
+  }
+  const result = await openAccountSession(_obPin, _obName);
+  if (result === 'pin') {
+    obShowStep('pin');
+    document.getElementById('obPinInput')?.focus();
+    return;
+  }
   state.gender = _obSelectedGender;
   state.module = _obSelectedModule;
-  try {
-    if (typeof saveOnboardingAvatar === 'function') await saveOnboardingAvatar(_obDraft);
-  } catch (error) {
-    showToast('⚠️ Der Avatar konnte noch nicht gespeichert werden.');
+  if (result === 'ok') {
+    try {
+      if (typeof saveOnboardingAvatar === 'function') await saveOnboardingAvatar(_obDraft);
+    } catch (error) {
+      showToast('⚠️ Der Avatar konnte noch nicht gespeichert werden.');
+    }
+  } else if (_obDraft && typeof defaultAvatar === 'function') {
+    state.avatar = Object.assign(defaultAvatar(), _obDraft);
   }
-  obEnterApp(true);
+  obEnterApp(result === 'ok');
 }
 
 function obEnterApp(offerPin) {
@@ -1369,16 +1553,15 @@ function obEnterApp(offerPin) {
   render();
   syncChallengesFromSheets();
   setTimeout(initLiveLeaderboard, 800);
-  if (offerPin && window._kioskJustCreated && !window._kioskPinSet) {
-    setTimeout(() => openHeaderPin(true), 3000);
-  }
+  if (typeof initSocial === 'function') initSocial();
+  if (typeof initBadgeSettings === 'function') initBadgeSettings();
 }
 
 let _pinOfferAuto = false;
 
 function openHeaderPin(auto) {
   if (!state.name) {
-    showToast('Lege zuerst deinen Namen an.');
+    showToast('Lege zuerst deinen Nickname an.');
     return;
   }
   _pinOfferAuto = !!auto;
@@ -1391,7 +1574,7 @@ function openHeaderPin(auto) {
   if (text) {
     text.textContent = changing
       ? 'Gib den bisherigen PIN ein und danach den neuen.'
-      : 'Damit sich nicht jede Person nur mit deinem Namen anmelden kann. 4 bis 8 Ziffern.';
+      : 'Damit sich nicht jede Person nur mit deinem Nickname anmelden kann. 4 bis 8 Ziffern.';
   }
   if (oldField) {
     oldField.hidden = !changing;
@@ -1433,7 +1616,6 @@ async function obSavePin() {
 
 function obSkipPin() {
   document.getElementById('pinOffer')?.classList.add('hidden');
-  if (_pinOfferAuto && !state.introCompleted) startIntro();
   _pinOfferAuto = false;
 }
 
@@ -2916,6 +3098,10 @@ function redeemCode() {
     showToast('⚠️ Bitte einen Code eingeben.');
     return;
   }
+  if (/^NL[A-F0-9]{8}$/i.test(raw)) {
+    redeemPersonalCode(raw, fb, input);
+    return;
+  }
 
   const upper = raw.toUpperCase();
   const adminOk = NLSecurity.isAdmin();
@@ -2927,12 +3113,7 @@ function redeemCode() {
   }
 
   const adminUnlock = NLSecurity.tryAdminCode(raw);
-  if (adminUnlock === 'super') {
-    openSuperAdminPanel();
-    if (input) input.value = '';
-    return;
-  }
-  if (adminUnlock === 'admin') {
+  if (adminUnlock) {
     openAdminPanel();
     if (input) input.value = '';
     return;
@@ -2987,6 +3168,13 @@ function redeemCode() {
   }
   if (upper === 'PRESTIGE') {
     _redeemPrestigeCode(fb, input);
+    return;
+  }
+
+  // Admin-definierte Perma-/Einmalcodes (via ABZeichen-Zahnrad gesetzt)
+  const overrideMatch = tryBadgeOverrideCode(raw);
+  if (overrideMatch) {
+    redeemBadgeOverrideMatch(overrideMatch, fb, input);
     return;
   }
 
@@ -4540,15 +4728,50 @@ function copyScore() {
 
 let _lbLiveData = [];
 let _lbLiveFilter = 'all';
+let _accountNameSet = null;
+
+async function accountNameSet() {
+  if (typeof firebase === 'undefined' || !firebase.database) return null;
+  const snap = await firebase.database().ref('accounts').once('value');
+  const names = new Set();
+  snap.forEach((child) => {
+    const value = child.val();
+    if (!value || typeof value !== 'object') return;
+    let keyName = child.key;
+    try {
+      keyName = decodeURIComponent(child.key);
+    } catch (error) {
+      keyName = child.key;
+    }
+    if (value.name) names.add(value.name);
+    if (keyName) names.add(keyName);
+  });
+  return names;
+}
+
+function scoredAccounts(entries) {
+  const rows = (entries || []).filter((entry) => entry && entry.name && !entry.isTestUser);
+  if (!_accountNameSet) return rows;
+  return rows.filter((entry) => _accountNameSet.has(entry.name));
+}
+
+async function refreshAccountNames() {
+  try {
+    _accountNameSet = await accountNameSet();
+    renderLiveLeaderboard();
+  } catch (error) {
+    console.warn('Konten:', error);
+  }
+}
 
 // Wird einmal beim App-Start aufgerufen
 function initLiveLeaderboard() {
   if (typeof window.firebaseSubscribeLeaderboard !== 'function') return;
   window.firebaseSubscribeLeaderboard((entries) => {
     _lbLiveData = entries.map(NLSecurity.sanitizeLeaderEntry).filter(Boolean);
-    // Seltenheits-Daten aus Firebase-Einträgen berechnen (nur echte User)
-    _computeRarityFromFirebase(entries);
+    _computeRarityFromFirebase(scoredAccounts(_lbLiveData));
     renderLiveLeaderboard();
+    refreshAccountNames();
   });
 }
 
@@ -4573,8 +4796,33 @@ function _computeRarityFromFirebase(entries) {
   state._rarityData = { badgeCounts, achCounts, total };
 }
 
+let _lbPage = 1;
+const LB_PAGE_SIZE = 12;
+
+function setLeaderboardPage(page) {
+  _lbPage = Math.max(1, page);
+  renderLiveLeaderboard();
+}
+
+function leaderboardPager(totalPages) {
+  const buttons = [`<button type="button" class="btn btn-ghost btn-sm" onclick="setLeaderboardPage(${_lbPage - 1})" ${_lbPage <= 1 ? 'disabled' : ''}>Zurück</button>`];
+  for (let page = 1; page <= totalPages; page += 1) {
+    buttons.push(`<button type="button" class="btn btn-ghost btn-sm" onclick="setLeaderboardPage(${page})" ${page === _lbPage ? 'aria-current="page"' : ''}>${page}</button>`);
+  }
+  buttons.push(`<button type="button" class="btn btn-ghost btn-sm" onclick="setLeaderboardPage(${_lbPage + 1})" ${_lbPage >= totalPages ? 'disabled' : ''}>Weiter</button>`);
+  return buttons.join('');
+}
+
+function showLeaderboardPages(html) {
+  const top = document.getElementById('lbPageTop');
+  const bottom = document.getElementById('lbPageBottom');
+  if (top) top.innerHTML = html;
+  if (bottom) bottom.innerHTML = html;
+}
+
 function filterLeaderboardLive(mod, btn) {
   _lbLiveFilter = mod;
+  _lbPage = 1;
   document.querySelectorAll('.lb-filter-btn').forEach((b) => b.classList.remove('active'));
   if (btn) btn.classList.add('active');
   renderLiveLeaderboard();
@@ -4855,6 +5103,7 @@ async function showEwigkeitsRankingLive(btn) {
   document.querySelectorAll('.lb-filter-btn').forEach((b) => b.classList.remove('active'));
   if (btn) btn.classList.add('active');
   _lbLiveFilter = '__ewigkeit__';
+  showLeaderboardPages('');
   wrap.innerHTML =
     '<p style="color:var(--text-muted);font-size:0.84rem">⏳ Lade Ewigkeits-Ranking…</p>';
 
@@ -4863,6 +5112,8 @@ async function showEwigkeitsRankingLive(btn) {
     users = (await window.firebaseGetAllUsersIncludeArchiv())
       .map(NLSecurity.sanitizeLeaderEntry)
       .filter(Boolean);
+    const accounts = await accountNameSet();
+    if (accounts) users = users.filter((entry) => entry.name && accounts.has(entry.name) && !entry.isTestUser);
   } catch (e) {
     wrap.innerHTML = '<p style="color:var(--error)">Fehler beim Laden.</p>';
     return;
@@ -4920,6 +5171,456 @@ async function showEwigkeitsRankingLive(btn) {
   wrap.innerHTML = html;
 }
 
+function acceptLeaderboard() {
+  state.lbConsent = true;
+  state.lbOptOut = false;
+  state.lbToggles = (state.lbToggles || 0) + 1;
+  saveState();
+  checkAchievements();
+  renderLiveLeaderboard();
+}
+
+async function leaveLeaderboard() {
+  state.lbOptOut = true;
+  state.lbToggles = (state.lbToggles || 0) + 1;
+  saveState();
+  if (state.name && typeof firebase !== 'undefined' && firebase.database) {
+    const key = typeof _fbKey === 'function' ? _fbKey(state.name) : state.name;
+    try {
+      await firebase.database().ref('leaderboard/' + key).remove();
+    } catch (error) {
+      console.warn('Bestenliste:', error);
+    }
+  }
+  checkAchievements();
+  renderLiveLeaderboard();
+}
+
+function shareSocial(text) {
+  if (!state.name || typeof firebase === 'undefined' || !firebase.database) return;
+  const key = Date.now().toString(36);
+  firebase.database().ref('social/' + key).set({
+    name: state.name,
+    text: String(text || '').slice(0, 160),
+    ts: Date.now(),
+    hearts: {}
+  }).catch(() => showToast('Das konnte nicht geteilt werden.'));
+}
+
+function shareMyStreak() {
+  shareSocial('🔥 Streak: ' + (state.streakFactor || 0) + ' Tage.');
+}
+
+function shareMyXp() {
+  shareSocial('⚡ Gesamt-XP: ' + (state.totalXP || state.xp || 0));
+}
+
+function shareMyPrestige() {
+  const rank = typeof getCurrentRank === 'function' ? getCurrentRank() : { name: 'Start' };
+  shareSocial('✦ Prestige ' + (state.prestige || 0) + ' · Rang: ' + rank.name);
+}
+
+function shareModalProgress() {
+  const icon = document.getElementById('achModalIcon')?.textContent || '⭐';
+  const title = document.getElementById('achModalTitle')?.textContent || 'Fortschritt';
+  shareSocial(icon + ' ' + title);
+  closeAchievementModal();
+}
+
+async function reactSocial(key, mine) {
+  if (!state.name || mine === state.name) return;
+  try {
+    await firebase.database().ref('social/' + key + '/hearts/' + state.name).set(true);
+  } catch (error) {
+    showToast('Die Reaktion wurde nicht gespeichert.');
+  }
+}
+
+function renderSocialFeed(items) {
+  const feed = document.getElementById('socialFeed');
+  if (!feed) return;
+  const rows = Object.entries(items || {})
+    .filter(([, value]) => value && value.name && value.text)
+    .sort((a, b) => (b[1].ts || 0) - (a[1].ts || 0))
+    .slice(0, 40);
+  feed.innerHTML = rows.length
+    ? rows.map(([key, value]) => {
+        const hearts = Object.keys(value.hearts || {}).length;
+        const mine = value.name === state.name;
+        return `<div class="social-card"><strong>${NLSecurity.esc(value.name)}</strong><p>${NLSecurity.esc(value.text)}</p>` +
+          `<div class="social-react"><button type="button" class="btn btn-ghost btn-sm" onclick="reactSocial('${key}','${NLSecurity.esc(value.name)}')" ${mine ? 'disabled' : ''}>♥️ ${hearts || ''}</button></div></div>`;
+      }).join('')
+    : '<div class="social-card"><p class="hint">Noch nichts geteilt.</p></div>';
+}
+
+function renderNewsFeed(items) {
+  const feed = document.getElementById('newsFeed');
+  if (!feed) return;
+  const rows = Object.entries(items || {})
+    .filter(([, value]) => value && value.text)
+    .sort((a, b) => (b[1].ts || 0) - (a[1].ts || 0))
+    .slice(0, 40);
+  feed.innerHTML = rows.length
+    ? rows.map(([, value]) => `<div class="social-card"><p>${NLSecurity.esc(value.text)}</p></div>`).join('')
+    : '<div class="social-card"><p class="hint">Noch keine News.</p></div>';
+}
+
+function openNewsEditor() {
+  if (!(window.NLSecurity && NLSecurity.isAdmin())) return;
+  const editor = document.getElementById('newsEditor');
+  if (editor) editor.hidden = !editor.hidden;
+}
+
+async function postNews() {
+  if (!(window.NLSecurity && NLSecurity.isAdmin())) return;
+  const input = document.getElementById('newsInput');
+  const text = (input?.value || '').trim();
+  if (!text) return;
+  const key = Date.now().toString(36);
+  try {
+    await firebase.database().ref('news/' + key).set({ text: text.slice(0, 280), ts: Date.now() });
+    input.value = '';
+  } catch (error) {
+    showToast('Die News wurde nicht gespeichert.');
+  }
+}
+
+/* ===== ABZEICHEN-EDITOR (Admin-Zahnrad im ABZeichen-Tab) ===== */
+
+let _badgeSettings = {};
+let _badgeSettingsUnsub = null;
+let _badgeEditorCurrent = null;
+
+/** Liefert alle Badges aus CODES[] in einer flachen Liste für den Editor. */
+function listEditableBadges() {
+  const list = [];
+  if (typeof CODES !== 'undefined') {
+    CODES.forEach((c) => {
+      if (!c.badge || c.adminOnly) return; // Admin-Testcodes auslassen
+      list.push({
+        id: 'code:' + c.hash,
+        kind: 'code',
+        hash: c.hash,
+        defaultXp: c.xp || 0,
+        defaultName: c.badge.name || '',
+        defaultDesc: c.badge.desc || '',
+        emoji: c.badge.emoji || '🏅'
+      });
+    });
+  }
+  return list;
+}
+
+/** Override-Werte eines Badges anwenden (fallback auf Defaults). */
+function badgeOverride(id) {
+  return _badgeSettings[id.replace(/[.#$[\]/]/g, '_')] || {};
+}
+
+/** Live-Subscribe auf Overrides. Aufruf aus init(). */
+function initBadgeSettings() {
+  if (typeof window.firebaseSubscribeBadgeSettings !== 'function') return;
+  if (_badgeSettingsUnsub) try { _badgeSettingsUnsub(); } catch (_) {}
+  _badgeSettingsUnsub = window.firebaseSubscribeBadgeSettings((data) => {
+    _badgeSettings = data || {};
+    // Gear-Sichtbarkeit nachführen
+    const gear = document.getElementById('badgeGear');
+    if (gear) gear.hidden = !(window.NLSecurity && NLSecurity.isAdmin());
+    // Wenn Editor offen: neu rendern
+    if (!document.getElementById('badgeEditorModal')?.classList.contains('hidden')) {
+      renderBadgeEditorList();
+      if (_badgeEditorCurrent) renderBadgeEditorBody(_badgeEditorCurrent);
+    }
+  });
+}
+
+/** Prüft, ob der Rohcode zu einem konfigurierten Perma- oder Einmalcode passt.
+ *  Gibt { badge, isSingle, singleCode } zurück oder null. */
+function tryBadgeOverrideCode(raw) {
+  const value = String(raw || '').trim();
+  if (!value) return null;
+  const badges = listEditableBadges();
+  for (const b of badges) {
+    const key = b.id.replace(/[.#$[\]/]/g, '_');
+    const setting = _badgeSettings[key] || {};
+    if (setting.permacode && setting.permacode === value) {
+      return { badge: b, isSingle: false, singleCode: null, override: setting };
+    }
+    const codes = setting.singleCodes || {};
+    if (codes[value] && !codes[value].used) {
+      return { badge: b, isSingle: true, singleCode: value, override: setting };
+    }
+  }
+  return null;
+}
+
+/** Löst einen Treffer aus tryBadgeOverrideCode ein: CODES-Objekt rekonstruieren,
+ *  Override-Felder anwenden, processCode nutzen. */
+function redeemBadgeOverrideMatch(match, fb, input) {
+  const code = (typeof CODES !== 'undefined')
+    ? CODES.find((c) => c.hash === match.badge.hash)
+    : null;
+  if (!code) return;
+  // Mehrfach einlösen desselben Badges verhindern
+  if (state.usedCodes.some((c) => c.hash === code.hash)) {
+    if (fb) _showCodeFeedback(fb, 'error', '⚠️ Dieses Abzeichen ist bereits freigeschaltet.');
+    else showToast('Bereits freigeschaltet.');
+    return;
+  }
+  // Override anwenden (nur für diesen Aufruf)
+  const originalXp = code.xp;
+  const originalBadge = { ...code.badge };
+  if (Number.isFinite(match.override.xp) && match.override.xp > 0) code.xp = match.override.xp;
+  if (match.override.name) code.badge = { ...code.badge, name: match.override.name };
+  if (match.override.desc) code.badge = { ...code.badge, desc: match.override.desc };
+  try {
+    processCode(code, input, fb);
+  } finally {
+    code.xp = originalXp;
+    code.badge = originalBadge;
+  }
+  // Einmalcode als genutzt markieren
+  if (match.isSingle && typeof window.firebaseMarkSingleCodeUsed === 'function') {
+    window.firebaseMarkSingleCodeUsed(match.badge.id, match.singleCode, state.name)
+      .catch((e) => console.warn('Einmalcode markieren:', e));
+  }
+}
+
+/** Editor-Modal öffnen. */
+function openBadgeEditor() {
+  if (!(window.NLSecurity && NLSecurity.isAdmin())) return;
+  openModal('badgeEditorModal');
+  renderBadgeEditorList();
+}
+
+function renderBadgeEditorList() {
+  const nav = document.getElementById('badgeEditorNav');
+  if (!nav) return;
+  const list = listEditableBadges();
+  nav.innerHTML = list.map((b) => {
+    const o = badgeOverride(b.id);
+    const name = o.name || b.defaultName;
+    const active = _badgeEditorCurrent === b.id ? ' active' : '';
+    return `<button type="button" class="admin-sub${active}" onclick="selectBadgeInEditor('${b.id}')">${b.emoji} ${NLSecurity.esc(name)}</button>`;
+  }).join('');
+  if (!_badgeEditorCurrent && list.length) selectBadgeInEditor(list[0].id);
+}
+
+function selectBadgeInEditor(id) {
+  _badgeEditorCurrent = id;
+  renderBadgeEditorList();
+  renderBadgeEditorBody(id);
+}
+
+function renderBadgeEditorBody(id) {
+  const body = document.getElementById('badgeEditorBody');
+  if (!body) return;
+  const list = listEditableBadges();
+  const b = list.find((x) => x.id === id);
+  if (!b) { body.innerHTML = '<p class="hint">Unbekanntes Abzeichen.</p>'; return; }
+  const o = badgeOverride(b.id);
+  const singleEntries = Object.entries(o.singleCodes || {})
+    .sort(([, a], [, bb]) => (bb.ts || 0) - (a.ts || 0));
+  const singleHtml = singleEntries.length
+    ? '<div class="single-code-list">' + singleEntries.map(([code, info]) => {
+        const cls = info.used ? 'single-code used' : 'single-code open';
+        const meta = info.used
+          ? '<span class="single-meta">eingelöst' + (info.usedBy ? ' von ' + NLSecurity.esc(info.usedBy) : '') + '</span>'
+          : '<span class="single-meta">offen</span>';
+        return `<div class="${cls}"><code>${NLSecurity.esc(code)}</code>${meta}` +
+          `<button type="button" class="btn btn-ghost btn-sm" onclick="deleteSingleCode('${b.id}','${NLSecurity.esc(code)}')">✕</button></div>`;
+      }).join('') + '</div>'
+    : '<p class="hint" style="margin:6px 0">Noch keine Einmalcodes erzeugt.</p>';
+  body.innerHTML = `
+    <div class="badge-editor-form">
+      <div class="field-row"><label>Name</label><input id="beName" class="field-input" maxlength="80" value="${NLSecurity.esc(o.name || b.defaultName)}" /></div>
+      <div class="field-row"><label>Beschreibung</label><textarea id="beDesc" class="field-input" maxlength="240" rows="2">${NLSecurity.esc(o.desc || b.defaultDesc)}</textarea></div>
+      <div class="field-row two-col">
+        <div><label>XP</label><input id="beXp" type="number" min="0" max="100000" class="field-input" value="${Number.isFinite(o.xp) ? o.xp : b.defaultXp}" /></div>
+        <div><label>Kohle-Override (−1 = Standard)</label><input id="beKohle" type="number" min="-1" max="100000" class="field-input" value="${Number.isFinite(o.kohle) ? o.kohle : -1}" /></div>
+      </div>
+      <div class="field-row"><label>Permacode (mehrfach einlösbar, leer = keiner)</label><input id="bePerma" class="field-input" maxlength="64" value="${NLSecurity.esc(o.permacode || '')}" placeholder="z. B. TECHNIK2026" /></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <button type="button" class="btn btn-gold btn-sm" onclick="saveBadgeEditor('${b.id}')">💾 Speichern</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="generateSingleCode('${b.id}')">➕ Einmalcode erzeugen</button>
+      </div>
+      <div style="margin-top:14px">
+        <strong>Einmalcodes</strong>
+        ${singleHtml}
+      </div>
+    </div>`;
+}
+
+async function saveBadgeEditor(id) {
+  const name = document.getElementById('beName')?.value || '';
+  const desc = document.getElementById('beDesc')?.value || '';
+  const xp = parseInt(document.getElementById('beXp')?.value || '0', 10) || 0;
+  const kohle = parseInt(document.getElementById('beKohle')?.value || '-1', 10);
+  const perma = (document.getElementById('bePerma')?.value || '').trim();
+  try {
+    await window.firebaseSaveBadgeSetting(id, { name, desc, xp, kohle, permacode: perma });
+    showToast('Gespeichert.');
+  } catch (e) {
+    showToast(e && e.message ? e.message : 'Speichern fehlgeschlagen.');
+  }
+}
+
+async function generateSingleCode(id) {
+  try {
+    const code = await window.firebaseGenerateSingleCode(id);
+    showToast('Neuer Einmalcode: ' + code);
+  } catch (e) {
+    showToast(e && e.message ? e.message : 'Code erzeugen fehlgeschlagen.');
+  }
+}
+
+async function deleteSingleCode(id, code) {
+  if (!confirm('Einmalcode "' + code + '" wirklich löschen?')) return;
+  try {
+    await window.firebaseDeleteSingleCode(id, code);
+    showToast('Gelöscht.');
+  } catch (e) {
+    showToast(e && e.message ? e.message : 'Löschen fehlgeschlagen.');
+  }
+}
+
+/** Instagram-Button im ABZeichen-Tab: Link wurde geöffnet → Confirm-Button freischalten. */
+function markInstaOpened() {
+  state._instaOpened = true;
+  const btn = document.getElementById('instaConfirmBtn');
+  if (btn) btn.classList.add('highlighted');
+}
+
+/** Instagram-Folgen bestätigen → Code automatisch einlösen. */
+function confirmInstaFollow() {
+  const codeHash = '6ad3c8eb669dfc6cb7f5e726bd0e23cc3679daa4e051cf3afd5469e7e1ba80a2';
+  if (state.usedCodes.some((c) => c.hash === codeHash)) {
+    showToast('Abzeichen ist bereits freigeschaltet.');
+    return;
+  }
+  const found = CODES.find((c) => c.hash === codeHash);
+  if (!found) return;
+  processCode(found, null, null);
+}
+
+function initSocial() {
+  if (typeof firebase === 'undefined' || !firebase.database) return;
+  const gear = document.getElementById('newsGear');
+  if (gear) gear.hidden = !(window.NLSecurity && NLSecurity.isAdmin());
+  firebase.database().ref('social').on('value', (snap) => renderSocialFeed(snap.val()));
+  firebase.database().ref('news').on('value', (snap) => renderNewsFeed(snap.val()));
+  initAbzBox();
+}
+
+/** ABZ-Box: Datum als yyyy-mm-dd im lokalen Kalender. */
+function _abzBoxDateKey() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+let _abzBoxUnsub = null;
+
+/** ABZ-Box: Status prüfen, Button-UI aktualisieren, Live-Listener für Geschenke starten. */
+async function initAbzBox() {
+  if (!state.name) return;
+  if (typeof window.firebaseAbzBoxStatus !== 'function') return;
+  const today = _abzBoxDateKey();
+  // Neuer Tag → Zähler zurücksetzen
+  if (state.abzBoxClaimDate !== today) {
+    state.abzBoxClaimDate = today;
+    state.abzBoxClaimedCount = 0;
+    saveState();
+  }
+  try {
+    const status = await window.firebaseAbzBoxStatus(state.name);
+    updateAbzBoxUi(status.sentToday, status.gifts);
+    // Bereits eingetroffene Geschenke beim Start einlösen (für Nutzer, die später am Tag öffnen)
+    claimAbzBoxGifts(status.gifts);
+  } catch (e) {
+    console.warn('ABZ-Box Status:', e);
+  }
+  // Live-Listener (einmal aktiv)
+  if (_abzBoxUnsub) try { _abzBoxUnsub(); } catch (_) {}
+  if (typeof window.firebaseSubscribeAbzBoxGifts === 'function') {
+    _abzBoxUnsub = window.firebaseSubscribeAbzBoxGifts(state.name, (dateKey, count) => {
+      if (dateKey !== _abzBoxDateKey()) return;
+      claimAbzBoxGifts(count);
+    });
+  }
+}
+
+/** Delta der heute eingetroffenen Geschenke einlösen. */
+function claimAbzBoxGifts(totalToday) {
+  const today = _abzBoxDateKey();
+  if (state.abzBoxClaimDate !== today) {
+    state.abzBoxClaimDate = today;
+    state.abzBoxClaimedCount = 0;
+  }
+  const already = state.abzBoxClaimedCount || 0;
+  const delta = Math.max(0, Math.floor(totalToday || 0) - already);
+  if (delta <= 0) return;
+  state.abzBoxClaimedCount = already + delta;
+  saveState();
+  for (let i = 0; i < delta; i++) {
+    awardXp(10, { kohle: 10, float: i === 0 });
+  }
+  showToast('📦 ABZ-Box erhalten: +' + (delta * 10) + ' XP · +' + (delta * 10) + ' Kohle');
+  renderAll();
+  if (typeof window.firebaseUploadScore === 'function') {
+    window.firebaseUploadScore(state).catch((e) => console.warn('Firebase Upload:', e));
+  }
+}
+
+/** Button-UI synchronisieren. */
+function updateAbzBoxUi(sentToday, giftsReceived) {
+  const btn = document.getElementById('abzBoxBtn');
+  if (!btn) return;
+  const info = document.getElementById('abzBoxInfo');
+  if (sentToday) {
+    btn.disabled = true;
+    btn.textContent = '📦 Heute verschenkt';
+  } else {
+    btn.disabled = false;
+    btn.textContent = '📦 ABZ-Box verschenken';
+  }
+  if (info) {
+    const received = Number(giftsReceived || 0);
+    info.textContent = received > 0
+      ? '🎁 Heute ' + received + ' ABZ-Box' + (received === 1 ? '' : 'en') + ' erhalten.'
+      : 'Noch keine Box heute erhalten. Verschenke eine, bekommst du +50 XP und +10 Kohle.';
+  }
+}
+
+/** Sender-Flow: Verschenken, Belohnung gutschreiben, UI sperren. */
+async function sendAbzBox() {
+  if (!state.name) { showToast('Erst anmelden.'); return; }
+  const today = _abzBoxDateKey();
+  if (state.abzBoxSentDate === today) {
+    showToast('Heute bereits eine ABZ-Box verschenkt.');
+    return;
+  }
+  if (typeof window.firebaseSendAbzBox !== 'function') {
+    showToast('Firebase nicht verfügbar.');
+    return;
+  }
+  const btn = document.getElementById('abzBoxBtn');
+  if (btn) btn.disabled = true;
+  try {
+    const result = await window.firebaseSendAbzBox(state.name);
+    state.abzBoxSentDate = today;
+    const gained = awardXp(50, { kohle: 10 });
+    saveState();
+    renderAll();
+    if (typeof window.firebaseUploadScore === 'function') {
+      window.firebaseUploadScore(state).catch((e) => console.warn('Firebase Upload:', e));
+    }
+    showToast('📦 ABZ-Box an ' + result.count + ' TN verschenkt · +' + gained.xp + ' XP · +' + gained.kohle + ' Kohle');
+    updateAbzBoxUi(true, state.abzBoxClaimedCount || 0);
+  } catch (e) {
+    showToast(e && e.message ? e.message : 'ABZ-Box fehlgeschlagen');
+    if (btn) btn.disabled = false;
+  }
+}
+
 function showModuleStatsLive(btn) {
   const wrap = document.getElementById('lbTableWrap');
   if (!wrap) return;
@@ -4927,10 +5628,11 @@ function showModuleStatsLive(btn) {
   // Filter-Buttons zurücksetzen, Modul-Ranking-Button aktiv
   document.querySelectorAll('.lb-filter-btn').forEach((b) => b.classList.remove('active'));
   if (btn) btn.classList.add('active');
-  _lbLiveFilter = '__moduleranking__'; // verhindert sofortiges Überschreiben
+  _lbLiveFilter = '__moduleranking__';
+  showLeaderboardPages('');
 
   // Nur echte, aktive User (keine TestUser)
-  const allUsers = (_lbLiveData || []).filter((e) => !e.isTestUser && e.name);
+  const allUsers = scoredAccounts(_lbLiveData);
 
   // Nach Modul-Abkürzung gruppieren (alle 5 Module immer anzeigen)
   const ALL_MODULES = ['P&O', 'F', 'R&O', 'LV', 'D'];
@@ -4988,43 +5690,60 @@ function showModuleStatsLive(btn) {
 function renderLiveLeaderboard() {
   const wrap = document.getElementById('lbTableWrap');
   if (!wrap) return;
-  if (_lbLiveFilter === '__moduleranking__') return; // Modul-Ranking aktiv, nicht überschreiben
-  let data = [..._lbLiveData].sort((a, b) => (b.totalXP || b.xp || 0) - (a.totalXP || a.xp || 0));
-  if (_lbLiveFilter !== 'all') data = data.filter((e) => e.module === _lbLiveFilter);
-  if (data.length === 0) {
-    wrap.innerHTML =
-      '<p style="color:var(--text-muted);font-size:0.84rem">Keine Einträge vorhanden.</p>';
+  const gate = document.getElementById('lbConsent');
+  const tools = document.getElementById('lbConsentTools');
+  const open = state.lbConsent && !state.lbOptOut;
+  if (gate) gate.hidden = open;
+  if (tools) tools.hidden = !open;
+  wrap.hidden = !open;
+  const opt = document.getElementById('lbOptOut');
+  if (opt) opt.hidden = !open;
+  if (!open) {
+    wrap.innerHTML = '';
+    showLeaderboardPages('');
     return;
   }
-  const isSuperAdmin = state._isSuperAdmin;
+  if (_lbLiveFilter === '__moduleranking__' || _lbLiveFilter === '__ewigkeit__') {
+    showLeaderboardPages('');
+    return;
+  }
+  const query = (document.getElementById('lbSearch')?.value || '').trim().toLowerCase();
+  let data = scoredAccounts(_lbLiveData).sort((a, b) => (b.totalXP || b.xp || 0) - (a.totalXP || a.xp || 0));
+  if (_lbLiveFilter !== 'all') data = data.filter((e) => e.module === _lbLiveFilter);
+  if (query) data = data.filter((e) => String(e.name || '').toLowerCase().includes(query));
+  const totalPages = Math.max(1, Math.ceil(data.length / LB_PAGE_SIZE));
+  if (_lbPage > totalPages) _lbPage = totalPages;
+  const start = (_lbPage - 1) * LB_PAGE_SIZE;
+  const page = data.slice(start, start + LB_PAGE_SIZE);
+  const count = document.getElementById('lbCount');
+  if (count) count.textContent = data.length + ' Einträge · Seite ' + _lbPage + ' von ' + totalPages;
+  showLeaderboardPages(data.length > LB_PAGE_SIZE ? leaderboardPager(totalPages) : '');
+  if (data.length === 0) {
+    wrap.innerHTML = '<p style="color:var(--text-muted);font-size:0.84rem">Keine Einträge vorhanden.</p>';
+    return;
+  }
   let html = `<table class="lb-table"><thead><tr>
     <th>#</th><th></th><th>Name</th><th>Modul</th><th>XP</th><th>Kohle</th><th>Abzeichen</th><th>👁️</th>
   </tr></thead><tbody>`;
-  data.forEach((e, i) => {
-    if (!e || !e.name) return; // Null-Schutz
+  page.forEach((e, index) => {
+    if (!e || !e.name) return;
+    const rank = start + index;
     const isMe = e.name === state.name;
-    const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : '';
-    const prestigeIcon =
-      e.prestige > 0 ? (window.getPrestigeConfig || (() => ({})))(e.prestige)?.icon || '' : '';
+    const medal = rank === 0 ? '🥇' : rank === 1 ? '🥈' : rank === 2 ? '🥉' : '';
+    const prestigeIcon = e.prestige > 0 ? (window.getPrestigeConfig || (() => ({})))(e.prestige)?.icon || '' : '';
     const safeEntry = NLSecurity.packEntry(e);
     const titleColor = _getTitleRarityColor(e.activeTitleId);
-    const titleBefore =
-      e.activeTitle && e.titlePos !== 'suffix'
-        ? `<span style="font-size:0.70rem;color:${titleColor};display:block;line-height:1.2">${NLSecurity.esc(e.activeTitle)}</span>`
-        : '';
-    const titleAfter =
-      e.activeTitle && e.titlePos === 'suffix'
-        ? ` <span style="font-size:0.70rem;color:${titleColor}">${NLSecurity.esc(e.activeTitle)}</span>`
-        : '';
+    const titleBefore = e.activeTitle && e.titlePos !== 'suffix' ? `<span style="font-size:0.70rem;color:${titleColor};display:block;line-height:1.2">${NLSecurity.esc(e.activeTitle)}</span>` : '';
+    const titleAfter = e.activeTitle && e.titlePos === 'suffix' ? ` <span style="font-size:0.70rem;color:${titleColor}">${NLSecurity.esc(e.activeTitle)}</span>` : '';
     html += `<tr${isMe ? ' class="me"' : ''}>
-      <td class="place">${medal || i + 1}</td>
+      <td class="place">${medal || rank + 1}</td>
       <td class="prestige-icon-col">${NLSecurity.esc(prestigeIcon)}</td>
-<td>${titleBefore}${isMe ? '👉 ' : ''}<strong>${NLSecurity.esc(e.name)}</strong>${titleAfter}</td>
+      <td>${titleBefore}${isMe ? '👉 ' : ''}<strong>${NLSecurity.esc(e.name)}</strong>${titleAfter}</td>
       <td style="font-size:0.8rem;color:var(--text-muted)">${NLSecurity.esc(e.module || '–')}</td>
-<td><strong>${NLSecurity.num(e.totalXP || e.xp, 0, 5000000, 0).toLocaleString('de-DE')}</strong></td>
+      <td><strong>${NLSecurity.num(e.totalXP || e.xp, 0, 5000000, 0).toLocaleString('de-DE')}</strong></td>
       <td>${shownKohle(e).toLocaleString('de-DE')}</td>
       <td><strong>${NLSecurity.num(e.badges, 0, 10000, 0)}</strong></td>
-<td><button class="lb-eye-btn" onclick="openUserDetailLive(this)" data-entry="${safeEntry}">👁️</button></td>
+      <td><button class="lb-eye-btn" onclick="openUserDetailLive(this)" data-entry="${safeEntry}">👁️</button></td>
     </tr>`;
   });
   html += '</tbody></table>';
@@ -5718,6 +6437,8 @@ function switchTab(id, btn) {
   document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
   document.getElementById('tab-' + id)?.classList.add('active');
   if (btn) btn.classList.add('active');
+  document.body.classList.toggle('kiosk-open', id === 'kiosk');
+  document.body.classList.toggle('admin-open', id === 'admin');
 
   if (id === 'badges') renderBadges();
   if (id === 'achievements') {
@@ -5753,13 +6474,23 @@ function openSettings() {
   const vEl = document.getElementById('settingsVersion');
   if (vEl && DEV_LOG.length) vEl.textContent = 'v' + DEV_LOG[DEV_LOG.length - 1].version;
 
-  // Modul anzeigen
+  const moduleAdmin = !!(window.NLSecurity && NLSecurity.isAdmin());
   const modEl = document.getElementById('settingsModuleDisplay');
-  if (modEl) modEl.textContent = state.module || '–';
+  const modSelect = document.getElementById('settingsModuleSelect');
+  if (modEl) {
+    modEl.hidden = moduleAdmin;
+    modEl.textContent = state.module || '–';
+  }
+  if (modSelect) {
+    modSelect.hidden = !moduleAdmin;
+    if (Object.prototype.hasOwnProperty.call(MODULE_ABBR, state.module)) modSelect.value = state.module;
+  }
 
-  // Name-Feld mit aktuellem Namen befüllen
   const ni = document.getElementById('settingsNameInput');
-  if (ni) ni.value = state.name || '';
+  if (ni) {
+    ni.value = state.name || '';
+    ni.readOnly = !moduleAdmin;
+  }
 
   // Anrede
   selectGender(state.gender, false);
@@ -5782,6 +6513,7 @@ function openSettings() {
   const settPic = document.getElementById('settingsProfilePic');
   if (settPic && typeof renderAvatar === 'function') renderAvatar(settPic, state.avatar);
   else if (settPic) NLSecurity.fillPic(settPic, state.profilePic);
+  if (typeof renderSettingsAvatarCorner === 'function') renderSettingsAvatarCorner();
 
   // Schultage
   renderSchoolDays();
@@ -5795,16 +6527,22 @@ function openSettings() {
 }
 
 function saveSettings() {
-  const rawInput = (document.getElementById('settingsNameInput')?.value || '').trim();
-  const typed = rawInput ? NLSecurity.cleanName(rawInput) : '';
-  if (rawInput && !typed) {
-    showToast('⚠️ Bitte keinen Namen mit < oder > verwenden.');
-    return;
-  }
-  const newName = typed || state.name;
-  if (!newName) {
-    showToast('⚠️ Kein Name vorhanden.');
-    return;
+  const admin = !!(window.NLSecurity && NLSecurity.isAdmin());
+  let newName = state.name;
+  if (admin) {
+    const rawInput = (document.getElementById('settingsNameInput')?.value || '').trim();
+    const typed = rawInput ? NLSecurity.cleanName(rawInput) : '';
+    if (rawInput && !typed) {
+      showToast('⚠️ Bitte keinen Nickname mit < oder > verwenden.');
+      return;
+    }
+    newName = typed || state.name;
+    if (!newName) {
+      showToast('⚠️ Kein Nickname vorhanden.');
+      return;
+    }
+    const nextModule = document.getElementById('settingsModuleSelect')?.value || '';
+    if (Object.prototype.hasOwnProperty.call(MODULE_ABBR, nextModule)) state.module = nextModule;
   }
 
   // Easter Egg + Zombie-Fix: alten Firebase-Eintrag löschen bei Umbenennung
@@ -6090,15 +6828,32 @@ function renderAdminCodeList() {
   if (!NLSecurity.isAdmin()) return;
   const el = document.getElementById('adminCodeList');
   if (!el) return;
-  el.innerHTML = CODES.map((c) => {
-    return (
-      `<span style="color:var(--success)">${c.xp} XP</span> ${NLSecurity.esc(c.badge.emoji)} ` +
-      `<em style="color:var(--text-muted)">${NLSecurity.esc(c.badge.name)}</em>` +
-      `${c.adminOnly ? ' <em style="color:var(--warning)">[ADMIN]</em>' : ''}` +
-      `${c.secret ? ' <em style="color:var(--error)">[GEHEIM]</em>' : ''}` +
-      ` <span style="color:var(--text-muted)">${c.hash.slice(0, 12)}…</span>`
-    );
-  }).join('<br>');
+  const query = (document.getElementById('adminCodeSearch')?.value || '').trim().toLowerCase();
+  const rows = CODES.filter((code) => {
+    const name = code.badge && code.badge.name ? code.badge.name : '';
+    return !query || name.toLowerCase().includes(query) || String(code.xp).includes(query);
+  });
+  el.innerHTML =
+    '<table class="lb-table"><thead><tr><th>Abzeichen</th><th>XP</th><th>Art</th><th>Hash</th></tr></thead><tbody>' +
+    rows
+      .map((code) => {
+        const kind = code.adminOnly ? 'Admin' : code.secret ? 'Geheim' : 'Normal';
+        return (
+          '<tr><td>' +
+          NLSecurity.esc((code.badge && code.badge.emoji) || '') +
+          ' ' +
+          NLSecurity.esc((code.badge && code.badge.name) || '') +
+          '</td><td>' +
+          code.xp +
+          '</td><td>' +
+          kind +
+          '</td><td><code>' +
+          NLSecurity.esc(code.hash.slice(0, 16)) +
+          '…</code></td></tr>'
+        );
+      })
+      .join('') +
+    '</tbody></table>';
   const sd = document.getElementById('adminStreakDisplay');
   const ad = document.getElementById('adminActivityDisplay');
   if (sd) sd.textContent = state.streakFactor;
@@ -6463,14 +7218,32 @@ async function tlDeleteOld() {
   }
 }
 
+function toggleAdminPreview() {
+  state.adminPreview = !state.adminPreview;
+  document.body.classList.toggle('admin-preview', !!state.adminPreview);
+  showToast(state.adminPreview ? 'Normalansicht aktiv. Der Adminmodus bleibt an.' : 'Adminansicht aktiv.');
+}
+
+function showAdminPane(id, button) {
+  document.querySelectorAll('.admin-pane').forEach((pane) => {
+    pane.hidden = pane.id !== 'adminPane' + id.charAt(0).toUpperCase() + id.slice(1);
+  });
+  document.querySelectorAll('.admin-sub').forEach((item) => item.classList.remove('active'));
+  if (button) button.classList.add('active');
+  if (id === 'users') loadUserMgmtList();
+  if (id === 'codes') renderAdminCodeList();
+}
+
 function openAdminPanel() {
   if (!NLSecurity.isAdmin()) return;
+  document.getElementById('adminTabBtn').style.display = '';
   document.getElementById('adminPanel')?.classList.add('visible');
+  switchTab('admin', document.getElementById('adminTabBtn'));
   state._isAdmin = true; // ← Admin-Modus aktivieren
   state._isSuperAdmin = false; // ← Normaler Admin: Super-Rechte zurücksetzen
   // Timeline nur für Super-Admin sichtbar
   const tlBtnN = document.getElementById('timelineTabBtn');
-  if (tlBtnN) tlBtnN.style.display = 'none';
+  if (tlBtnN) tlBtnN.style.display = '';
   renderAdminCodeList();
   // Admin-Pille (blau) anzeigen
   const adminStarEl = document.getElementById('adminModePill');
@@ -6494,14 +7267,15 @@ function openAdminPanel() {
   }
 
   // Admin-Badge-Hint
-  document.getElementById('adminBadgeHint').style.display = 'block';
+  const badgeHint = document.getElementById('adminBadgeHint');
+  if (badgeHint) badgeHint.style.display = 'block';
 
   // Streak + Activity Displays
   _setEl('adminStreakDisplay', String(state.streakFactor || 0));
   _setEl('adminActivityDisplay', String(state.activityPos || 20));
-  // Benutzerverwaltungs-Tab einblenden
+  // Benutzer liegen im Admin-Bereich
   const umBtn = document.getElementById('userMgmtTabBtn');
-  if (umBtn) umBtn.style.display = '';
+  if (umBtn) umBtn.style.display = 'none';
   // Umfrage-Tab einblenden
   const ufrBtn = document.getElementById('umfrageTabBtn');
   if (ufrBtn) ufrBtn.style.display = '';
@@ -6525,8 +7299,13 @@ function closeAdminPanel() {
   }
   state._isAdmin = false; // ← Admin-Modus deaktivieren
   state._isSuperAdmin = false; // ← Super-Admin zurücksetzen
+  const leavingAdmin = document.getElementById('tab-admin')?.classList.contains('active');
   document.getElementById('adminPanel')?.classList.remove('visible');
-  document.getElementById('adminBadgeHint').style.display = 'none';
+  const adminTab = document.getElementById('adminTabBtn');
+  if (adminTab) adminTab.style.display = 'none';
+  if (leavingAdmin) switchTab('code', document.querySelector('.app-nav .tab-btn'));
+  const badgeHintOff = document.getElementById('adminBadgeHint');
+  if (badgeHintOff) badgeHintOff.style.display = 'none';
   // Admin-Pille verstecken
   const starEl = document.getElementById('adminModePill');
   if (starEl) {
@@ -6662,7 +7441,10 @@ function _renderUserMgmtTable() {
   const wrap = document.getElementById('userMgmtList');
   if (!wrap || !_umUsersCache.length) return;
 
-  const users = _umUsersCache;
+  const query = (document.getElementById('userMgmtSearch')?.value || '').trim().toLowerCase();
+  const users = _umUsersCache.filter(
+    (entry) => !query || String(entry.name || '').toLowerCase().includes(query)
+  );
   const key = _umSortKey,
     dir = _umSortDir;
   const strFields = ['name', 'module', 'rank'];
@@ -6687,12 +7469,11 @@ function _renderUserMgmtTable() {
   let html = `<div style="overflow-x:auto">
     <table class="lb-table" style="width:100%;font-size:0.82rem">
       <thead><tr>
-        ${th('name', '👤 Name')}
+        ${th('name', 'Nickname')}
         ${th('module', 'Modul')}
-        ${th('xp', '⚡ XP')}
-        ${th('badges', '🏅')}
-${th('firstLogin', '1. Login')}
-        ${th('updated', 'L. Login')}
+        ${th('xp', 'XP')}
+        <th>Konto</th>
+        ${th('updated', 'Zuletzt')}
         <th></th>
       </tr></thead><tbody>`;
 
@@ -6734,10 +7515,7 @@ ${th('firstLogin', '1. Login')}
       xpCell +
       '</strong></td>' +
       '<td>' +
-      NLSecurity.num(e.badges, 0, 10000, 0) +
-      '</td>' +
-      '<td style="color:var(--text-muted)">' +
-      _fmtDate(e.firstLogin) +
+      (_accountNameSet && !_accountNameSet.has(e.name) ? 'nur Liste' : 'Konto') +
       '</td>' +
       '<td style="color:var(--text-muted)">' +
       _fmtDate(e.updated) +
@@ -6750,6 +7528,14 @@ ${th('firstLogin', '1. Login')}
         'padding:3px 7px;font-size:0.70rem;background:rgba(59,130,246,0.12);border:1.5px solid rgba(59,130,246,0.6);color:#3b82f6'
       ) +
       action(
+        'openAdminUser',
+        'Verwalten',
+        'Verwalten',
+        'padding:3px 8px;font-size:0.72rem;background:rgba(201,168,76,0.15);border:1.5px solid var(--prestige-color);color:var(--prestige-color)'
+      ) +
+      (e.name === state.name
+        ? ''
+        : action(
         'setInactiveUser',
         'Archivieren',
         '📦',
@@ -6761,7 +7547,7 @@ ${th('firstLogin', '1. Login')}
         '🗑️',
         'padding:3px 8px;font-size:0.72rem',
         'btn-danger'
-      ) +
+      )) +
       '</td>' +
       '</tr>';
   });
@@ -6810,8 +7596,37 @@ async function exportUserBackup(name) {
   }
 }
 
+async function redeemPersonalCode(raw, fb, input) {
+  try {
+    const response = await fetch('/api/me/personal-code', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-nl-request': '1' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ code: raw })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      _showCodeFeedback(fb, 'error', '❌ Dieser Code gilt nicht für dein Konto.');
+      return;
+    }
+    state.xp = data.xp || state.xp;
+    state.totalXP = Math.max(state.totalXP || 0, state.xp);
+    state.adminRevision = data.adminRevision || state.adminRevision;
+    if (input) input.value = '';
+    saveState();
+    render();
+    _showCodeFeedback(fb, 'success', '✅ Persönlicher Code: ' + rewardLabel(data.granted || 0));
+  } catch (error) {
+    _showCodeFeedback(fb, 'error', '❌ Der Code konnte nicht geprüft werden.');
+  }
+}
+
 async function deleteFirebaseUser(name) {
   if (!NLSecurity.isAdmin()) return;
+  if (name === state.name) {
+    showToast('Das eigene Konto löschst du hier nicht.');
+    return;
+  }
   if (!confirm(`Nutzer "${name}" wirklich löschen?`)) return;
   try {
     await window.firebaseDeleteUser(name);
@@ -6822,8 +7637,115 @@ async function deleteFirebaseUser(name) {
   }
 }
 
+let _adminEditName = '';
+
+function openAdminUser(name) {
+  if (!NLSecurity.isAdmin()) return;
+  const entry = (_umUsersCache || []).find((user) => user.name === name);
+  _adminEditName = name;
+  const box = document.getElementById('adminUserEditor');
+  if (box) box.hidden = false;
+  const title = document.getElementById('adminUserEditorTitle');
+  if (title) title.textContent = name;
+  const nameInput = document.getElementById('adminUserName');
+  if (nameInput) nameInput.value = name;
+  const moduleInput = document.getElementById('adminUserModule');
+  if (moduleInput) moduleInput.value = (entry && (entry.moduleFull || entry.module)) || '';
+  const xp = document.getElementById('adminUserXp');
+  if (xp) xp.value = '';
+  const now = document.getElementById('adminUserXpNow');
+  if (now) now.textContent = 'Aktuell ' + ((entry && (entry.totalXP || entry.xp)) || 0) + ' XP';
+  const result = document.getElementById('adminUserResult');
+  if (result) result.textContent = '';
+}
+
+async function adminUserRequest(body) {
+  const response = await fetch('/api/admin/users', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-nl-request': '1', 'x-nl-admin': '1' },
+    credentials: 'same-origin',
+    body: JSON.stringify(body)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(data.code || 'ERROR');
+    error.code = data.code || 'ERROR';
+    throw error;
+  }
+  return data;
+}
+
+async function mirrorLeaderboardUser(previous, data) {
+  if (typeof firebase === 'undefined' || !firebase.database) return;
+  const key = typeof _fbKey === 'function' ? _fbKey : (value) => value;
+  const nextKey = key(data.name);
+  const previousKey = key(previous);
+  const snap = await firebase.database().ref('leaderboard/' + previousKey).once('value');
+  const current = snap.val() || { name: data.name };
+  current.name = data.name;
+  current.xp = data.xp || 0;
+  current.totalXP = data.xp || 0;
+  if (data.module) {
+    current.moduleFull = data.module;
+    current.module = typeof getModuleAbbr === 'function' ? getModuleAbbr(data.module) : data.module;
+  }
+  current.updated = Date.now();
+  await firebase.database().ref('leaderboard/' + nextKey).set(current);
+  if (nextKey !== previousKey) await firebase.database().ref('leaderboard/' + previousKey).remove();
+}
+
+async function adminSaveUser() {
+  if (!NLSecurity.isAdmin() || !_adminEditName) return;
+  const nextName = (document.getElementById('adminUserName')?.value || '').trim();
+  const moduleName = document.getElementById('adminUserModule')?.value || '';
+  const xpDelta = document.getElementById('adminUserXp')?.value;
+  const result = document.getElementById('adminUserResult');
+  try {
+    const data = await adminUserRequest({
+      name: _adminEditName,
+      nextName: nextName && nextName !== _adminEditName ? nextName : '',
+      module: moduleName,
+      xpDelta: xpDelta === '' ? null : Number(xpDelta)
+    });
+    await mirrorLeaderboardUser(_adminEditName, data);
+    _adminEditName = data.name;
+    if (result) result.textContent = 'Gespeichert. ' + data.name + ' hat jetzt ' + data.xp + ' XP.';
+    loadUserMgmtList();
+    refreshAccountNames();
+  } catch (error) {
+    if (result) result.textContent = error.code === 'NAME_TAKEN' ? 'Dieser Nickname ist schon ein Konto.' : 'Speichern fehlgeschlagen.';
+  }
+}
+
+async function adminResetUserPin() {
+  if (!NLSecurity.isAdmin() || !_adminEditName) return;
+  const result = document.getElementById('adminUserResult');
+  try {
+    const data = await adminUserRequest({ name: _adminEditName, resetPin: true });
+    if (result) result.textContent = 'Neuer PIN für ' + data.name + ': ' + data.pin;
+  } catch (error) {
+    if (result) result.textContent = 'Der PIN konnte nicht zurückgesetzt werden.';
+  }
+}
+
+async function adminMakeUserCode() {
+  if (!NLSecurity.isAdmin() || !_adminEditName) return;
+  const result = document.getElementById('adminUserResult');
+  const codeXp = Number(document.getElementById('adminUserCodeXp')?.value || 50);
+  try {
+    const data = await adminUserRequest({ name: _adminEditName, makeCode: true, codeXp });
+    if (result) result.textContent = 'Code für ' + data.name + ': ' + data.code + ' (' + codeXp + ' XP). Nur dieses Konto kann ihn einlösen.';
+  } catch (error) {
+    if (result) result.textContent = 'Der Code konnte nicht erzeugt werden.';
+  }
+}
+
 async function setInactiveUser(name) {
   if (!NLSecurity.isAdmin()) return;
+  if (name === state.name) {
+    showToast('Das eigene Konto archivierst du hier nicht.');
+    return;
+  }
   if (
     !confirm(
       `„${name}" auf INAKTIV setzen?\n\nDer Account wird dauerhaft archiviert und aus der aktiven Bestenliste entfernt. Diese Aktion kann nicht rückgängig gemacht werden.`
@@ -6858,9 +7780,10 @@ function toggleArchivSection() {
   const sec = document.getElementById('archivSection');
   const btn = document.getElementById('archivToggleBtn');
   if (!sec) return;
-  const isHidden = sec.style.display === 'none';
+  const isHidden = sec.hidden || sec.style.display === 'none';
+  sec.hidden = !isHidden;
   sec.style.display = isHidden ? 'block' : 'none';
-  if (btn) btn.textContent = isHidden ? '📦 Archiv schließen' : '📦 Archiv';
+  if (btn) btn.textContent = isHidden ? 'Archiv schließen' : 'Archiv';
   if (isHidden) loadArchivList();
 }
 
@@ -7048,13 +7971,63 @@ function adminResetBadge(name, xp) {
 /* 44. RESET / CONFIRM */
 
 function openConfirmModal() {
-  openModal('confirmModal');
+  const modal = document.getElementById('confirmModal');
+  if (!modal) {
+    if (window.confirm('Gesamten Fortschritt auf diesem Gerät löschen?')) confirmResetAll();
+    return;
+  }
+  modal.classList.remove('hidden');
 }
 
-function confirmResetAll() {
+function within(work, ms) {
+  return Promise.race([Promise.resolve().then(work), new Promise((resolve) => setTimeout(resolve, ms))]);
+}
+
+async function confirmResetAll() {
+  if (_resetting) return;
+  _resetting = true;
+  closeModal('confirmModal');
+  showToast('Fortschritt wird gelöscht…');
+  const name = state && state.name ? state.name : '';
+  await within(async () => {
+    await fetch('/api/me/account/delete', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-nl-request': '1' },
+      credentials: 'same-origin',
+      body: '{}'
+    });
+  }, 4000);
+  if (name && typeof firebase !== 'undefined' && firebase.database) {
+    const key = typeof _fbKey === 'function' ? _fbKey(name) : name;
+    await within(() => firebase.database().ref('leaderboard/' + key).remove(), 4000);
+  }
   localStorage.removeItem('nlv6');
   localStorage.removeItem('nlv5');
+  localStorage.removeItem('nlChallengePool');
   location.reload();
+}
+
+async function adminClearOrphanScores() {
+  if (!NLSecurity.isAdmin() || typeof firebase === 'undefined' || !firebase.database) return;
+  if (!window.confirm('Einträge ohne Konto aus der Bestenliste entfernen?')) return;
+  const accounts = await accountNameSet();
+  if (!accounts) {
+    showToast('Die Konten konnten nicht gelesen werden.');
+    return;
+  }
+  const board = await firebase.database().ref('leaderboard').once('value');
+  const updates = {};
+  board.forEach((child) => {
+    const entry = child.val();
+    if (!entry || !entry.name || !accounts.has(entry.name)) updates[child.key] = null;
+  });
+  const count = Object.keys(updates).length;
+  if (!count) {
+    showToast('Keine Einträge ohne Konto.');
+    return;
+  }
+  await firebase.database().ref('leaderboard').update(updates);
+  showToast(count + ' Einträge ohne Konto entfernt.');
 }
 
 /* 45. DISCLAIMER */
@@ -7173,7 +8146,18 @@ function importSave() {
       kioskUnlocked: !!p.kioskUnlocked,
       kioskUnlockNoted: !!p.kioskUnlockNoted,
       ownedCosmetics: Array.isArray(p.ownedCosmetics) ? p.ownedCosmetics : [],
-      avatar: p.avatar || null
+      avatar: p.avatar || null,
+      avatarCreated: !!p.avatarCreated,
+      adminRevision: p.adminRevision || 0,
+      avatarGender: p.avatarGender || '',
+      challengeAssign: p.challengeAssign || null,
+      lbConsent: !!p.lbConsent,
+      lbOptOut: !!p.lbOptOut,
+      lbToggles: p.lbToggles || 0,
+      abzBoxSentDate: p.abzBoxSentDate || '',
+      abzBoxClaimDate: p.abzBoxClaimDate || '',
+      abzBoxClaimedCount: p.abzBoxClaimedCount || 0,
+      totalKohleSpent: p.totalKohleSpent || 0
     };
 
     saveState();

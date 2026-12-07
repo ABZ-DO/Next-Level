@@ -1,6 +1,22 @@
       <!-- TAB: Abzeichen -->
       <div class="tab-panel" id="tab-badges">
-        <div class="tile-title"><span class="icon">🏅</span> Abzeichen-Galerie</div>
+        <div class="tile-title">
+          <span class="icon">🏅</span> Abzeichen-Galerie
+          <button type="button" class="gear-btn challenge-gear" id="badgeGear" onclick="openBadgeEditor()" hidden aria-label="Abzeichen-Einstellungen">⚙️</button>
+        </div>
+        <div id="instaBadgeCard" class="abzbox-card" style="margin-bottom:12px">
+          <div class="abzbox-head">
+            <span class="abzbox-emoji">📸</span>
+            <div>
+              <strong>Insider-Abzeichen</strong>
+              <div class="abzbox-sub">Folge <strong>@stadtdortmundkarriere</strong> auf Instagram und schalte das Abzeichen frei.</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <a class="btn btn-ghost btn-sm" href="https://www.instagram.com/stadtdortmundkarriere/" target="_blank" rel="noopener noreferrer" onclick="markInstaOpened()">↗️ Auf Instagram öffnen</a>
+            <button type="button" id="instaConfirmBtn" class="btn btn-gold btn-sm" onclick="confirmInstaFollow()">✅ Ich folge jetzt</button>
+          </div>
+        </div>
         <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px">
           <p class="badge-count" id="badgeCount" style="margin-bottom:0">0 von 0 Abzeichen freigeschaltet</p>
           <span id="badgeProgressLabel" style="font-size:0.72rem;color:var(--text-muted);font-weight:700"></span>

@@ -90,8 +90,12 @@ function eligible(account) {
 function applyProgress(account, input, nowMs) {
   const xp = Math.max(0, Math.min(5000000, Math.trunc(Number(input.xp) || 0)));
   const prestige = Math.max(0, Math.min(5, Math.trunc(Number(input.prestige) || 0)));
-  account.xp = Math.max(account.xp || 0, xp);
-  account.prestige = Math.max(account.prestige || 0, prestige);
+  const clientRevision = Math.max(0, Math.trunc(Number(input.adminRevision) || 0));
+  const locked = (account.adminRevision || 0) > clientRevision;
+  if (!locked) {
+    account.xp = Math.max(account.xp || 0, xp);
+    account.prestige = Math.max(account.prestige || 0, prestige);
+  }
   if ((account.xp >= UNLOCK_XP || account.prestige >= 1) && !account.kioskUnlockedAt) {
     account.kioskUnlockedAt = nowMs;
   }
@@ -167,6 +171,8 @@ function publicAccount(account, nowMs) {
     kohle: account.kohle,
     xp: account.xp,
     prestige: account.prestige,
+    module: account.module || '',
+    adminRevision: account.adminRevision || 0,
     kioskUnlockedAt: account.kioskUnlockedAt,
     kioskUnlockAcknowledgedAt: account.kioskUnlockAcknowledgedAt,
     showUnlockPopup: !!(account.kioskUnlockedAt && !account.kioskUnlockAcknowledgedAt),
@@ -393,6 +399,66 @@ function createKioskService(store, options) {
         account.purchases['credit:' + key] = { cosmeticId: '', expectedPrice: amount, result: { kohle: account.kohle } };
         await save(account);
         return publicAccount(account, now());
+      });
+    },
+
+    async adminManage(body) {
+      const name = String((body && body.name) || '').trim();
+      if (!name) throw fail(400, 'NAME');
+      return withName(name, async () => {
+        let account = await load(name);
+        if (!accountExists(account)) throw fail(404, 'NO_ACCOUNT');
+        const nextName = String((body && body.nextName) || '').trim();
+        if (nextName && nextName !== name) {
+          const target = await store.get(nextName);
+          if (target && accountExists(target)) throw fail(409, 'NAME_TAKEN');
+          account.name = nextName;
+          await store.put(nextName, account);
+          await store.remove(name);
+          account = await load(nextName);
+        }
+        if (body && body.module) account.module = String(body.module).slice(0, 80);
+        if (body && body.xpDelta !== undefined && body.xpDelta !== null && body.xpDelta !== '') {
+          const delta = Math.max(-5000000, Math.min(5000000, Math.trunc(Number(body.xpDelta) || 0)));
+          account.xp = Math.max(0, Math.min(5000000, (account.xp || 0) + delta));
+        }
+        account.adminRevision = (account.adminRevision || 0) + 1;
+        let pin = '';
+        if (body && body.resetPin) {
+          pin = String(1000 + Math.floor(Math.random() * 9000));
+          account.pinHash = hashPin(pin);
+        }
+        let code = '';
+        if (body && body.makeCode) {
+          const xp = Math.max(1, Math.min(5000, Math.trunc(Number(body.codeXp) || 50)));
+          code = 'NL' + randomBytes(4).toString('hex').toUpperCase();
+          if (!account.personalCodes) account.personalCodes = {};
+          account.personalCodes[code] = { xp, used: false, createdAt: now() };
+        }
+        await save(account);
+        return { ...publicAccount(account, now()), pin, code };
+      });
+    },
+
+    async redeemPersonalCode(name, code) {
+      const token = String(code || '').trim().toUpperCase();
+      if (!/^NL[A-F0-9]{8}$/.test(token)) throw fail(404, 'UNKNOWN');
+      return withName(name, async () => {
+        const account = await load(name);
+        const entry = account.personalCodes && account.personalCodes[token];
+        if (!entry || entry.used) throw fail(404, 'UNKNOWN');
+        entry.used = true;
+        account.xp = Math.min(5000000, (account.xp || 0) + entry.xp);
+        account.adminRevision = (account.adminRevision || 0) + 1;
+        await save(account);
+        return { granted: entry.xp, ...publicAccount(account, now()) };
+      });
+    },
+
+    async deleteAccount(name) {
+      return withName(name, async () => {
+        await store.remove(name);
+        return { ok: true };
       });
     },
 

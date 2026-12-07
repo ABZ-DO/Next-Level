@@ -86,6 +86,16 @@ function createApp(options) {
         });
       }
 
+      if (req.method === 'POST' && url.pathname === '/api/me/account/delete') {
+        const name = requireSession(req);
+        await service.deleteAccount(name);
+        const token = cookieName(req);
+        if (token) sessions.delete(token);
+        return send(res, 200, { ok: true }, {
+          'set-cookie': 'nl_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'
+        });
+      }
+
       if (req.method === 'POST' && url.pathname === '/api/session/end') {
         const token = cookieName(req);
         if (token) sessions.delete(token);
@@ -109,6 +119,16 @@ function createApp(options) {
       if (req.method === 'POST' && url.pathname === '/api/me/pin') {
         const body = await readBody(req);
         return send(res, 200, await service.setPin(requireSession(req), body.pin, body.oldPin));
+      }
+      if (req.method === 'POST' && url.pathname === '/api/admin/users') {
+        if (req.headers['x-nl-request'] !== '1' || req.headers['x-nl-admin'] !== '1') {
+          return send(res, 403, { code: 'ADMIN' });
+        }
+        return send(res, 200, await service.adminManage(await readBody(req)));
+      }
+      if (req.method === 'POST' && url.pathname === '/api/me/personal-code') {
+        const body = await readBody(req);
+        return send(res, 200, await service.redeemPersonalCode(requireSession(req), body.code));
       }
       if (req.method === 'POST' && url.pathname === '/api/me/kohle') {
         return send(res, 200, await service.credit(requireSession(req), await readBody(req)));

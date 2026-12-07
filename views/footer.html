@@ -24,4 +24,128 @@
     </div>
   </div>
 </div>
+<div id="challengeAdminModal" class="modal-overlay hidden" data-modal="challengeadmin">
+  <div class="info-modal challenge-admin" role="dialog" aria-modal="true" aria-labelledby="challengeAdminTitle">
+    <div id="challengeAdminBrowser">
+      <div class="challenge-admin-bar">
+        <div>
+          <h3 id="challengeAdminTitle">Challenge-Pool</h3>
+          <p class="challenge-admin-count" id="chAdminCount"></p>
+        </div>
+        <button type="button" class="btn btn-gold btn-sm" onclick="newChallengeDraft()">Neue Challenge</button>
+      </div>
+      <div class="challenge-admin-filters">
+        <input class="field-input" id="chAdminSearch" type="search" placeholder="Titel, Beschreibung, Hinweis oder Code" oninput="setChallengeAdminPage(1)" />
+        <select class="field-input" id="chAdminCategory" onchange="setChallengeAdminPage(1)">
+          <option value="">Alle Kategorien</option>
+          <option value="personal-daily">Persönlich Daily</option>
+          <option value="personal-weekly">Persönlich Weekly</option>
+          <option value="modul-daily">Modul Daily</option>
+          <option value="modul-weekly">Modul Weekly</option>
+        </select>
+        <select class="field-input" id="chAdminKind" onchange="setChallengeAdminPage(1)">
+          <option value="">Aufgabe und Quiz</option>
+          <option value="task">Aufgabe</option>
+          <option value="quiz">Quiz</option>
+        </select>
+        <select class="field-input" id="chAdminActive" onchange="setChallengeAdminPage(1)">
+          <option value="">Aktiv und inaktiv</option>
+          <option value="yes">Nur aktiv</option>
+          <option value="no">Nur inaktiv</option>
+        </select>
+        <select class="field-input" id="chAdminMobile" onchange="setChallengeAdminPage(1)">
+          <option value="">Vor Ort und mobil</option>
+          <option value="yes">Auch mobil</option>
+          <option value="no">Nur vor Ort</option>
+        </select>
+        <select class="field-input" id="chAdminModule" onchange="setChallengeAdminPage(1)">
+          <option value="">Alle Module</option>
+          <option value="Personal &amp; Organisation">Personal &amp; Organisation</option>
+          <option value="Finanzen">Finanzen</option>
+          <option value="Recht &amp; Ordnung">Recht &amp; Ordnung</option>
+          <option value="Leistungsverwaltung">Leistungsverwaltung</option>
+          <option value="Digital">Digital</option>
+        </select>
+        <select class="field-input" id="chAdminWeekday" onchange="setChallengeAdminPage(1)">
+          <option value="">Alle Wochentage</option>
+          <option value="1">Montag</option>
+          <option value="2">Dienstag</option>
+          <option value="3">Mittwoch</option>
+          <option value="4">Donnerstag</option>
+          <option value="5">Freitag</option>
+          <option value="6">Samstag</option>
+          <option value="0">Sonntag</option>
+        </select>
+      </div>
+      <div id="chAdminPageTop" class="challenge-admin-pages"></div>
+      <div id="challengeAdminList" class="challenge-admin-list"></div>
+      <div class="challenge-admin-bar">
+        <div id="chAdminPageBottom" class="challenge-admin-pages"></div>
+        <button type="button" class="btn btn-gold btn-sm" onclick="newChallengeDraft()">Neue Challenge</button>
+      </div>
+    </div>
+    <form id="challengeAdminForm" class="challenge-admin-form" hidden onsubmit="return saveChallengeDraft(event)">
+      <h3 class="challenge-form-title ch-span" id="chEditHeading">Challenge bearbeiten</h3>
+      <input type="hidden" id="chEditId" />
+      <label class="ch-span">Titel<input class="field-input" id="chEditTitle" maxlength="160" required /></label>
+      <label class="ch-span">Beschreibung<textarea class="field-input" id="chEditDesc" maxlength="800" rows="3" required></textarea></label>
+      <label class="ch-span">Hinweis<input class="field-input" id="chEditHint" maxlength="400" placeholder="Optional, erscheint als Mousetip" /></label>
+      <label>Art
+        <select class="field-input" id="chEditKind" onchange="toggleChallengeQuizFields()">
+          <option value="task">Aufgabe</option>
+          <option value="quiz">Quiz</option>
+        </select>
+      </label>
+      <label>Kategorie
+        <select class="field-input" id="chEditCategory" onchange="toggleChallengeModuleField()">
+          <option value="personal-daily">Persönlich Daily</option>
+          <option value="personal-weekly">Persönlich Weekly</option>
+          <option value="modul-daily">Modul Daily</option>
+          <option value="modul-weekly">Modul Weekly</option>
+        </select>
+      </label>
+      <label id="chEditModuleWrap">Modul
+        <select class="field-input" id="chEditModule">
+          <option value="">Alle Module</option>
+          <option>Personal &amp; Organisation</option>
+          <option>Finanzen</option>
+          <option>Recht &amp; Ordnung</option>
+          <option>Leistungsverwaltung</option>
+          <option>Digital</option>
+        </select>
+      </label>
+      <label class="challenge-check"><input type="checkbox" id="chEditMobile" /> Auch mobil / im Homeoffice</label>
+      <label class="challenge-check"><input type="checkbox" id="chEditActive" checked /> Aktiv</label>
+      <fieldset class="challenge-days">
+        <legend>Wochentag</legend>
+        <label class="challenge-check"><input type="checkbox" id="chEditAllDays" checked onchange="toggleChallengeDays()" /> Alle</label>
+        <div id="chEditDayBoxes">
+          <label class="challenge-check"><input type="checkbox" class="ch-day" value="1" /> Mo</label>
+          <label class="challenge-check"><input type="checkbox" class="ch-day" value="2" /> Di</label>
+          <label class="challenge-check"><input type="checkbox" class="ch-day" value="3" /> Mi</label>
+          <label class="challenge-check"><input type="checkbox" class="ch-day" value="4" /> Do</label>
+          <label class="challenge-check"><input type="checkbox" class="ch-day" value="5" /> Fr</label>
+          <label class="challenge-check"><input type="checkbox" class="ch-day" value="6" /> Sa</label>
+          <label class="challenge-check"><input type="checkbox" class="ch-day" value="0" /> So</label>
+        </div>
+      </fieldset>
+      <label>XP<input class="field-input" id="chEditXp" type="number" min="0" max="5000" value="75" /></label>
+      <label id="chEditCodeWrap">Bestätigungscode<input class="field-input" id="chEditCode" maxlength="80" /></label>
+      <div id="chEditQuizWrap" class="ch-span" hidden>
+        <label>Quiztyp
+          <select class="field-input" id="chEditQuizType">
+            <option value="single">Single Choice</option>
+            <option value="multiple">Multiple Choice</option>
+            <option value="order">Reihenfolge</option>
+          </select>
+        </label>
+        <label>Antworten<textarea class="field-input" id="chEditQuiz" rows="5" placeholder="Eine Antwort pro Zeile. Bei Single und Multiple die richtigen mit * beginnen. Bei Reihenfolge die richtige Chronologie von oben nach unten."></textarea></label>
+      </div>
+      <div class="challenge-form-actions">
+        <button type="button" class="btn btn-ghost" onclick="showChallengeAdminList()">Zurück zur Liste</button>
+        <button type="submit" class="btn btn-gold">Speichern</button>
+      </div>
+    </form>
+  </div>
+</div>
 <div id="toast"></div>

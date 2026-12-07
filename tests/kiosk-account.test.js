@@ -27,14 +27,15 @@ function start(store) {
   });
 }
 
-async function call(port, method, path, { cookie, body, admin } = {}) {
+async function call(port, method, path, { cookie, body, admin, desk } = {}) {
   const response = await fetch('http://127.0.0.1:' + port + path, {
     method,
     headers: {
       'content-type': 'application/json',
       'x-nl-request': '1',
       ...(cookie ? { cookie } : {}),
-      ...(admin ? { 'x-kiosk-admin': 'admin-test-token' } : {})
+      ...(admin ? { 'x-kiosk-admin': 'admin-test-token' } : {}),
+      ...(desk ? { 'x-nl-admin': '1' } : {})
     },
     body: body === undefined ? undefined : JSON.stringify(body)
   });
@@ -279,6 +280,31 @@ async function call(port, method, path, { cookie, body, admin } = {}) {
     assert.strictEqual(progressed.status, 200);
     assert.ok(progressed.body.kioskUnlockedAt);
     assert.strictEqual(progressed.body.xp, 1860);
+    const managed = await call(port, 'POST', '/api/admin/users', {
+      desk: true,
+      body: { name: 'Rang', xpDelta: -100, module: 'Digital', resetPin: true, makeCode: true, codeXp: 40 }
+    });
+    assert.strictEqual(managed.status, 200);
+    assert.strictEqual(managed.body.xp, 1760);
+    assert.strictEqual(managed.body.module, 'Digital');
+    assert.match(managed.body.pin, /^\d{4}$/);
+    assert.match(managed.body.code, /^NL[A-F0-9]{8}$/);
+    const nameTaken = await call(port, 'POST', '/api/admin/users', {
+      desk: true,
+      body: { name: 'Rang', nextName: 'Pin User' }
+    });
+    assert.strictEqual(nameTaken.status, 409);
+    const redeemed = await call(port, 'POST', '/api/me/personal-code', {
+      cookie: ranked.cookie,
+      body: { code: managed.body.code }
+    });
+    assert.strictEqual(redeemed.status, 200);
+    assert.strictEqual(redeemed.body.granted, 40);
+    assert.strictEqual(redeemed.body.xp, 1800);
+    const removed = await call(port, 'POST', '/api/me/account/delete', { cookie: ranked.cookie });
+    assert.strictEqual(removed.status, 200);
+    const gone = await call(port, 'POST', '/api/session/lookup', { body: { name: 'Rang' } });
+    assert.strictEqual(gone.body.exists, false);
 
     console.log('kiosk account checks passed');
   } finally {

@@ -1,0 +1,577 @@
+/**
+ * Challenge-Pool. Aufgaben und Quiz liegen in Firebase, die Zuteilung am Spielstand.
+ * Google Sheets wird nicht mehr gelesen.
+ */
+let challengePool = [];
+let challengePoolReady = false;
+
+const CHALLENGE_SLOTS = [
+  { slot: 'daily', category: 'personal-daily', card: 'dailyChallengeCard', title: 'dailyTitle', desc: 'dailyDesc', hint: 'dailyHint', quiz: 'dailyQuiz', xp: 'dailyXpLabel', doneArea: 'dailyDoneArea', doneMap: 'dailyDone', period: 'day' },
+  { slot: 'weekly', category: 'personal-weekly', card: 'weeklyChallengeCard', title: 'weeklyTitle', desc: 'weeklyDesc', hint: 'weeklyHint', quiz: 'weeklyQuiz', xp: 'weeklyXpLabel', doneArea: 'weeklyDoneArea', doneMap: 'weeklyDone', period: 'week' },
+  { slot: 'modulDaily', category: 'modul-daily', card: 'modulDailyChallengeCard', title: 'modulDailyTitle', desc: 'modulDailyDesc', hint: 'modulDailyHint', quiz: 'modulDailyQuiz', xp: 'modulDailyXpLabel', doneArea: 'modulDailyDoneArea', doneMap: 'modulDailyDone', period: 'day' },
+  { slot: 'modulWeekly', category: 'modul-weekly', card: 'modulWeeklyChallengeCard', title: 'modulWeeklyTitle', desc: 'modulWeeklyDesc', hint: 'modulWeeklyHint', quiz: 'modulWeeklyQuiz', xp: 'modulWeeklyXpLabel', doneArea: 'modulWeeklyDoneArea', doneMap: 'modulWeeklyDone', period: 'week' }
+];
+
+function challengeSeed() {
+  const task = (id, category, title, desc, xp, extra) =>
+    Object.assign(
+      {
+        id,
+        title,
+        desc,
+        hint: '',
+        kind: 'task',
+        category,
+        module: '',
+        mobile: false,
+        active: true,
+        weekdays: 'all',
+        xp,
+        code: '',
+        quizType: 'single',
+        quizOptions: [],
+        quizCorrect: []
+      },
+      extra || {}
+    );
+  return [
+    task('pd-1', 'personal-daily', 'Hi!', 'Verbringe die Pause mit jemandem, mit dem du sie noch nie verbracht hast.', 50),
+    task('pd-2', 'personal-daily', 'Ordnung muss sein', 'Räume heute vor dem Feierabend deinen Schreibtisch komplett auf.', 30),
+    task('pd-3', 'personal-daily', 'GuMo', 'Sage allen Leuten, die du bis 8:00 Uhr noch nicht gesehen hast, guten Morgen.', 40),
+    task('pd-4', 'personal-daily', 'Spül-Ma', 'Räume vor Feierabend alles Geschirr von der Ablage in die Spülmaschine.', 20),
+    task('pd-5', 'personal-daily', 'Kaffee-Runde', 'Koche heute eine Kanne Kaffee für dein Team.', 10, { active: false }),
+    task('pw-1', 'personal-weekly', 'Socialize', 'Schieße mind. 10 Tore beim Kickern in der Pause.', 50, {
+      badge: { emoji: '⚽', name: 'Socialize', desc: 'Zehn Tore beim Kickern.' }
+    }),
+    task('pw-2', 'personal-weekly', 'ZDF', 'Übernimm in dieser Woche die Statistikbeauftragten-Rolle.', 30),
+    task('pw-3', 'personal-weekly', 'Routine', 'Sage jeden Nachmittag allen noch anwesenden Personen auf Wiedersehen.', 40),
+    task('pw-4', 'personal-weekly', 'Post-Profi', 'Übernimm diese Woche jeden Tag die Verteilung Post.', 30),
+    task('pw-5', 'personal-weekly', 'Telefon-Ass', 'Beantworte diese Woche mindestens 20 externe Anrufe.', 20, { mobile: true }),
+    task('md-1', 'modul-daily', 'Ready2Go', 'Bereitet den heutigen Jour Fixe vor.', 50, { module: 'Personal & Organisation', code: 'JourFlix' }),
+    task('md-2', 'modul-daily', 'Daily', 'Führt euer Daily durch und berichtet eurem PA kurz davon.', 30, { module: 'Finanzen', code: 'Dayli' }),
+    task('md-3', 'modul-daily', 'Plätzchen', 'Organisiert den Sitzplan für die nächste Woche im OneNote.', 40, { module: 'Recht & Ordnung', code: 'Ordnung' }),
+    task('md-4', 'modul-daily', 'Feedback', 'Sprecht Markus an, ob er mit der aktuellen Bearbeitung zufrieden ist.', 20, { module: 'Leistungsverwaltung', code: 'FeedBACK' }),
+    task('md-5', 'modul-daily', 'Digital-Workout', 'Geht durch die Module und fragt, ob es aktuell technische Probleme gibt.', 10, { module: 'Digital', code: 'Service', mobile: true }),
+    task('mw-1', 'modul-weekly', 'Bürger-Held', 'Beratet diese Woche mind. 5 Personen in der Bewerberhotline.', 60, { module: 'Personal & Organisation', code: 'Bürger' }),
+    task('mw-2', 'modul-weekly', 'Wuff', 'Sprecht mind. 30 Personen an, ob ihr Hund angemeldet ist.', 45, { module: 'Finanzen', code: 'Steuer1' }),
+    task('mw-3', 'modul-weekly', 'Willkommen', 'Meldet mind. 50 Unionsbürger*innen in ADVIS an.', 35, { module: 'Recht & Ordnung', code: 'ADV1S' }),
+    task('mw-4', 'modul-weekly', 'Erstanträge', 'Bearbeitet in dieser Woche 20 Erstanträge auf Schwerbehinderung für das Versorgungsamt.', 40, { module: 'Leistungsverwaltung', code: 'An-Trag' }),
+    task('mw-5', 'modul-weekly', 'Checkste?', 'Führt diese Woche mind. fünf Technik-Checkups durch.', 55, { module: 'Digital', code: 'Checke' }),
+    task('pq-1', 'personal-daily', 'Wochentag', 'Welcher Tag liegt in einer Arbeitswoche zuerst?', 20, {
+      kind: 'quiz',
+      mobile: true,
+      active: false,
+      quizType: 'single',
+      quizOptions: ['Freitag', 'Montag', 'Mittwoch'],
+      quizCorrect: [1],
+      hint: 'Der Anfang der Woche.'
+    })
+  ];
+}
+
+function clipChallenge(value, max) {
+  const text = String(value || '').replace(/[<>]/g, '').trim();
+  return text.slice(0, max);
+}
+
+function normalizeChallenge(raw) {
+  const kind = raw && raw.kind === 'quiz' ? 'quiz' : 'task';
+  const categories = ['personal-daily', 'personal-weekly', 'modul-daily', 'modul-weekly'];
+  const category = categories.includes(raw && raw.category) ? raw.category : 'personal-daily';
+  const days = raw && raw.weekdays;
+  const weekdays =
+    days === 'all' || !Array.isArray(days)
+      ? 'all'
+      : days.map((day) => Number(day)).filter((day) => day >= 0 && day <= 6);
+  const options = Array.isArray(raw && raw.quizOptions)
+    ? raw.quizOptions.map((line) => clipChallenge(line, 160)).filter(Boolean).slice(0, 8)
+    : [];
+  const correct = Array.isArray(raw && raw.quizCorrect)
+    ? raw.quizCorrect.map((index) => Number(index)).filter((index) => index >= 0 && index < options.length)
+    : [];
+  return {
+    id: clipChallenge(raw && raw.id, 40) || 'c' + Date.now().toString(36),
+    title: clipChallenge(raw && raw.title, 160) || 'Challenge',
+    desc: clipChallenge(raw && raw.desc, 800) || '–',
+    hint: clipChallenge(raw && raw.hint, 400),
+    kind,
+    category,
+    module: clipChallenge(raw && raw.module, 80),
+    mobile: !!(raw && raw.mobile),
+    active: raw ? raw.active !== false : true,
+    weekdays: Array.isArray(weekdays) ? weekdays : 'all',
+    xp: Math.max(0, Math.min(5000, Math.trunc(Number(raw && raw.xp) || 0))),
+    code: clipChallenge(raw && raw.code, 80),
+    quizType: raw && raw.quizType === 'multiple' ? 'multiple' : raw && raw.quizType === 'order' ? 'order' : 'single',
+    quizOptions: options,
+    quizCorrect: correct,
+    badge: raw && raw.badge && raw.badge.name ? raw.badge : null
+  };
+}
+
+function challengeById(id) {
+  return challengePool.find((entry) => entry.id === id) || null;
+}
+
+function eligibleChallenges(category, place) {
+  const weekday = new Date().getDay();
+  return challengePool.filter((entry) => {
+    if (!entry.active || entry.category !== category) return false;
+    if (place === 'mobil' && !entry.mobile) return false;
+    if (entry.weekdays !== 'all' && !entry.weekdays.includes(weekday)) return false;
+    if (category.indexOf('modul') === 0 && entry.module && entry.module !== (state.module || '')) return false;
+    return true;
+  });
+}
+
+function pickChallenge(list) {
+  if (!list.length) return null;
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+function shuffleIndexes(count) {
+  const order = Array.from({ length: count }, (_, index) => index);
+  for (let i = order.length - 1; i > 0; i--) {
+    const swap = Math.floor(Math.random() * (i + 1));
+    const hold = order[i];
+    order[i] = order[swap];
+    order[swap] = hold;
+  }
+  return order;
+}
+
+function ensureChallengeAssign() {
+  if (!state.challengeAssign) state.challengeAssign = {};
+  const assign = state.challengeAssign;
+  const today = getTodayStr();
+  const week = getWeekKey();
+  if (assign.day !== today || !assign.place) return false;
+  CHALLENGE_SLOTS.forEach((meta) => {
+    const period = meta.period === 'day' ? today : week;
+    const stampKey = meta.slot + 'Stamp';
+    if (assign[stampKey] === period && challengeById(assign[meta.slot + 'Id'])) return;
+    const chosen = pickChallenge(eligibleChallenges(meta.category, assign.place));
+    assign[meta.slot + 'Id'] = chosen ? chosen.id : '';
+    assign[stampKey] = period;
+    if (chosen && chosen.kind === 'quiz' && chosen.quizType === 'order') {
+      assign[meta.slot + 'Order'] = shuffleIndexes(chosen.quizOptions.length);
+    }
+  });
+  return true;
+}
+
+async function loadChallengePool() {
+  let remote = null;
+  try {
+    if (typeof firebase !== 'undefined' && firebase.database) {
+      const snap = await firebase.database().ref('challengePool').once('value');
+      remote = snap.val();
+    }
+  } catch (error) {
+    console.warn('Challenge-Pool:', error);
+  }
+  if (remote && typeof remote === 'object') {
+    challengePool = Object.keys(remote).map((key) => normalizeChallenge(remote[key]));
+  } else {
+    const stored = localStorage.getItem('nlChallengePool');
+    challengePool = stored ? JSON.parse(stored).map(normalizeChallenge) : challengeSeed().map(normalizeChallenge);
+    if (window.NLSecurity && NLSecurity.isAdmin() && typeof firebase !== 'undefined') {
+      saveChallengePool();
+    }
+  }
+  challengePoolReady = true;
+  localStorage.setItem('nlChallengePool', JSON.stringify(challengePool));
+  renderChallenges();
+}
+
+async function saveChallengePool() {
+  const packed = {};
+  challengePool.forEach((entry) => {
+    packed[entry.id] = entry;
+  });
+  localStorage.setItem('nlChallengePool', JSON.stringify(challengePool));
+  if (typeof firebase === 'undefined' || !firebase.database) return;
+  await firebase.database().ref('challengePool').set(packed);
+}
+
+function renderChallenges() {
+  const gear = document.getElementById('challengeGear');
+  if (gear) gear.hidden = !(window.NLSecurity && NLSecurity.isAdmin());
+  const place = document.getElementById('challengePlace');
+  const ready = ensureChallengeAssign();
+  if (place) place.hidden = ready;
+  document.querySelectorAll('#tab-challenges .challenge-section-title, #tab-challenges .challenge-card, #tab-challenges .modul-challenge-counter').forEach((el) => {
+    el.hidden = !ready;
+  });
+  if (!ready) return;
+  CHALLENGE_SLOTS.forEach(renderChallengeSlot);
+  if (typeof _updateModulCounter === 'function') _updateModulCounter();
+}
+
+function renderChallengeSlot(meta) {
+  const assign = state.challengeAssign || {};
+  const entry = challengeById(assign[meta.slot + 'Id']);
+  const period = meta.period === 'day' ? getTodayStr() : getWeekKey();
+  const done = !!(state[meta.doneMap] && state[meta.doneMap][period]);
+  const card = document.getElementById(meta.card);
+  if (card) card.classList.toggle('done', done);
+  _setEl(meta.title, entry ? entry.title : 'Heute gibt es keine passende Challenge.');
+  _setEl(meta.desc, entry ? entry.desc : 'Für heute ist keine aktive Challenge in dieser Kategorie übrig.');
+  _setEl(meta.xp, entry ? rewardLabel(entry.xp) + (meta.slot === 'weekly' && entry.badge ? ' + Abzeichen' : '') : '');
+  const hint = document.getElementById(meta.hint);
+  if (hint) {
+    hint.hidden = !(entry && entry.hint);
+    if (entry && entry.hint) hint.setAttribute('data-tip', entry.hint);
+  }
+  const quiz = document.getElementById(meta.quiz);
+  const doneArea = document.getElementById(meta.doneArea);
+  const showTask = !!(entry && entry.kind === 'task' && !done);
+  if (doneArea) doneArea.style.display = showTask ? 'block' : 'none';
+  const doneMsg = document.getElementById(meta.doneArea.replace('DoneArea', 'DoneMsg'));
+  if (doneMsg) doneMsg.style.display = done ? 'flex' : 'none';
+  if (quiz) quiz.innerHTML = entry && entry.kind === 'quiz' && !done ? quizMarkup(meta.slot, entry, assign[meta.slot + 'Order']) : '';
+  if (entry && meta.slot === 'modulDaily') {
+    state._pendingChallenges.dailyModulCode = entry.code || '';
+    state._pendingChallenges.dailyModulXP = entry.xp;
+    state._pendingChallenges.dailyModulTitle = entry.title;
+  }
+  if (entry && meta.slot === 'modulWeekly') {
+    state._pendingChallenges.weeklyModulCode = entry.code || '';
+    state._pendingChallenges.weeklyModulXP = entry.xp;
+    state._pendingChallenges.weeklyModulTitle = entry.title;
+  }
+}
+
+function quizMarkup(slot, entry, order) {
+  const esc = window.NLSecurity ? NLSecurity.esc : (value) => String(value);
+  if (entry.quizType === 'order') {
+    const sequence = order && order.length === entry.quizOptions.length ? order : entry.quizOptions.map((_, index) => index);
+    return (
+      sequence
+        .map(
+          (index, position) =>
+            `<div class="challenge-order-row" data-idx="${index}"><span>${esc(entry.quizOptions[index])}</span>` +
+            `<button type="button" class="btn btn-ghost btn-sm" onclick="moveQuizRow('${slot}',${position},-1)">↑</button>` +
+            `<button type="button" class="btn btn-ghost btn-sm" onclick="moveQuizRow('${slot}',${position},1)">↓</button></div>`
+        )
+        .join('') + `<button type="button" class="btn btn-gold btn-sm" onclick="submitChallengeQuiz('${slot}')">Antwort prüfen</button>`
+    );
+  }
+  const input = entry.quizType === 'multiple' ? 'checkbox' : 'radio';
+  return (
+    entry.quizOptions
+      .map(
+        (text, index) =>
+          `<label><input type="${input}" name="quiz-${slot}" value="${index}"> ${esc(text)}</label>`
+      )
+      .join('') + `<button type="button" class="btn btn-gold btn-sm" onclick="submitChallengeQuiz('${slot}')">Antwort prüfen</button>`
+  );
+}
+
+function chooseChallengePlace(place) {
+  if (!state.challengeAssign) state.challengeAssign = {};
+  state.challengeAssign.place = place === 'mobil' ? 'mobil' : 'zak';
+  state.challengeAssign.day = getTodayStr();
+  CHALLENGE_SLOTS.forEach((meta) => {
+    state.challengeAssign[meta.slot + 'Stamp'] = '';
+  });
+  ensureChallengeAssign();
+  saveState();
+  renderChallenges();
+}
+
+function moveQuizRow(slot, position, delta) {
+  const assign = state.challengeAssign || {};
+  const order = (assign[slot + 'Order'] || []).slice();
+  const next = position + delta;
+  if (next < 0 || next >= order.length) return;
+  const hold = order[position];
+  order[position] = order[next];
+  order[next] = hold;
+  assign[slot + 'Order'] = order;
+  renderChallenges();
+}
+
+function submitChallengeQuiz(slot) {
+  const meta = CHALLENGE_SLOTS.find((entry) => entry.slot === slot);
+  const assign = state.challengeAssign || {};
+  const entry = challengeById(assign[slot + 'Id']);
+  if (!meta || !entry) return;
+  const box = document.getElementById(meta.quiz);
+  let answer = [];
+  if (entry.quizType === 'order') {
+    answer = [...box.querySelectorAll('[data-idx]')].map((row) => Number(row.getAttribute('data-idx')));
+  } else {
+    answer = [...box.querySelectorAll('input:checked')].map((input) => Number(input.value));
+  }
+  const wanted = entry.quizType === 'order' ? entry.quizOptions.map((_, index) => index) : entry.quizCorrect.slice().sort((a, b) => a - b);
+  const given = entry.quizType === 'order' ? answer : answer.slice().sort((a, b) => a - b);
+  if (given.join(',') !== wanted.join(',')) {
+    showToast('Die Antwort stimmt noch nicht.');
+    return;
+  }
+  showChallengeConfirm(slot);
+}
+
+let challengeAdminPage = 1;
+const CHALLENGE_PAGE_SIZE = 6;
+const CHALLENGE_CATEGORY_LABEL = {
+  'personal-daily': 'Persönlich Daily',
+  'personal-weekly': 'Persönlich Weekly',
+  'modul-daily': 'Modul Daily',
+  'modul-weekly': 'Modul Weekly'
+};
+const CHALLENGE_DAY_LABEL = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+
+function openChallengeAdmin() {
+  if (!(window.NLSecurity && NLSecurity.isAdmin())) return;
+  challengeAdminPage = 1;
+  showChallengeAdminList();
+  openModal('challengeAdminModal');
+}
+
+function showChallengeAdminList() {
+  const browser = document.getElementById('challengeAdminBrowser');
+  const form = document.getElementById('challengeAdminForm');
+  if (browser) browser.hidden = false;
+  if (form) form.hidden = true;
+  renderChallengeAdminList();
+}
+
+function showChallengeEditor() {
+  const browser = document.getElementById('challengeAdminBrowser');
+  const form = document.getElementById('challengeAdminForm');
+  if (browser) browser.hidden = true;
+  if (form) form.hidden = false;
+}
+
+function setChallengeAdminPage(page) {
+  challengeAdminPage = Math.max(1, page);
+  renderChallengeAdminList();
+}
+
+function challengeAdminFiltered() {
+  const query = (document.getElementById('chAdminSearch')?.value || '').trim().toLowerCase();
+  const category = document.getElementById('chAdminCategory')?.value || '';
+  const kind = document.getElementById('chAdminKind')?.value || '';
+  const active = document.getElementById('chAdminActive')?.value || '';
+  const mobile = document.getElementById('chAdminMobile')?.value || '';
+  const moduleName = document.getElementById('chAdminModule')?.value || '';
+  const weekday = document.getElementById('chAdminWeekday')?.value || '';
+  return challengePool
+    .filter((entry) => {
+      if (category && entry.category !== category) return false;
+      if (kind && entry.kind !== kind) return false;
+      if (active === 'yes' && !entry.active) return false;
+      if (active === 'no' && entry.active) return false;
+      if (mobile === 'yes' && !entry.mobile) return false;
+      if (mobile === 'no' && entry.mobile) return false;
+      if (moduleName && entry.module !== moduleName) return false;
+      if (weekday !== '' && entry.weekdays !== 'all' && !(entry.weekdays || []).includes(Number(weekday))) return false;
+      if (!query) return true;
+      const haystack = [entry.title, entry.desc, entry.hint, entry.code, entry.module, ...(entry.quizOptions || [])]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(query);
+    })
+    .sort((a, b) => a.title.localeCompare(b.title, 'de'));
+}
+
+function challengeAdminPager(totalPages) {
+  const buttons = [];
+  buttons.push(`<button type="button" class="btn btn-ghost btn-sm" onclick="setChallengeAdminPage(${challengeAdminPage - 1})" ${challengeAdminPage <= 1 ? 'disabled' : ''}>Zurück</button>`);
+  for (let page = 1; page <= totalPages; page += 1) {
+    buttons.push(
+      `<button type="button" class="btn btn-ghost btn-sm" onclick="setChallengeAdminPage(${page})" ${page === challengeAdminPage ? 'aria-current="page"' : ''}>${page}</button>`
+    );
+  }
+  buttons.push(
+    `<button type="button" class="btn btn-ghost btn-sm" onclick="setChallengeAdminPage(${challengeAdminPage + 1})" ${challengeAdminPage >= totalPages ? 'disabled' : ''}>Weiter</button>`
+  );
+  return buttons.join('');
+}
+
+function renderChallengeAdminList() {
+  const list = document.getElementById('challengeAdminList');
+  if (!list) return;
+  const esc = window.NLSecurity ? NLSecurity.esc : (value) => String(value);
+  const filtered = challengeAdminFiltered();
+  const totalPages = Math.max(1, Math.ceil(filtered.length / CHALLENGE_PAGE_SIZE));
+  if (challengeAdminPage > totalPages) challengeAdminPage = totalPages;
+  const start = (challengeAdminPage - 1) * CHALLENGE_PAGE_SIZE;
+  const pageItems = filtered.slice(start, start + CHALLENGE_PAGE_SIZE);
+  const count = document.getElementById('chAdminCount');
+  if (count) {
+    count.textContent = filtered.length + ' von ' + challengePool.length + ' · Seite ' + challengeAdminPage + ' von ' + totalPages;
+  }
+  const pager = challengeAdminPager(totalPages);
+  const top = document.getElementById('chAdminPageTop');
+  const bottom = document.getElementById('chAdminPageBottom');
+  if (top) top.innerHTML = pager;
+  if (bottom) bottom.innerHTML = pager;
+  list.innerHTML = pageItems.length
+    ? pageItems
+        .map((entry) => {
+          const days = entry.weekdays === 'all' ? 'Alle Tage' : (entry.weekdays || []).map((day) => CHALLENGE_DAY_LABEL[day]).join(' ');
+          return (
+            `<article class="challenge-admin-row">` +
+            `<div class="challenge-admin-main"><div class="challenge-admin-titleline"><strong>${esc(entry.title)}</strong>` +
+            `<span class="challenge-admin-state${entry.active ? '' : ' off'}">${entry.active ? 'Aktiv' : 'Inaktiv'}</span></div>` +
+            `<p>${esc(entry.desc)}</p>` +
+            `<div class="challenge-admin-tags"><span>${esc(CHALLENGE_CATEGORY_LABEL[entry.category] || entry.category)}</span>` +
+            `<span>${entry.kind === 'quiz' ? 'Quiz' : 'Aufgabe'}</span>` +
+            `<span>${entry.xp} XP</span><span>${entry.mobile ? 'Mobil' : 'Vor Ort'}</span><span>${esc(days)}</span>` +
+            (entry.module ? `<span>${esc(entry.module)}</span>` : '') +
+            `</div></div><button type="button" class="btn btn-ghost btn-sm" onclick="editChallengeDraft('${esc(entry.id)}')">Bearbeiten</button></article>`
+          );
+        })
+        .join('')
+    : '<div class="challenge-admin-empty">Keine Challenge passt zu dieser Suche.</div>';
+}
+
+function fillChallengeDraft(entry) {
+  const heading = document.getElementById('chEditHeading');
+  if (heading) heading.textContent = entry.id ? 'Challenge bearbeiten' : 'Neue Challenge';
+  document.getElementById('chEditId').value = entry.id || '';
+  document.getElementById('chEditTitle').value = entry.title || '';
+  document.getElementById('chEditDesc').value = entry.desc || '';
+  document.getElementById('chEditHint').value = entry.hint || '';
+  document.getElementById('chEditKind').value = entry.kind || 'task';
+  document.getElementById('chEditCategory').value = entry.category || 'personal-daily';
+  document.getElementById('chEditModule').value = entry.module || '';
+  document.getElementById('chEditMobile').checked = !!entry.mobile;
+  document.getElementById('chEditActive').checked = entry.active !== false;
+  document.getElementById('chEditAllDays').checked = entry.weekdays === 'all';
+  document.querySelectorAll('.ch-day').forEach((box) => {
+    box.checked = entry.weekdays === 'all' || (Array.isArray(entry.weekdays) && entry.weekdays.includes(Number(box.value)));
+  });
+  document.getElementById('chEditXp').value = entry.xp || 0;
+  document.getElementById('chEditCode').value = entry.code || '';
+  document.getElementById('chEditQuizType').value = entry.quizType || 'single';
+  const lines = (entry.quizOptions || []).map((text, index) => ((entry.quizCorrect || []).includes(index) && entry.quizType !== 'order' ? '*' : '') + text);
+  document.getElementById('chEditQuiz').value = lines.join('\n');
+  toggleChallengeQuizFields();
+  toggleChallengeModuleField();
+  toggleChallengeDays();
+}
+
+function newChallengeDraft() {
+  showChallengeEditor();
+  fillChallengeDraft({
+    id: '',
+    title: '',
+    desc: '',
+    kind: 'task',
+    category: 'personal-daily',
+    active: true,
+    weekdays: 'all',
+    xp: 75,
+    quizType: 'single'
+  });
+}
+
+function editChallengeDraft(id) {
+  const entry = challengeById(id);
+  if (!entry) return;
+  showChallengeEditor();
+  fillChallengeDraft(entry);
+}
+
+function toggleChallengeQuizFields() {
+  const quiz = document.getElementById('chEditKind').value === 'quiz';
+  document.getElementById('chEditQuizWrap').hidden = !quiz;
+}
+
+function toggleChallengeModuleField() {
+  const modul = document.getElementById('chEditCategory').value.indexOf('modul') === 0;
+  document.getElementById('chEditModuleWrap').hidden = !modul;
+  document.getElementById('chEditCodeWrap').hidden = !modul;
+}
+
+function toggleChallengeDays() {
+  const all = document.getElementById('chEditAllDays').checked;
+  document.querySelectorAll('.ch-day').forEach((box) => {
+    box.disabled = all;
+  });
+}
+
+function saveChallengeDraft(event) {
+  event.preventDefault();
+  if (!(window.NLSecurity && NLSecurity.isAdmin())) return false;
+  const kind = document.getElementById('chEditKind').value;
+  const quizType = document.getElementById('chEditQuizType').value;
+  const rawLines = document.getElementById('chEditQuiz').value.split('\n').map((line) => line.trim()).filter(Boolean);
+  const quizOptions = [];
+  const quizCorrect = [];
+  rawLines.forEach((line) => {
+    const marked = line.charAt(0) === '*';
+    quizOptions.push(marked ? line.slice(1).trim() : line);
+    if (marked || quizType === 'order') quizCorrect.push(quizOptions.length - 1);
+  });
+  const weekdays = document.getElementById('chEditAllDays').checked
+    ? 'all'
+    : [...document.querySelectorAll('.ch-day:checked')].map((box) => Number(box.value));
+  const draft = normalizeChallenge({
+    id: document.getElementById('chEditId').value || 'c' + Date.now().toString(36),
+    title: document.getElementById('chEditTitle').value,
+    desc: document.getElementById('chEditDesc').value,
+    hint: document.getElementById('chEditHint').value,
+    kind,
+    category: document.getElementById('chEditCategory').value,
+    module: document.getElementById('chEditModule').value,
+    mobile: document.getElementById('chEditMobile').checked,
+    active: document.getElementById('chEditActive').checked,
+    weekdays,
+    xp: document.getElementById('chEditXp').value,
+    code: document.getElementById('chEditCode').value,
+    quizType,
+    quizOptions,
+    quizCorrect: quizType === 'order' ? quizOptions.map((_, index) => index) : quizCorrect
+  });
+  const index = challengePool.findIndex((entry) => entry.id === draft.id);
+  if (index >= 0) challengePool[index] = draft;
+  else challengePool.push(draft);
+  saveChallengePool()
+    .then(() => {
+      showToast('Challenge gespeichert.');
+      showChallengeAdminList();
+      renderChallenges();
+    })
+    .catch(() => {
+      showToast('Die Challenge liegt lokal, Firebase hat sie nicht übernommen.');
+      showChallengeAdminList();
+    });
+  return false;
+}
+
+const _confirmChallengeDoneBase = confirmChallengeDone;
+confirmChallengeDone = function () {
+  const assign = state.challengeAssign || {};
+  const type = _pendingChallengeType;
+  const slot = { daily: 'daily', weekly: 'weekly', modulDaily: 'modulDaily', modulWeekly: 'modulWeekly' }[type];
+  const entry = slot ? challengeById(assign[slot + 'Id']) : null;
+  closeChallengeConfirm();
+  if ((type === 'modulDaily' || type === 'modulWeekly') && entry && !entry.code) {
+    if (!state._pendingChallenges) state._pendingChallenges = {};
+    const isDaily = type === 'modulDaily';
+    state._pendingChallenges[isDaily ? 'dailyModulXP' : 'weeklyModulXP'] = entry.xp;
+    state._pendingChallenges[isDaily ? 'dailyModulTitle' : 'weeklyModulTitle'] = entry.title;
+    _completeModulChallengeByCode(isDaily ? 'daily' : 'weekly', null, null);
+    return;
+  }
+  const savedDaily = DAILY_CHALLENGES.slice();
+  const savedWeekly = WEEKLY_CHALLENGES.slice();
+  if (type === 'daily' && entry) DAILY_CHALLENGES.splice(0, DAILY_CHALLENGES.length, entry);
+  if (type === 'weekly' && entry) WEEKLY_CHALLENGES.splice(0, WEEKLY_CHALLENGES.length, entry);
+  try {
+    _confirmChallengeDoneBase();
+  } finally {
+    DAILY_CHALLENGES.splice(0, DAILY_CHALLENGES.length, ...savedDaily);
+    WEEKLY_CHALLENGES.splice(0, WEEKLY_CHALLENGES.length, ...savedWeekly);
+  }
+};
+
+function syncChallengesFromSheets() {
+  if (!challengePoolReady) loadChallengePool();
+  else renderChallenges();
+}

@@ -1,12 +1,17 @@
 <!-- Tab: Bestenliste -->
 <div class="tab-panel" id="tab-leaderboard">
   <div class="tile-title"><span class="icon">📊</span> Live-Bestenliste</div>
-  <p style="color:var(--text-muted);font-size:0.84rem;margin-bottom:12px">
-    🔴 Live – wird automatisch aktualisiert.
-  </p>
-
-  <!-- Modul-Filter -->
-<div class="lb-filter-row" id="lbFilterRow">
+  <div id="lbConsent" class="lb-consent">
+    <p>In der Bestenliste werden deine Fortschritte mit denen der anderen Teilnehmer*innen geranked. Du kannst die Teilnahme an der Bestenliste jederzeit widerrufen, siehst dann aber auch nicht den Fortschritt der anderen Spieler*innen.</p>
+    <button type="button" class="btn btn-gold" onclick="acceptLeaderboard()">Zustimmen &amp; weiter zur Bestenliste</button>
+  </div>
+  <div id="lbConsentTools" hidden>
+  <p style="color:var(--text-muted);font-size:0.84rem;margin-bottom:12px">🔴 Live – wird automatisch aktualisiert.</p>
+  <div class="lb-tools">
+    <input class="field-input" id="lbSearch" type="search" placeholder="Nickname suchen" oninput="setLeaderboardPage(1)" />
+    <span id="lbCount"></span>
+  </div>
+  <div class="lb-filter-row" id="lbFilterRow">
     <span class="lb-filter-label">Filter:</span>
     <button class="lb-filter-btn active" onclick="filterLeaderboardLive('all',this)">Alle</button>
     <button class="lb-filter-btn" onclick="filterLeaderboardLive('P&O',this)">P&amp;O</button>
@@ -18,7 +23,10 @@
 <button class="lb-filter-btn" onclick="showModuleStatsLive(this)" id="lbModulRankingBtn" style="border-color:var(--gold,#c9a84c);color:var(--gold,#c9a84c)">📈 Modul-Ranking</button>
     <button class="lb-filter-btn" onclick="showEwigkeitsRankingLive(this)" id="lbEwigkeitsBtn" style="border-color:#7a8aac;color:#7a8aac" title="Alle je aktiven Nutzer – inkl. Archiv">🌐 Ewigkeits-Ranking</button>
   </div>
-<div id="lbTableWrap">
+  <div id="lbPageTop" class="lb-pages"></div>
+  <div id="lbTableWrap"></div>
+  <div id="lbPageBottom" class="lb-pages"></div>
+  </div>
+  <button type="button" class="btn btn-ghost btn-sm" id="lbOptOut" onclick="leaveLeaderboard()" hidden>Teilnahme beenden</button>
 </div>
-</div><!-- Ende Tab Leaderboard -->
 

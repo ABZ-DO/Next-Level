@@ -411,7 +411,7 @@
     return adminLevel >= 1 || _claims.admin === true;
   }
   function isSuper() {
-    return adminLevel >= 2 || _claims.super === true;
+    return adminLevel >= 1 || _claims.admin === true || _claims.super === true;
   }
   function currentUid() {
     return _claims.uid || '';

@@ -49,7 +49,13 @@
 .kiosk-admin-checks { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin:8px 0; font-size:0.78rem; }
 .kiosk-admin-checks label { flex-direction:row; align-items:center; color:var(--cream); }
 
-.kiosk-workspace { display:grid; grid-template-columns:minmax(240px, 320px) 1fr; gap:16px; align-items:start; }
+body.kiosk-open .main-grid,
+body.admin-open .main-grid { grid-template-columns:1fr; max-width:1280px; }
+body.kiosk-open .side-column,
+body.admin-open .side-column { display:none !important; }
+body.kiosk-open .content-column > .tile,
+body.admin-open .content-column > .tile { background:transparent; border:none; box-shadow:none; padding:0; overflow:visible; }
+.kiosk-workspace { display:grid; grid-template-columns:minmax(260px, 340px) 1fr; gap:22px; align-items:start; }
 .kiosk-preview-col { padding:14px; border-radius:16px; border:1px solid rgba(201,168,76,0.35); background:linear-gradient(160deg, rgba(201,168,76,0.16), rgba(255,255,255,0.03)); }
 .kiosk-preview-top { display:flex; justify-content:space-between; align-items:center; gap:8px; }
 .kiosk-preview-top h2, .kiosk-catalog-title h2 { margin:0; font-size:1.05rem; }

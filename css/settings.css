@@ -1,8 +1,19 @@
 /* 22. EINSTELLUNGS-MODAL */
 
 .settings-modal { background:linear-gradient(160deg,var(--navy-light),var(--navy-mid));border:2px solid var(--prestige-color);border-radius:22px;padding:30px 34px;max-width:720px;width:min(720px,94vw);box-shadow:0 0 60px var(--prestige-glow),var(--shadow);animation:popIn .4s cubic-bezier(0.175,0.885,0.32,1.275) both;max-height:90vh;overflow-y:auto;font-family:var(--font-main);margin:20px auto; }
-.settings-modal h2 { font-family:'Playfair Display',serif;font-size:1.35rem;color:var(--prestige-color);margin-bottom:20px;display:flex;align-items:center;gap:9px; }
+.settings-head { display:flex; flex-direction:column; align-items:center; gap:12px; margin-bottom:18px; text-align:center; }
+.settings-modal h2 { font-family:'Playfair Display',serif;font-size:1.35rem;color:var(--prestige-color);margin:0; display:flex; align-items:center; justify-content:center; gap:9px; }
+.settings-module-display { padding:10px 14px; background:rgba(255,255,255,0.04); border:1.5px solid var(--card-border); border-radius:10px; font-size:0.9rem; font-weight:700; color:var(--prestige-color); font-family:var(--font-main); }
+#settingsNameInput[readonly] { cursor:default; opacity:0.8; }
 .settings-section { margin-bottom:18px; }
+.avatar-label { font-size: 0.68rem; color: var(--text-muted); margin: 8px 0 4px; }
+.avatar-gender, .avatar-chips, .avatar-swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.avatar-chips[hidden], .avatar-label[hidden] { display: none !important; }
+.avatar-chip, .avatar-swatch { border: 1.5px solid var(--slate); background: rgba(255,255,255,0.04); color: var(--cream); border-radius: 8px; padding: 4px 8px; cursor: pointer; font-size: 0.75rem; }
+.avatar-chip.selected, .avatar-swatch.selected { border-color: var(--prestige-color); }
+.avatar-swatch { width: 22px; height: 22px; padding: 0; border-radius: 50%; }
+#settingsProfilePic { width: 168px; height: 200px; background: #e4e4e8; border-radius: 18px; overflow: hidden; box-shadow: inset 0 0 0 2px rgba(201,168,76,0.45); }
+#settingsProfilePic svg { width: 100%; height: 100%; display: block; }
 .settings-section-title { font-size:0.70rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:9px;font-family:var(--font-main); }
 .font-options { display:flex;flex-direction:column;gap:7px;margin-bottom:16px; }
 .font-option { display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:11px;border:1.5px solid var(--slate);background:rgba(255,255,255,0.03);cursor:pointer;transition:all .2s; }

@@ -1,0 +1,36 @@
+<!-- TAB: Social -->
+<div class="tab-panel" id="tab-social">
+  <div class="social-grid">
+    <section class="social-col">
+      <div class="tile-title">
+        <span class="icon">📰</span> Newsfeed
+        <button type="button" class="gear-btn challenge-gear" id="newsGear" onclick="openNewsEditor()" hidden aria-label="News schreiben">⚙️</button>
+      </div>
+      <div id="newsEditor" hidden>
+        <input class="field-input" id="newsInput" maxlength="280" placeholder="Kurze Nachricht an alle" />
+        <button type="button" class="btn btn-gold btn-sm" onclick="postNews()">Veröffentlichen</button>
+      </div>
+      <div id="newsFeed" class="social-feed"></div>
+    </section>
+    <section class="social-col">
+      <div class="tile-title"><span class="icon">💬</span> Social</div>
+      <div class="abzbox-card">
+        <div class="abzbox-head">
+          <span class="abzbox-emoji">📦</span>
+          <div>
+            <strong>ABZ-Box</strong>
+            <div class="abzbox-sub">Einmal am Tag an alle aktiven TN verschenken. Du bekommst +50 XP · +10 Kohle. Jede*r Empfänger*in bekommt +10 XP · +10 Kohle.</div>
+          </div>
+        </div>
+        <button type="button" id="abzBoxBtn" class="btn btn-gold btn-wide" onclick="sendAbzBox()">📦 ABZ-Box verschenken</button>
+        <div id="abzBoxInfo" class="hint" style="margin-top:6px"></div>
+      </div>
+      <div class="admin-test-row" style="margin:12px 0 10px">
+        <button type="button" class="btn btn-ghost btn-sm" onclick="shareMyStreak()">Streak teilen</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="shareMyXp()">Gesamt-XP teilen</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="shareMyPrestige()">Prestige teilen</button>
+      </div>
+      <div id="socialFeed" class="social-feed"></div>
+    </section>
+  </div>
+</div>

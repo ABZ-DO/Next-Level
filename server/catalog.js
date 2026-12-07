@@ -38,7 +38,8 @@ const HATS = [
   ['headwear-turban', 'turban', 'turban', 'Avataaars-Variante turban.', 0, false],
   ['headwear-winter-02', 'winterHat02', 'winterHat02', 'Avataaars-Variante winterHat02.', 0, false],
   ['headwear-winter-03', 'winterHat03', 'winterHat03', 'Avataaars-Variante winterHat03.', 0, false],
-  ['headwear-winter-04', 'winterHat04', 'winterHat04', 'Avataaars-Variante winterHat04.', 0, false]
+  ['headwear-winter-04', 'winterHat04', 'winterHat04', 'Avataaars-Variante winterHat04.', 0, false],
+  ['headwear-xmas', 'winterHat04', 'Weihnachtsmütze', 'Festlich auf dem Kopf — nur in der Weihnachtszeit.', 300, false]
 ];
 const CLOTHES = [
   ['top-tee', 'shirtCrewNeck', 'T-Shirt', 'Schlichtes Oberteil.', 0, true],
@@ -87,6 +88,10 @@ const ITEMS = [
   })),
   item({ id: 'skin-blue', category: 'skin', slot: 'skinColor', name: 'Himmelblau', description: 'Ein bisschen außerirdisch.', basePrice: 120, render: { skinColor: '74bce3' } }),
   item({ id: 'skin-green', category: 'skin', slot: 'skinColor', name: 'Mintgrün', description: 'Frischer Farbwechsel.', basePrice: 120, render: { skinColor: '83c8ac' } }),
+  item({ id: 'skin-purple', category: 'skin', slot: 'skinColor', name: 'Lavendel', description: 'Fantasy-Farbe für mutige Looks.', basePrice: 150, render: { skinColor: 'b89dff' } }),
+  item({ id: 'skin-pink', category: 'skin', slot: 'skinColor', name: 'Rosé', description: 'Zart und auffällig.', basePrice: 150, render: { skinColor: 'ffb3c6' } }),
+  item({ id: 'skin-gold', category: 'skin', slot: 'skinColor', name: 'Gold', description: 'Glanz und Gloria.', basePrice: 200, render: { skinColor: 'f1c13b' } }),
+  item({ id: 'skin-teal', category: 'skin', slot: 'skinColor', name: 'Petrol', description: 'Kühles Türkis.', basePrice: 150, render: { skinColor: '3fb5a7' } }),
 
   item({ id: 'hair-none', category: 'hair', slot: 'hairStyle', name: 'Ohne Deckhaar', description: 'Keine Frisur, über topProbability 0.', isCore: true, render: { topProbability: 0 } }),
   ...HAIR_VARIANTS.map((variant) => item({
@@ -101,6 +106,11 @@ const ITEMS = [
   ...HAIR_COLORS.map(([id, name, hex]) => item({
     id: 'hair-' + id, category: 'hair', slot: 'hairColor', name, description: name + 'e Haare.', isCore: true, render: { hairColor: hex }
   })),
+  // Fantasy-Haarfarben (freischaltbar im Kiosk)
+  item({ id: 'hair-pink', category: 'hair', slot: 'hairColor', name: 'Pink', description: 'Knallige Farbe für mutige Looks.', basePrice: 150, render: { hairColor: 'ff5ea8' } }),
+  item({ id: 'hair-blue', category: 'hair', slot: 'hairColor', name: 'Elektroblau', description: 'Signalfarbe für Einzigartige.', basePrice: 150, render: { hairColor: '2fb4ff' } }),
+  item({ id: 'hair-purple', category: 'hair', slot: 'hairColor', name: 'Lila', description: 'Königlicher Farbton.', basePrice: 150, render: { hairColor: '9a4df2' } }),
+  item({ id: 'hair-mint', category: 'hair', slot: 'hairColor', name: 'Mint', description: 'Frisch und auffällig.', basePrice: 150, render: { hairColor: '7ee6c3' } }),
 
   item({ id: 'beard-none', category: 'beard', slot: 'beardStyle', name: 'Kein Bart', description: 'facialHairProbability 0.', isCore: true, render: { facialHairProbability: 0 } }),
   ...BEARDS.map(([id, variant, name, core]) => item({
@@ -120,6 +130,7 @@ const ITEMS = [
   item({ id: 'headwear-color-black', category: 'headwear', slot: 'headwearColor', name: 'Schwarz', description: 'Farbe des Kanals hat.', isCore: true, render: { hatColor: '25232b' } }),
   item({ id: 'headwear-color-white', category: 'headwear', slot: 'headwearColor', name: 'Weiß', description: 'Farbe des Kanals hat.', isCore: true, render: { hatColor: 'f4f1ea' } }),
   item({ id: 'headwear-color-sand', category: 'headwear', slot: 'headwearColor', name: 'Sand', description: 'Farbe des Kanals hat.', isCore: true, render: { hatColor: 'd6b371' } }),
+  item({ id: 'headwear-color-red', category: 'headwear', slot: 'headwearColor', name: 'Weihnachtsrot', description: 'Festlicher Farbton für die Weihnachtsmütze.', isCore: true, render: { hatColor: 'c4302b' } }),
 
   ...CLOTHES.map(([id, variant, name, description, price, core]) => item({
     id, category: 'top', slot: 'clothes', name, description, basePrice: price, isCore: core, render: { clothesVariant: variant, clothesProbability: 100 }

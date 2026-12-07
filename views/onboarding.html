@@ -23,9 +23,9 @@
           <div class="fairplay-desc">Bitte nehmt das Ganze sportlich: Fairplay steht an erster Stelle, Mogeln ist out! 😉</div>
         </div>
       </div>
-      <div class="onboard-section-label">👤 Dein Name</div>
-      <input type="text" class="field-input" id="nameInput" placeholder="Vor- und Nachname" maxlength="40" style="margin-bottom:6px" />
-      <div class="onboard-required-err" id="nameErr">⚠️ Bitte gib deinen Namen ein.</div>
+      <div class="onboard-section-label">👤 Dein Nickname</div>
+      <input type="text" class="field-input" id="nameInput" placeholder="Nickname" maxlength="40" style="margin-bottom:6px" autocomplete="off" />
+      <div class="onboard-required-err" id="nameErr">⚠️ Bitte gib einen Nickname ein.</div>
       <button type="button" class="btn btn-gold btn-wide" onclick="obSubmitName()">Weiter</button>
     </div>
 
@@ -40,18 +40,18 @@
 
     <div class="ob-step" id="obStepPin">
       <div class="onboard-section-label">🔢 PIN</div>
-      <p class="ob-lead">Für diesen Namen ist ein PIN hinterlegt.</p>
+      <p class="ob-lead">Für diesen Nickname ist ein PIN hinterlegt.</p>
       <input type="password" class="field-input" id="obPinInput" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="PIN" />
       <div class="onboard-required-err" id="obPinErr">Der PIN stimmt nicht.</div>
       <button type="button" class="btn btn-gold btn-wide" onclick="obSubmitPin()">Weiter</button>
     </div>
 
     <div class="ob-step" id="obStepAlt">
-      <div class="onboard-section-label">Anderer Name</div>
-      <p class="ob-lead">Der Name ist schon vergeben. Du kannst stattdessen diesen Kurznamen nehmen.</p>
+      <div class="onboard-section-label">Anderer Nickname</div>
+      <p class="ob-lead">Dieser Nickname ist schon vergeben. Du kannst stattdessen diesen nehmen.</p>
       <p class="ob-suggestion" id="obSuggestion"></p>
-      <button type="button" class="btn btn-gold btn-wide" onclick="obAcceptSuggestion()">Diesen Namen nehmen</button>
-      <button type="button" class="btn btn-ghost btn-wide" onclick="obShowStep('welcome')">Anderen Namen eingeben</button>
+      <button type="button" class="btn btn-gold btn-wide" onclick="obAcceptSuggestion()">Diesen Nickname nehmen</button>
+      <button type="button" class="btn btn-ghost btn-wide" onclick="obShowStep('welcome')">Anderen Nickname eingeben</button>
     </div>
 
     <div class="ob-step" id="obStepModule">
@@ -80,10 +80,19 @@
           </div>
           <div class="onboard-required-err" id="genderErr">⚠️ Bitte wähle eine Anrede aus.</div>
           <div id="obAvatarPicks"></div>
-          <p class="ob-tease">Drei kostenlose Möglichkeiten pro Auswahl. Im Kiosk gibt es später noch viel mehr.</p>
-          <button type="button" class="btn btn-gold btn-wide" onclick="obGoToCode()">Weiter</button>
+          <p class="ob-tease"><span class="ob-tease-icon" aria-hidden="true">🏪</span> Im Kiosk gibt es später noch viel mehr.</p>
+          <button type="button" class="btn btn-gold btn-wide" onclick="obGoToPin()">Weiter</button>
         </div>
       </div>
+    </div>
+
+    <div class="ob-step" id="obStepSetPin">
+      <div class="onboard-section-label">🔢 Dein PIN</div>
+      <p class="ob-lead" id="obSetPinLead">Der PIN schützt deinen Nickname. 4 bis 8 Ziffern, ohne PIN geht es nicht weiter.</p>
+      <input type="password" class="field-input" id="obNewPin" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="PIN" />
+      <input type="password" class="field-input" id="obNewPinAgain" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="PIN wiederholen" style="margin-top:8px" />
+      <div class="onboard-required-err" id="obNewPinErr">Der PIN besteht aus 4 bis 8 Ziffern und muss zweimal gleich sein.</div>
+      <button type="button" class="btn btn-gold btn-wide" onclick="obSaveWizardPin()">Weiter</button>
     </div>
 
     <div class="ob-step" id="obStepCode">
@@ -101,12 +110,12 @@
 <div id="pinOffer" class="modal-overlay hidden" data-modal="pinoffer">
   <div class="info-modal" role="dialog" aria-modal="true" aria-labelledby="pinOfferTitle">
     <h3 id="pinOfferTitle">PIN hinterlegen?</h3>
-    <p id="pinOfferText">Damit sich nicht jede Person nur mit deinem Namen anmelden kann. 4 bis 8 Ziffern.</p>
+    <p id="pinOfferText">Damit sich nicht jede Person nur mit deinem Nickname anmelden kann. 4 bis 8 Ziffern.</p>
     <input type="password" class="field-input" id="pinOfferOld" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Alter PIN" hidden />
     <input type="password" class="field-input" id="pinOfferInput" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Neuer PIN" />
     <div class="onboard-required-err" id="pinOfferErr">Der PIN besteht aus 4 bis 8 Ziffern.</div>
     <div class="kiosk-unlock-actions">
-      <button type="button" class="btn btn-ghost" onclick="obSkipPin()">Jetzt nicht</button>
+      <button type="button" class="btn btn-ghost" onclick="obSkipPin()">Abbrechen</button>
       <button type="button" class="btn btn-gold" onclick="obSavePin()">PIN speichern</button>
     </div>
   </div>
@@ -115,7 +124,7 @@
 <div id="pinGate" class="modal-overlay hidden" data-modal="pingate">
   <div class="info-modal" role="dialog" aria-modal="true" aria-labelledby="pinGateTitle">
     <h3 id="pinGateTitle">PIN</h3>
-    <p id="pinGateText">Für diesen Namen ist ein PIN hinterlegt.</p>
+    <p id="pinGateText">Für diesen Nickname ist ein PIN hinterlegt.</p>
     <input type="password" class="field-input" id="pinGateInput" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="PIN" />
     <div class="kiosk-unlock-actions">
       <button type="button" class="btn btn-gold" onclick="submitAccountPin()">Weiter</button>

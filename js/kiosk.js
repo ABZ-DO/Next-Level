@@ -46,6 +46,12 @@ function applyKioskAccount(data) {
   state.avatar = cloneAvatar(data.avatar);
   state.kohle = data.kohle;
   state.kioskUnlocked = !!data.kioskUnlockedAt;
+  if ((data.adminRevision || 0) > (state.adminRevision || 0)) {
+    state.xp = data.xp || 0;
+    state.totalXP = Math.max(state.totalXP || 0, state.xp);
+    if (data.module) state.module = data.module;
+    state.adminRevision = data.adminRevision;
+  }
   if (typeof saveState === 'function') saveState();
   if (data.showUnlockPopup) {
     const modal = document.getElementById('kioskUnlockModal');
@@ -77,7 +83,8 @@ async function openAccountSession(pin, nameOverride) {
     pin: pin || '',
     seedKohle: state.kohle || 0,
     xp: state.xp || 0,
-    prestige: state.prestige || 0
+    prestige: state.prestige || 0,
+    adminRevision: state.adminRevision || 0
   })
     .then((data) => {
       state.name = name;
@@ -126,7 +133,7 @@ function showPinMessage(code) {
       ? 'Der PIN stimmt nicht.'
       : code === 'PIN_FORMAT'
         ? 'Der PIN besteht aus 4 bis 8 Ziffern.'
-        : 'Für diesen Namen ist ein PIN hinterlegt.';
+        : 'Für diesen Nickname ist ein PIN hinterlegt.';
   const pinStep = document.getElementById('obStepPin');
   const obErr = document.getElementById('obPinErr');
   if (pinStep && pinStep.classList.contains('active') && obErr) {
@@ -239,6 +246,33 @@ function updateKioskTabLabel() {
 function openKioskFromHeader() {
   const btn = document.getElementById('kioskTabBtn');
   if (typeof switchTab === 'function') switchTab('kiosk', btn);
+}
+
+function kioskRankReached() {
+  const rank = typeof getCurrentRank === 'function' ? getCurrentRank() : null;
+  return !!((rank && rank.level >= 7) || (state && state.prestige >= 1) || isKioskUnlocked());
+}
+
+function openKioskFromSettings() {
+  if (!kioskRankReached()) return;
+  if (typeof closeModal === 'function') closeModal('settingsModal');
+  openKioskFromHeader();
+}
+
+function resetDisplayedAvatar() {
+  if (typeof defaultAvatar !== 'function') return;
+  state.avatar = defaultAvatar();
+  if (typeof saveState === 'function') saveState();
+  renderSettingsAvatarCorner();
+  if (typeof render === 'function') render();
+  if (kioskAccount && typeof saveOnboardingAvatar === 'function') {
+    saveOnboardingAvatar(state.avatar).catch(() => showToast('Der Avatar wurde lokal zurückgesetzt.'));
+  }
+}
+
+function renderSettingsAvatarCorner() {
+  const pic = document.getElementById('settingsProfilePic');
+  if (pic && typeof renderAvatar === 'function') renderAvatar(pic, state.avatar || defaultAvatar());
 }
 
 function closeKioskUnlock() {
@@ -496,6 +530,24 @@ async function confirmKioskBuy() {
       idempotencyKey: 'buy-' + item.id + '-' + Date.now()
     });
     if (result.account) applyKioskAccount({ ...kioskAccount, ...result.account, catalog: kioskAccount.catalog });
+    // Erfolgreicher Neukauf: ausgegebene Kohle und ownedCosmetics im lokalen State nachführen
+    if (!result.alreadyOwned) {
+      const paid = Number(item.price) || 0;
+      state.totalKohleSpent = (state.totalKohleSpent || 0) + paid;
+      if (!Array.isArray(state.ownedCosmetics)) state.ownedCosmetics = [];
+      if (!state.ownedCosmetics.includes(item.id)) state.ownedCosmetics.push(item.id);
+      if (typeof saveState === 'function') saveState();
+      if (typeof checkAchievements === 'function') {
+        const newAchs = checkAchievements();
+        if (Array.isArray(newAchs) && newAchs.length && typeof _modalQueue !== 'undefined') {
+          newAchs.forEach((ach) => _modalQueue.push({ type: 'achievement', achievement: ach }));
+          if (typeof processModalQueue === 'function') processModalQueue();
+        }
+      }
+      if (typeof window.firebaseUploadScore === 'function') {
+        window.firebaseUploadScore(state).catch((e) => console.warn('Firebase Upload:', e));
+      }
+    }
     closeKioskBuy();
     showToast(result.alreadyOwned ? 'Bereits in deinem Besitz.' : item.name + ' gekauft.');
   } catch (error) {
@@ -549,3 +601,113 @@ document.addEventListener('DOMContentLoaded', () => {
     if (event.key === 'Escape') closeKioskBuy();
   });
 });
+
+const SETTINGS_HAIR = {
+  male: [
+    ['hair-short', 'Kurz'],
+    ['hair-thecaesar', 'Caesar'],
+    ['hair-shortwaved', 'Wellen'],
+    ['hair-none', 'Ohne']
+  ],
+  female: [
+    ['hair-bob', 'Bob'],
+    ['hair-long', 'Lang'],
+    ['hair-curls', 'Locken'],
+    ['hair-none', 'Ohne']
+  ],
+  divers: [
+    ['hair-short', 'Kurz'],
+    ['hair-bob', 'Bob'],
+    ['hair-long', 'Lang'],
+    ['hair-curls', 'Locken'],
+    ['hair-thecaesar', 'Caesar'],
+    ['hair-none', 'Ohne']
+  ]
+};
+const SETTINGS_BEARD = [
+  ['beard-none', 'Keiner'],
+  ['beard-stubble', 'Stoppeln'],
+  ['beard-full', 'Vollbart'],
+  ['beard-moustache', 'Schnurrbart']
+];
+let settingsAvatarGender = 'male';
+let settingsAvatarDraft = null;
+
+function resetSettingsAvatar() {
+  settingsAvatarDraft = null;
+  settingsAvatarGender = state.avatarGender || (state.gender === 'female' ? 'female' : 'male');
+  renderSettingsAvatar();
+}
+
+function renderSettingsAvatar() {
+  if (!settingsAvatarDraft) settingsAvatarDraft = Object.assign(defaultAvatar(), state.avatar || {});
+  const avatar = settingsAvatarDraft;
+  if (settingsAvatarGender === 'female') avatar.beardStyle = 'beard-none';
+  const gender = document.getElementById('settingsAvatarGender');
+  const skin = document.getElementById('settingsAvatarSkin');
+  const hair = document.getElementById('settingsAvatarHair');
+  const beard = document.getElementById('settingsAvatarBeard');
+  const beardLabel = document.getElementById('settingsAvatarBeardLabel');
+  if (!gender || !skin || !hair || !beard) return;
+  gender.innerHTML = [
+    ['male', 'Männlich'],
+    ['female', 'Weiblich'],
+    ['divers', 'Divers']
+  ]
+    .map(
+      ([id, label]) =>
+        `<button type="button" class="avatar-chip${settingsAvatarGender === id ? ' selected' : ''}" onclick="pickSettingsAvatar('gender','${id}')">${label}</button>`
+    )
+    .join('');
+  skin.innerHTML = Array.from({ length: 10 }, (_, index) => {
+    const id = 'skin-natural-' + String(index + 1).padStart(2, '0');
+    const color = (window.NL_AVATAR_RENDER && NL_AVATAR_RENDER[id] && NL_AVATAR_RENDER[id].skinColor) || 'ccc';
+    return `<button type="button" class="avatar-swatch${avatar.skinColor === id ? ' selected' : ''}" style="background:#${color}" onclick="pickSettingsAvatar('skin','${id}')" aria-label="${id}"></button>`;
+  }).join('');
+  hair.innerHTML = SETTINGS_HAIR[settingsAvatarGender]
+    .map(
+      ([id, label]) =>
+        `<button type="button" class="avatar-chip${avatar.hairStyle === id ? ' selected' : ''}" onclick="pickSettingsAvatar('hair','${id}')">${label}</button>`
+    )
+    .join('');
+  const showBeard = settingsAvatarGender !== 'female';
+  beard.hidden = !showBeard;
+  if (beardLabel) beardLabel.hidden = !showBeard;
+  beard.innerHTML = SETTINGS_BEARD.map(
+    ([id, label]) =>
+      `<button type="button" class="avatar-chip${avatar.beardStyle === id ? ' selected' : ''}" onclick="pickSettingsAvatar('beard','${id}')">${label}</button>`
+  ).join('');
+  if (typeof renderAvatar === 'function') renderAvatar(document.getElementById('settingsProfilePic'), avatar);
+}
+
+function pickSettingsAvatar(field, value) {
+  const avatar = Object.assign(defaultAvatar(), settingsAvatarDraft || state.avatar || {});
+  if (field === 'gender') {
+    settingsAvatarGender = value;
+    const styles = SETTINGS_HAIR[value].map((entry) => entry[0]);
+    if (!styles.includes(avatar.hairStyle)) avatar.hairStyle = styles[0];
+    if (value === 'female') avatar.beardStyle = 'beard-none';
+  }
+  if (field === 'skin') avatar.skinColor = value;
+  if (field === 'hair') avatar.hairStyle = value;
+  if (field === 'beard') avatar.beardStyle = value;
+  settingsAvatarDraft = avatar;
+  renderSettingsAvatar();
+}
+
+function saveSettingsAvatar() {
+  const first = !state.avatarCreated;
+  state.avatar = Object.assign(defaultAvatar(), settingsAvatarDraft || state.avatar || {});
+  state.avatarCreated = true;
+  state.avatarGender = settingsAvatarGender;
+  if (typeof saveState === 'function') saveState();
+  if (kioskAccount && typeof saveOnboardingAvatar === 'function') {
+    saveOnboardingAvatar(state.avatar).catch(() => {});
+  }
+  if (typeof render === 'function') render();
+  if (first && typeof checkAchievements === 'function') {
+    const unlocked = checkAchievements();
+    if (unlocked.length && typeof scheduleModals === 'function') scheduleModals([], unlocked);
+  }
+  showToast(first ? 'Dein erster Avatar ist gespeichert.' : 'Avatar gespeichert.');
+}

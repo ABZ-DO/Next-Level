@@ -1,38 +1,33 @@
 <!-- Einstellungen -->
 <div id="settingsModal" class="modal-overlay hidden" data-modal="settings">
   <div class="settings-modal" id="settingsModalInner">
-    <h2>⚙️ Einstellungen</h2>
+    <div class="settings-head">
+      <div id="settingsProfilePic"></div>
+      <h2>⚙️ Einstellungen</h2>
+    </div>
 
     <div class="settings-section">
-      <div class="settings-section-title">👤 Benutzername</div>
+      <div class="settings-section-title">👤 Nickname</div>
       <input
         type="text"
         class="field-input"
         id="settingsNameInput"
-        placeholder="Neuen Nickname eingeben..."
+        placeholder="Nickname"
         maxlength="32"
         style="margin-bottom: 8px"
       />
     </div>
 
-    <!-- Modul, nur Anzeige -->
     <div class="settings-section">
       <div class="settings-section-title">🚀 Dein Modul</div>
-      <div
-        id="settingsModuleDisplay"
-        style="
-          padding: 10px 14px;
-          background: rgba(255, 255, 255, 0.04);
-          border: 1.5px solid var(--card-border);
-          border-radius: 10px;
-          font-size: 0.9rem;
-          font-weight: 700;
-          color: var(--prestige-color);
-          font-family: var(--font-main);
-        "
-      >
-        –
-      </div>
+      <div id="settingsModuleDisplay" class="settings-module-display">–</div>
+      <select class="field-input" id="settingsModuleSelect" hidden>
+        <option value="Personal &amp; Organisation">Personal &amp; Organisation</option>
+        <option value="Finanzen">Finanzen</option>
+        <option value="Recht &amp; Ordnung">Recht &amp; Ordnung</option>
+        <option value="Leistungsverwaltung">Leistungsverwaltung</option>
+        <option value="Digital">Digital</option>
+      </select>
     </div>
 
     <!-- Anrede — ohne "(Standard)" -->
@@ -49,21 +44,6 @@
           <div class="gender-option-radio"></div>
           <div class="gender-option-text">Männlich</div>
         </label>
-      </div>
-    </div>
-
-    <div class="settings-section">
-      <div class="settings-section-title">Avatar</div>
-      <div class="profile-preview-wrap">
-        <div id="settingsProfilePic"></div>
-        <div style="flex: 1">
-          <p style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.4; margin: 0">
-            Deinen Avatar kannst du personalisieren, sobald du den Kiosk freigeschaltet hast!
-          </p>
-          <button type="button" class="btn btn-gold btn-sm" id="settingsAvatarEdit" hidden onclick="openKioskFromHeader()" style="margin-top:10px">
-            Avatar gestalten
-          </button>
-        </div>
       </div>
     </div>
 
@@ -199,7 +179,7 @@
     <div class="settings-danger-zone">
       <div class="settings-danger-zone-title">⚠️ Konto zurücksetzen</div>
       <p class="hint" style="margin-bottom: 10px; color: var(--text-muted)">
-        Alle Daten (XP, Kohle, Abzeichen, Achievements, Codes) werden
+        Nickname, PIN, Codes, XP, Kohle, Abzeichen und das Konto werden
         <strong>unwiderruflich gelöscht</strong>.
       </p>
       <button
