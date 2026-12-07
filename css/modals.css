@@ -1,6 +1,5 @@
-/* ══════════════════════════════════════════════════════════
-   20. MODALS — Basis
-   ══════════════════════════════════════════════════════════ */
+/* 20. MODALS — Basis */
+
 .modal-overlay { position:fixed;inset:0;z-index:500;background:rgba(5,10,25,0.88);display:flex;align-items:center;justify-content:center;backdrop-filter:blur(8px);animation:fadeIn .2s ease;overflow-y:auto; }
 .modal-overlay.hidden { display:none; }
 /* Level-Up */
@@ -46,9 +45,8 @@
 .achievement-modal p  { color:var(--text-muted);font-size:0.87rem;line-height:1.6;margin-bottom:22px; }
 .achievement-modal .btn-gold { background:linear-gradient(135deg,#c9a84c,#e8c96b)!important;color:#0f1e3c!important; }
 
-/* ══════════════════════════════════════════════════════════
-   21. INFO-MODALS — visuell reich (Streak & Fortschritt & Hilfe)
-   ══════════════════════════════════════════════════════════ */
+/* 21. INFO-MODALS — visuell reich (Streak & Fortschritt & Hilfe) */
+
 .rich-info-modal {
   background: linear-gradient(160deg,var(--navy-light),var(--navy-mid));
   border: 2px solid var(--prestige-color); border-radius: 22px;

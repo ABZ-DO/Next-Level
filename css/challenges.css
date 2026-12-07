@@ -1,6 +1,5 @@
-/* ══════════════════════════════════════════════════════════
-   17. CHALLENGES — Persönlich (grün) + Modul (gelb)
-   ══════════════════════════════════════════════════════════ */
+/* 17. CHALLENGES — Persönlich (grün) + Modul (gelb) */
+
 .challenge-section-title {
   font-size: 0.72rem; font-weight: 800;
   text-transform: uppercase; letter-spacing: 0.08em;
@@ -52,9 +51,8 @@
   line-height: 1.5;
 }
 
-/* ══════════════════════════════════════════════════════════
-   17b. LOGBUCH-TAB
-   ══════════════════════════════════════════════════════════ */
+/* 17b. LOGBUCH-TAB */
+
 .logbuch-list { display:flex;flex-direction:column;gap:8px; }
 .logbuch-item {
   display: flex; align-items: flex-start; gap: 13px;

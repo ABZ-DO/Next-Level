@@ -1,6 +1,5 @@
-/* ══════════════════════════════════════════════════════════
-   22. EINSTELLUNGS-MODAL
-   ══════════════════════════════════════════════════════════ */
+/* 22. EINSTELLUNGS-MODAL */
+
 .settings-modal { background:linear-gradient(160deg,var(--navy-light),var(--navy-mid));border:2px solid var(--prestige-color);border-radius:22px;padding:30px 34px;max-width:720px;width:min(720px,94vw);box-shadow:0 0 60px var(--prestige-glow),var(--shadow);animation:popIn .4s cubic-bezier(0.175,0.885,0.32,1.275) both;max-height:90vh;overflow-y:auto;font-family:var(--font-main);margin:20px auto; }
 .settings-modal h2 { font-family:'Playfair Display',serif;font-size:1.35rem;color:var(--prestige-color);margin-bottom:20px;display:flex;align-items:center;gap:9px; }
 .settings-section { margin-bottom:18px; }

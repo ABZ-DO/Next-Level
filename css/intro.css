@@ -1,6 +1,5 @@
-/* ══════════════════════════════════════════════════════════
-   5. INTERAKTIVES INTRO-MODAL — Gold-Design
-   ══════════════════════════════════════════════════════════ */
+/* 5. INTERAKTIVES INTRO-MODAL — Gold-Design */
+
 #introModal {
   position: fixed; inset: 0; z-index: 998;
   background: rgba(5,10,25,0.92);

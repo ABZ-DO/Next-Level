@@ -1,6 +1,5 @@
-/* ══════════════════════════════════════════════════════════
-   19. BACKUP & ADMIN
-   ══════════════════════════════════════════════════════════ */
+/* 19. BACKUP & ADMIN */
+
 .backup-code { width:100%;background:var(--navy);border:1.5px solid var(--slate);border-radius:10px;color:var(--cream);font-family:'Courier New',monospace;font-size:0.77rem;padding:12px;resize:vertical;min-height:70px;outline:none;transition:border-color .2s; }
 .backup-code:focus { border-color:var(--prestige-color); }
 #adminPanel { background:rgba(120,138,172,0.04);border:1px solid rgba(201,168,76,0.5);border-radius:var(--radius);padding:18px;margin-top:14px;display:none; }

@@ -29,11 +29,22 @@ assert.deepStrictEqual(clashes[0].sort(), ['A.B', 'A_B']);
 
 const catalog = [{ hash: 'abc', xp: 100 }];
 assert.strictEqual(redeemCode({ code: 'x', hash: 'abc', used: [], catalog }).ok, true);
-assert.strictEqual(redeemCode({ code: 'x', hash: 'abc', used: ['abc'], catalog }).reason, 'duplicate');
+assert.strictEqual(
+  redeemCode({ code: 'x', hash: 'abc', used: ['abc'], catalog }).reason,
+  'duplicate'
+);
 assert.strictEqual(redeemCode({ code: 'x', hash: 'nope', used: [], catalog }).reason, 'unknown');
-assert.strictEqual(redeemCode({ code: 'x', hash: 'abc', used: [], catalog: [{ hash: 'abc', xp: 1.5 }] }).reason, 'reward');
+assert.strictEqual(
+  redeemCode({ code: 'x', hash: 'abc', used: [], catalog: [{ hash: 'abc', xp: 1.5 }] }).reason,
+  'reward'
+);
 
-const avatar = S.sanitizeAvatar({ character: 'char-azubi', skin: '<script>', eyes: 'eyes-brown', hair: 'hair-black' });
+const avatar = S.sanitizeAvatar({
+  character: 'char-azubi',
+  skin: '<script>',
+  eyes: 'eyes-brown',
+  hair: 'hair-black'
+});
 assert.strictEqual(avatar.skin, '');
 assert.strictEqual(avatar.character, 'char-azubi');
 

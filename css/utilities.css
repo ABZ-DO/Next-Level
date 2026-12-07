@@ -1,6 +1,5 @@
-/* ══════════════════════════════════════════════════════════
-   23. TOAST & XP-FLOAT
-   ══════════════════════════════════════════════════════════ */
+/* 23. TOAST & XP-FLOAT */
+
 
 #toast { position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--navy-light);border:1px solid var(--prestige-color);color:var(--cream);padding:11px 22px;border-radius:50px;font-weight:700;font-size:0.86rem;z-index:9999;transition:transform .35s cubic-bezier(0.34,1.56,0.64,1),border-color .5s;box-shadow:0 8px 30px rgba(0,0,0,0.4);white-space:nowrap;pointer-events:none;font-family:var(--font-main); }
 #toast.show { transform:translateX(-50%) translateY(0); }
@@ -14,7 +13,7 @@
   80% { border-color:#aa44ff; }
   100%{ border-color:#ff4444; }
 }
-/* NEU: Regenbogen-Gradient für den Trennstrich oben an den Kacheln */
+/* Regenbogen-Verlauf am oberen Kachelrand */
 @keyframes rainbow-line {
   0%   { background: linear-gradient(90deg, #ff4444, #ffaa00, #44ff44); }
   33%  { background: linear-gradient(90deg, #44ff44, #00aaff, #aa44ff); }
@@ -26,9 +25,8 @@
   animation: rainbow-border 3s infinite;
 }
 
-/* ══════════════════════════════════════════════════════════
-   24. HILFSKLASSEN
-   ══════════════════════════════════════════════════════════ */
+/* 24. HILFSKLASSEN */
+
 .divider   { height:1px;background:var(--card-border);margin:14px 0; }
 .flex-row  { display:flex;gap:8px;align-items:center;flex-wrap:wrap; }
 .mt-8  { margin-top:8px; }

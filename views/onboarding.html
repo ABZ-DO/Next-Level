@@ -1,75 +1,124 @@
-<!-- ══════════════════════════════════════════════════════════
-     ONBOARDING (Name + Anrede + Modul — Pflichtangaben)
-     ══════════════════════════════════════════════════════════ -->
+<!-- ONBOARDING-WIZARD -->
+
 <div id="onboarding">
   <div class="onboard-card">
     <span class="crest">🚀</span>
     <h1>Next Level</h1>
     <p>Dein Begleiter im Ausbildungszentrum.</p>
 
-    <!-- Hinweise -->
-    <div class="disclaimer-box">
-      <div class="disclaimer-title">⚠️ Wichtige Hinweise</div>
-      <ul class="disclaimer-list">
-        <li>Die Teilnahme an diesem System ist freiwillig.</li>
-        <li>Dein Abschneiden fließt nicht in deine offizielle Bewertung ein.</li>
-		<li>Gib nur die Codes ein, die du dir auch verdient hast!</li>
-        <li>Gib deine freigespielten Codes nicht an andere weiter!</li>
-      </ul>
+    <div class="ob-step active" id="obStepWelcome">
+      <div class="disclaimer-box">
+        <div class="disclaimer-title">⚠️ Wichtige Hinweise</div>
+        <ul class="disclaimer-list">
+          <li>Die Teilnahme an diesem System ist freiwillig.</li>
+          <li>Dein Abschneiden fließt nicht in deine offizielle Bewertung ein.</li>
+          <li>Gib nur die Codes ein, die du dir auch verdient hast!</li>
+          <li>Gib deine freigespielten Codes nicht an andere weiter!</li>
+        </ul>
+      </div>
+      <div class="fairplay-box">
+        <div class="fairplay-icon">⚽</div>
+        <div>
+          <div class="fairplay-title">Fairplay first!</div>
+          <div class="fairplay-desc">Bitte nehmt das Ganze sportlich: Fairplay steht an erster Stelle, Mogeln ist out! 😉</div>
+        </div>
+      </div>
+      <div class="onboard-section-label">👤 Dein Name</div>
+      <input type="text" class="field-input" id="nameInput" placeholder="Vor- und Nachname" maxlength="40" style="margin-bottom:6px" />
+      <div class="onboard-required-err" id="nameErr">⚠️ Bitte gib deinen Namen ein.</div>
+      <button type="button" class="btn btn-gold btn-wide" onclick="obSubmitName()">Weiter</button>
     </div>
 
-    <!-- Fairplay-Box (attraktiv gestylt wie Streak/Fortschritt-Info) -->
-    <div class="fairplay-box">
-      <div class="fairplay-icon">⚽</div>
-      <div>
-        <div class="fairplay-title">Fairplay first!</div>
-        <div class="fairplay-desc">Bitte nehmt das Ganze sportlich: Fairplay steht an erster Stelle, Mogeln ist out! 😉</div>
+    <div class="ob-step" id="obStepClaim">
+      <div class="onboard-section-label">Bist du das?</div>
+      <p class="ob-lead" id="obClaimText"></p>
+      <div class="ob-choice-row">
+        <button type="button" class="btn btn-gold" onclick="obClaimYes()">Ja, das bin ich</button>
+        <button type="button" class="btn btn-ghost" onclick="obClaimNo()">Nein</button>
       </div>
     </div>
 
-    <!-- Nickname -->
-    <div class="onboard-section-label">👤 Dein Nickname</div>
-    <input type="text" class="field-input" id="nameInput"
-      placeholder="Dein Nickname..." maxlength="32"
-      style="margin-bottom:6px" />
-    <div class="onboard-required-err" id="nameErr">⚠️ Bitte gib deinen Nickname ein.</div>
-
-    <!-- Anrede -->
-    <div class="onboard-section-label">🪪 Wie möchtest du angesprochen werden?</div>
-    <div class="onboard-gender-options">
-      <button class="onboard-gender-btn" id="obGenderF" onclick="obSelectGender('female')">
-        👩 Weiblich
-      </button>
-      <button class="onboard-gender-btn" id="obGenderM" onclick="obSelectGender('male')">
-        👨 Männlich
-      </button>
+    <div class="ob-step" id="obStepPin">
+      <div class="onboard-section-label">🔢 PIN</div>
+      <p class="ob-lead">Für diesen Namen ist ein PIN hinterlegt.</p>
+      <input type="password" class="field-input" id="obPinInput" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="PIN" />
+      <div class="onboard-required-err" id="obPinErr">Der PIN stimmt nicht.</div>
+      <button type="button" class="btn btn-gold btn-wide" onclick="obSubmitPin()">Weiter</button>
     </div>
-    <div class="onboard-required-err" id="genderErr">⚠️ Bitte wähle eine Anrede aus.</div>
 
-    <!-- Modul -->
-    <div class="onboard-section-label">🏢 In welchem Modul bist du eingesetzt?</div>
-    <div class="onboard-module-options" id="obModuleOptions">
-      <button class="onboard-module-btn" onclick="obSelectModule('Personal & Organisation')">
-        👥 Personal &amp; Organisation
-      </button>
-      <button class="onboard-module-btn" onclick="obSelectModule('Finanzen')">
-        💰 Finanzen
-      </button>
-      <button class="onboard-module-btn" onclick="obSelectModule('Recht & Ordnung')">
-        ⚖️ Recht &amp; Ordnung
-      </button>
-      <button class="onboard-module-btn" onclick="obSelectModule('Leistungsverwaltung')">
-        📋 Leistungsverwaltung
-      </button>
-      <button class="onboard-module-btn" onclick="obSelectModule('Digital')">
-        💻 Digital
-      </button>
+    <div class="ob-step" id="obStepAlt">
+      <div class="onboard-section-label">Anderer Name</div>
+      <p class="ob-lead">Der Name ist schon vergeben. Du kannst stattdessen diesen Kurznamen nehmen.</p>
+      <p class="ob-suggestion" id="obSuggestion"></p>
+      <button type="button" class="btn btn-gold btn-wide" onclick="obAcceptSuggestion()">Diesen Namen nehmen</button>
+      <button type="button" class="btn btn-ghost btn-wide" onclick="obShowStep('welcome')">Anderen Namen eingeben</button>
     </div>
-    <div class="onboard-required-err" id="moduleErr">⚠️ Bitte wähle dein Modul aus.</div>
 
-    <p class="disclaimer-consent">Mit Klick auf „Jetzt starten" erklärst du dich bereit, die oben genannten Regeln zu respektieren. Viel Spaß!</p>
-    <button class="btn btn-gold btn-wide" onclick="startOnboarding()">🚀 Jetzt starten</button>
+    <div class="ob-step" id="obStepModule">
+      <div class="onboard-section-label">🏢 In welchem Modul bist du eingesetzt?</div>
+      <div class="onboard-module-options" id="obModuleOptions">
+        <button type="button" class="onboard-module-btn" onclick="obSelectModule('Personal & Organisation')">👥 Personal &amp; Organisation</button>
+        <button type="button" class="onboard-module-btn" onclick="obSelectModule('Finanzen')">💰 Finanzen</button>
+        <button type="button" class="onboard-module-btn" onclick="obSelectModule('Recht & Ordnung')">⚖️ Recht &amp; Ordnung</button>
+        <button type="button" class="onboard-module-btn" onclick="obSelectModule('Leistungsverwaltung')">📋 Leistungsverwaltung</button>
+        <button type="button" class="onboard-module-btn" onclick="obSelectModule('Digital')">💻 Digital</button>
+      </div>
+      <div class="onboard-required-err" id="moduleErr">⚠️ Bitte wähle dein Modul aus.</div>
+      <button type="button" class="btn btn-gold btn-wide" onclick="obSubmitModule()">Weiter</button>
+    </div>
+
+    <div class="ob-step" id="obStepYou">
+      <div class="ob-you">
+        <div class="ob-avatar-stage">
+          <div class="ob-avatar-preview" id="obAvatarPreview"></div>
+        </div>
+        <div>
+          <div class="onboard-section-label">🪪 Wie möchtest du angesprochen werden?</div>
+          <div class="onboard-gender-options">
+            <button type="button" class="onboard-gender-btn selected" id="obGenderM" onclick="obSelectGender('male')">👨 Männlich</button>
+            <button type="button" class="onboard-gender-btn" id="obGenderF" onclick="obSelectGender('female')">👩 Weiblich</button>
+          </div>
+          <div class="onboard-required-err" id="genderErr">⚠️ Bitte wähle eine Anrede aus.</div>
+          <div id="obAvatarPicks"></div>
+          <p class="ob-tease">Drei kostenlose Möglichkeiten pro Auswahl. Im Kiosk gibt es später noch viel mehr.</p>
+          <button type="button" class="btn btn-gold btn-wide" onclick="obGoToCode()">Weiter</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="ob-step" id="obStepCode">
+      <span class="intro-emoji-big">🤝</span>
+      <div class="onboard-section-label">Dein erstes Versprechen</div>
+      <p class="ob-lead">Codes erhältst du durch echten Einsatz. Gib deinen allerersten Code ein, um fortzufahren.</p>
+      <p class="ob-suggestion ob-code">IchWerdeMeineCodesNiemalsWeitergeben</p>
+      <input type="text" class="field-input" id="obCodeInput" placeholder="Code hier eingeben..." onkeydown="if(event.key==='Enter') obRedeemStarter()" />
+      <div class="onboard-required-err" id="obCodeErr">⚠️ Bitte gib den Code exakt so ein wie angegeben.</div>
+      <button type="button" class="btn btn-gold btn-wide" onclick="obRedeemStarter()">Code einlösen</button>
+    </div>
   </div>
 </div>
 
+<div id="pinOffer" class="modal-overlay hidden" data-modal="pinoffer">
+  <div class="info-modal" role="dialog" aria-modal="true" aria-labelledby="pinOfferTitle">
+    <h3 id="pinOfferTitle">PIN hinterlegen?</h3>
+    <p id="pinOfferText">Damit sich nicht jede Person nur mit deinem Namen anmelden kann. 4 bis 8 Ziffern.</p>
+    <input type="password" class="field-input" id="pinOfferOld" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Alter PIN" hidden />
+    <input type="password" class="field-input" id="pinOfferInput" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Neuer PIN" />
+    <div class="onboard-required-err" id="pinOfferErr">Der PIN besteht aus 4 bis 8 Ziffern.</div>
+    <div class="kiosk-unlock-actions">
+      <button type="button" class="btn btn-ghost" onclick="obSkipPin()">Jetzt nicht</button>
+      <button type="button" class="btn btn-gold" onclick="obSavePin()">PIN speichern</button>
+    </div>
+  </div>
+</div>
 
+<div id="pinGate" class="modal-overlay hidden" data-modal="pingate">
+  <div class="info-modal" role="dialog" aria-modal="true" aria-labelledby="pinGateTitle">
+    <h3 id="pinGateTitle">PIN</h3>
+    <p id="pinGateText">Für diesen Namen ist ein PIN hinterlegt.</p>
+    <input type="password" class="field-input" id="pinGateInput" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="PIN" />
+    <div class="kiosk-unlock-actions">
+      <button type="button" class="btn btn-gold" onclick="submitAccountPin()">Weiter</button>
+    </div>
+  </div>
+</div>

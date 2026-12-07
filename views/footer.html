@@ -1,10 +1,27 @@
 <!-- FOOTER — Hilfe-Button links, Copyright rechts -->
 <footer class="site-footer">
-  <div style="display:flex;align-items:center;gap:10px">
-    <button class="help-question-btn" id="helpQuestionBtn"
-      onclick="openModal('helpModal')" title="Hilfe &amp; Hinweise">?</button>
-    <span style="font-size:0.70rem;color:var(--text-muted)">Hilfe &amp; Hinweise</span>
+  <div style="display: flex; align-items: center; gap: 10px">
+    <button
+      class="help-question-btn"
+      id="helpQuestionBtn"
+      onclick="openModal('helpModal')"
+      title="Hilfe &amp; Hinweise"
+    >
+      ?
+    </button>
+    <span style="font-size: 0.7rem; color: var(--text-muted)">Hilfe &amp; Hinweise</span>
   </div>
   <div class="site-footer-right">© Copyright J.W. ABZ</div>
 </footer>
+<div id="kioskUnlockModal" class="modal-overlay hidden" data-modal="kioskunlock">
+  <div class="info-modal" style="text-align: center">
+    <div style="font-size: 3rem; margin-bottom: 6px">🎉</div>
+    <h3>YEAHH! Kiosk freigeschaltet! 🎉</h3>
+    <p>Ab jetzt kannst du Kohle für Cosmetics ausgeben und deinen Avatar gestalten.</p>
+    <div class="kiosk-unlock-actions">
+      <button type="button" class="btn btn-ghost" onclick="closeKioskUnlock()">Alles klar!</button>
+      <button type="button" class="btn btn-gold" onclick="goToKioskFromUnlock()">Zum Shop</button>
+    </div>
+  </div>
+</div>
 <div id="toast"></div>

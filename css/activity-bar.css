@@ -1,6 +1,5 @@
-/* ══════════════════════════════════════════════════════════
-   3. AKTIVITÄTSLEISTE
-   ══════════════════════════════════════════════════════════ */
+/* 3. AKTIVITÄTSLEISTE */
+
 #activityBar {
   position: sticky; top: 0; z-index: 300; height: 28px;
   background: linear-gradient(to right,

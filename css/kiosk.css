@@ -11,7 +11,7 @@
 .kiosk-lock p { margin:0 auto; max-width:420px; color:var(--text-muted); line-height:1.55; }
 
 .kiosk-stage { display:flex; gap:16px; align-items:center; padding:14px; margin-bottom:14px; border-radius:16px; background:linear-gradient(160deg, rgba(201,168,76,0.16), rgba(255,255,255,0.03)); border:1px solid rgba(201,168,76,0.35); }
-.kiosk-stage-preview { width:92px; height:92px; border-radius:22px; overflow:hidden; flex-shrink:0; background:#152038; box-shadow:inset 0 0 0 2px rgba(201,168,76,0.45); }
+.kiosk-stage-preview { width:220px; height:220px; border-radius:22px; overflow:hidden; flex-shrink:0; background:#e4e4e8; box-shadow:inset 0 0 0 2px rgba(201,168,76,0.45); }
 #profilePicCircle svg, #settingsProfilePic svg, #liveDetailPic svg, #anyDetailPic svg, .kiosk-stage-preview svg, .kiosk-card-preview svg { width:100%; height:100%; display:block; }
 .kiosk-stage-kicker { font-size:0.68rem; letter-spacing:0.08em; text-transform:uppercase; color:var(--text-muted); }
 .kiosk-stage-name { font-family:var(--font-accent); font-size:1.35rem; font-weight:800; color:var(--cream); }
@@ -25,7 +25,9 @@
 .kiosk-card { position:relative; display:flex; flex-direction:column; min-height:248px; padding:12px; border-radius:16px; background:linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0.02)); border:1px solid var(--card-border); box-shadow:0 10px 24px rgba(0,0,0,0.18); }
 .kiosk-card.owned { border-color:rgba(61,186,122,0.55); }
 .kiosk-card.equipped { box-shadow:0 0 0 1px rgba(201,168,76,0.7), 0 10px 24px rgba(0,0,0,0.18); }
-.kiosk-card-preview { height:104px; border-radius:12px; overflow:hidden; background:radial-gradient(circle at 50% 40%, #243656, #10192b 72%); margin-bottom:8px; }
+.kiosk-card-preview { height:180px; border-radius:12px; overflow:hidden; background:#e4e4e8; margin-bottom:8px; }
+.kiosk-group { grid-column:1 / -1; margin:4px 0 0; font-size:0.72rem; letter-spacing:0.08em; text-transform:uppercase; color:var(--text-muted); font-weight:800; }
+.kiosk-unlock-actions { display:flex; justify-content:center; gap:10px; margin-top:16px; flex-wrap:wrap; }
 .kiosk-card-name { font-weight:800; color:var(--cream); font-size:0.92rem; }
 .kiosk-card-desc { color:var(--text-muted); font-size:0.74rem; line-height:1.35; min-height:2.6em; margin:3px 0 8px; }
 .kiosk-price { margin-top:auto; display:flex; align-items:baseline; gap:6px; }
@@ -46,3 +48,27 @@
 .kiosk-admin-grid input { width:100%; margin:0; }
 .kiosk-admin-checks { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin:8px 0; font-size:0.78rem; }
 .kiosk-admin-checks label { flex-direction:row; align-items:center; color:var(--cream); }
+
+.kiosk-workspace { display:grid; grid-template-columns:minmax(240px, 320px) 1fr; gap:16px; align-items:start; }
+.kiosk-preview-col { padding:14px; border-radius:16px; border:1px solid rgba(201,168,76,0.35); background:linear-gradient(160deg, rgba(201,168,76,0.16), rgba(255,255,255,0.03)); }
+.kiosk-preview-top { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.kiosk-preview-top h2, .kiosk-catalog-title h2 { margin:0; font-size:1.05rem; }
+.kiosk-status { font-size:0.72rem; font-weight:800; padding:4px 8px; border-radius:999px; background:rgba(61,186,122,0.18); color:#b7ebc9; }
+.kiosk-status.dirty { background:rgba(232,201,107,0.18); color:#e8c96b; }
+.kiosk-preview-actions, .kiosk-catalog-title { display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-top:12px; }
+.kiosk-owned-only { font-size:0.78rem; color:var(--text-muted); display:flex; gap:6px; align-items:center; }
+.kiosk-pending { margin:8px 0 0; font-size:0.78rem; color:#e8c96b; }
+.kiosk-buy-preview { width:180px; height:180px; margin:0 auto 8px; }
+.kiosk-card button { min-height:44px; }
+@media (max-width: 900px) {
+  .kiosk-workspace { grid-template-columns:1fr; }
+  .kiosk-grid { grid-template-columns:repeat(2, minmax(150px, 1fr)); }
+  .kiosk-filters { flex-wrap:nowrap; overflow-x:auto; }
+}
+@media (max-width: 390px) {
+  .kiosk-grid { grid-template-columns:1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kiosk-card, .kiosk-filter, .btn { transition:none; animation:none; }
+}
+

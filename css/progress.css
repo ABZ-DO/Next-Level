@@ -1,6 +1,5 @@
-/* ══════════════════════════════════════════════════════════
-   10. XP & FORTSCHRITT
-   ══════════════════════════════════════════════════════════ */
+/* 10. XP & FORTSCHRITT */
+
 .xp-big { font-family:var(--font-accent);font-size:3rem;font-weight:900;color:var(--prestige-color);line-height:1;margin:3px 0;text-shadow:0 0 28px var(--prestige-glow);transition:color .5s,font-family .3s; }
 .xp-label  { font-size:0.74rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.08em;font-family:var(--font-main); }
 .xp-sub    { font-size:0.76rem;color:var(--text-muted);margin-top:2px;font-family:var(--font-main); }
@@ -21,9 +20,8 @@
 @keyframes pglow { 0%,100%{filter:brightness(1)}50%{filter:brightness(1.6) drop-shadow(0 0 8px var(--prestige-color))} }
 .prestige-level-name { font-weight:800;font-size:0.86rem;color:var(--prestige-color);font-family:var(--font-main); }
 
-/* ══════════════════════════════════════════════════════════
-   11. STREAK
-   ══════════════════════════════════════════════════════════ */
+/* 11. STREAK */
+
 .streak-display { display:flex;align-items:center;gap:14px;padding:13px 15px;background:rgba(255,255,255,0.04);border:1px solid var(--card-border);border-radius:12px; }
 .streak-flame-wrap { position:relative;display:flex;align-items:center;justify-content:center;flex-shrink:0; }
 .streak-flame { line-height:1;display:block;transition:font-size .5s,filter .5s;user-select:none; }
@@ -53,9 +51,8 @@
 .freeze-icon { font-size:1.25rem;transition:filter .3s,opacity .3s; }
 .freeze-icon.used { filter:grayscale(100%);opacity:0.35; }
 
-/* ══════════════════════════════════════════════════════════
-   11b. OFFICE MAP CONTAINER
-   ══════════════════════════════════════════════════════════ */
+/* 11b. OFFICE MAP CONTAINER */
+
 .office-map-tile { /* Erbt .tile; extra Hervorhebung */ }
 .office-map-tile::before {
   background: linear-gradient(90deg, transparent, rgba(59,130,246,0.5), transparent);
@@ -94,9 +91,8 @@
 .office-map-streak-val { color: var(--warning); font-weight: 800; font-family: var(--font-accent); }
 .office-map-done-msg { color:var(--success);font-weight:700;font-size:0.86rem;display:block;line-height:1.6;margin-bottom:8px; }
 
-/* ══════════════════════════════════════════════════════════
-   12. RANG-LISTE
-   ══════════════════════════════════════════════════════════ */
+/* 12. RANG-LISTE */
+
 .rank-list { display:flex;flex-direction:column;gap:6px; }
 .rank-item {
   display:flex; align-items:center; gap:10px;

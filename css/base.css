@@ -1,6 +1,5 @@
-/* ══════════════════════════════════════════════════════════
-   1. CSS-VARIABLEN
-   ══════════════════════════════════════════════════════════ */
+/* 1. CSS-VARIABLEN */
+
 :root {
   --navy:           #0f1e3c;
   --navy-light:     #162a52;
@@ -57,9 +56,8 @@ input[type="password"]::-webkit-strong-password-auto-fill-button {
 
 input[type="password"] { -webkit-appearance: none; }
 
-/* ══════════════════════════════════════════════════════════
-   2. RESET & BODY
-   ══════════════════════════════════════════════════════════ */
+/* 2. RESET & BODY */
+
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 body {
   font-family: var(--font-main);

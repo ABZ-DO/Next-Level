@@ -1,6 +1,5 @@
-/* ══════════════════════════════════════════════════════════
-   18. LEADERBOARD — erweitert mit Modul & Filter
-   ══════════════════════════════════════════════════════════ */
+/* 18. LEADERBOARD — erweitert mit Modul & Filter */
+
 .lb-textarea { width:100%;background:var(--navy);border:1.5px solid var(--slate);border-radius:10px;color:var(--cream);font-family:'Courier New',monospace;font-size:0.78rem;padding:11px;resize:vertical;min-height:84px;outline:none;transition:border-color .2s; }
 .lb-textarea:focus { border-color:var(--prestige-color); }
 .lb-table { width:100%;border-collapse:collapse;margin-top:12px; }

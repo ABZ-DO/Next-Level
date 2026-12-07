@@ -15,11 +15,11 @@ if (!uid || (role !== 'admin' && role !== 'super')) {
 }
 
 admin.initializeApp();
-const claims = role === 'super'
-  ? { admin: true, super: true }
-  : { admin: true, super: false };
+const claims = role === 'super' ? { admin: true, super: true } : { admin: true, super: false };
 
-admin.auth().setCustomUserClaims(uid, claims)
+admin
+  .auth()
+  .setCustomUserClaims(uid, claims)
   .then(() => {
     console.log('Claims gesetzt. Die Person muss sich neu anmelden.');
     process.exit(0);
