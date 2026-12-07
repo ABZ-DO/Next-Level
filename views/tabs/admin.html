@@ -44,31 +44,6 @@
           </div>
         </div>
         <div id="userMgmtList"><p class="hint">Wird beim Öffnen geladen.</p></div>
-        <div id="adminUserEditor" class="admin-editor" hidden>
-          <h3 id="adminUserEditorTitle">Benutzer</h3>
-          <div class="admin-gen-row">
-            <div class="admin-field"><label>Nickname</label><input class="field-input" id="adminUserName" style="margin:0" /></div>
-            <div class="admin-field"><label>Modul</label>
-              <select id="adminUserModule">
-                <option value="">Unverändert</option>
-                <option>Personal &amp; Organisation</option>
-                <option>Finanzen</option>
-                <option>Recht &amp; Ordnung</option>
-                <option>Leistungsverwaltung</option>
-                <option>Digital</option>
-              </select>
-            </div>
-            <div class="admin-field"><label>XP dazu oder weniger</label><input class="field-input" id="adminUserXp" type="number" placeholder="+100 oder -50" style="margin:0" /></div>
-            <div class="admin-field"><label>Code-XP</label><input class="field-input" id="adminUserCodeXp" type="number" min="1" value="50" style="margin:0" /></div>
-          </div>
-          <p class="hint" id="adminUserXpNow"></p>
-          <div class="admin-test-row">
-            <button type="button" class="btn btn-gold btn-sm" onclick="adminSaveUser()">Speichern</button>
-            <button type="button" class="btn btn-ghost btn-sm" onclick="adminResetUserPin()">PIN zurücksetzen</button>
-            <button type="button" class="btn btn-ghost btn-sm" onclick="adminMakeUserCode()">Code erzeugen</button>
-          </div>
-          <p class="hint" id="adminUserResult"></p>
-        </div>
         <div id="archivSection" hidden>
           <h3>Archiv</h3>
           <p>Ehemalige Einträge. Sie spielen nicht mehr mit.</p>

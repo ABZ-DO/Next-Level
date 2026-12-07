@@ -110,14 +110,18 @@ async function openAccountSession(pin, nameOverride) {
         renderKiosk();
         return 'pin';
       }
-      const box = document.getElementById('kioskError');
-      const text = document.getElementById('kioskErrorText');
-      if (box) box.hidden = false;
-      if (text) {
-        text.textContent =
-          error.code === 'RTDB'
-            ? 'Die Datenbank hat das Konto nicht gespeichert.'
-            : 'Die Kontoschnittstelle ist nicht erreichbar. Seite über den Kontoserver öffnen.';
+      // Fehlerbox nur zeigen, wenn der Kiosk schon freigeschaltet ist.
+      // Vorher wäre der Nutzer sowieso im "verschlossen"-Zustand – kein Server-Fehler nötig.
+      if (typeof isKioskUnlocked === 'function' && isKioskUnlocked()) {
+        const box = document.getElementById('kioskError');
+        const text = document.getElementById('kioskErrorText');
+        if (box) box.hidden = false;
+        if (text) {
+          text.textContent =
+            error.code === 'RTDB'
+              ? 'Die Datenbank hat das Konto nicht gespeichert.'
+              : 'Die Kontoschnittstelle ist nicht erreichbar. Seite über den Kontoserver öffnen.';
+        }
       }
       return 'offline';
     })
@@ -329,14 +333,19 @@ function renderKiosk() {
   updateKioskTabLabel();
   const wallet = document.getElementById('kioskKohle');
   if (wallet) wallet.textContent = (kioskAccount ? kioskAccount.kohle : state.kohle || 0).toLocaleString('de-DE');
+  // Gear ausgeblendet lassen: Preisänderungen gehen nur über den Server-Token KIOSK_ADMIN_TOKEN.
+  // Es gibt aktuell keine In-App-Verwaltung, die ohne Token sinnvoll funktioniert.
   const gear = document.getElementById('kioskGearBtn');
-  if (gear) gear.hidden = !(window.NLSecurity && NLSecurity.isAdmin());
+  if (gear) gear.hidden = true;
   const signedOut = document.getElementById('kioskSignedOut');
   const lock = document.getElementById('kioskLock');
   const open = document.getElementById('kioskOpen');
+  const errBox = document.getElementById('kioskError');
   const hasName = !!(state && state.name);
   if (signedOut) signedOut.hidden = hasName;
   const unlocked = isKioskUnlocked();
+  // Fehlerbox nur sichtbar, wenn der Kiosk freigeschaltet ist und keine Lock-Ansicht aktiv ist.
+  if (errBox && (!unlocked || !hasName)) errBox.hidden = true;
   if (lock) {
     lock.hidden = !hasName || unlocked;
     const text = document.getElementById('kioskLockText');

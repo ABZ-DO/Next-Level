@@ -12,6 +12,7 @@
   "views/modals/info.html",
   "views/modals/disclaimer.html",
   "views/modals/admin-user.html",
+  "views/modals/admin-user-editor.html",
   "views/modals/badge-editor.html",
   "views/modals/settings.html",
   "views/header.html",
