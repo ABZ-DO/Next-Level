@@ -49,6 +49,7 @@ function setup() {
   });
   context.window = context;
   const run = (code) => vm.runInContext(code, context);
+  run(readFileSync('js/endspurt-config.js', 'utf8'));
   run(source);
   const badgeFields = (perma, original = '', off = false) => Object.assign(fields, {
     beName: { value: 'Neues Abzeichen' }, beEmoji: { value: '🎯' }, beDesc: { value: 'Ein Test' },

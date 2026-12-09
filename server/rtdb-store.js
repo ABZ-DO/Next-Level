@@ -4,6 +4,7 @@
  */
 const { accountKey } = require('./catalog');
 const { createHash } = require('node:crypto');
+const { nlEndspurtSource, nlIsEndspurtPlaceholder } = require('../js/endspurt-config');
 
 function rtdbStore(database) {
   const accounts = () => database.ref('accounts');
@@ -77,7 +78,11 @@ function rtdbStore(database) {
     putConfigItem: (id, value) => run(() => database.ref('kioskCatalog').child(id).set(value)),
     getBoost: () => run(() => read(database.ref('config/boost'))),
     getChallenge: (id) => run(() => read(database.ref('challengePool').child(id))),
-    getEndspurtItem: (id) => run(() => read(database.ref('endspurt/items').child(id))),
+    getEndspurtItem: (id) => run(async () => {
+      const items = nlEndspurtSource(await read(database.ref('endspurt/items')));
+      const item = Object.hasOwn(items, id) ? items[id] : null;
+      return typeof item?.title === 'string' && item.title.trim() && !nlIsEndspurtPlaceholder(id, item) ? item : null;
+    }),
     getBadgeSetting: (id) => run(() => read(database.ref('badgeSettings').child(id))),
     getBadgeRedemption: (hash) => run(() => read(gameRef('badgeRedemptions').child(hash))),
     updateBadgeRedemption: (hash, update) => run(() => badgeTransaction(gameRef('badgeRedemptions').child(hash), update)),

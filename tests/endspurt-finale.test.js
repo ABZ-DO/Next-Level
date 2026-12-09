@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const { webcrypto } = require('node:crypto');
 const { readFileSync } = require('node:fs');
 const vm = require('node:vm');
+const { rtdbStore } = require('../server/rtdb-store');
+const { NL_ENDSPURT_DEFAULT } = require('../js/endspurt-config');
 
 const source = readFileSync('js/extras.js', 'utf8');
 const plain = (value) => JSON.parse(JSON.stringify(value));
@@ -63,6 +65,7 @@ function setup({ admin = false, reduced = false, database = false } = {}) {
   }) };
   context.window = context;
   const run = (expression) => vm.runInContext(expression, context);
+  run(readFileSync('js/endspurt-config.js', 'utf8'));
   run(source);
   return {
     run, context, fields, grid, button, saves, grants, timers, clicks, leaving,
@@ -102,6 +105,32 @@ test('the tab waits for the server and never replaces an intentional configurati
   assert.doesNotMatch(grid.innerHTML, /Endspurt gemeistert|data-endspurt-advance/);
   run('_nlEndspurtRemote = null; nlRenderEndspurt()');
   assert.match(grid.innerHTML, /Feedback zur Abschlussrunde/);
+});
+
+test('the legacy Firebase placeholders show the farewell mail, and the account store accepts its rewards', async () => {
+  const { run, grid, grants } = setup();
+  run('_nlEndspurtRemote = { ...NL_ENDSPURT_DEFAULT }; nlRenderEndspurt()');
+  assert.match(grid.innerHTML, /Feedback zur Abschlussrunde/);
+  await run("nlEndspurtDone('feedback')");
+  assert.match(grid.innerHTML, /ZAK-Fußball/);
+  await run("nlEndspurtDone('fussball')");
+  assert.match(grid.innerHTML, /Persönliche Sachen mitnehmen/);
+  await run("nlEndspurtDone('eigentum')");
+  assert.match(grid.innerHTML, /Schlüssel und Transponder prüfen/);
+  assert.deepEqual(grants, [{ kind: 'endspurt', id: 'eigentum', xp: 50 }]);
+
+  let remote = { ...NL_ENDSPURT_DEFAULT };
+  const store = rtdbStore({ ref(path) {
+    assert.equal(path, 'endspurt/items');
+    return { get: async () => ({ val: () => remote }) };
+  } });
+  assert.equal((await store.getEndspurtItem('eigentum')).xp, 50);
+  assert.equal(await store.getEndspurtItem('e1'), null);
+  remote = { ...remote, e1: { title: 'Echte Aufgabe', xp: 750 } };
+  assert.equal((await store.getEndspurtItem('e1')).xp, 750);
+  assert.equal(await store.getEndspurtItem('eigentum'), null);
+  remote = { _configured: true };
+  assert.equal(await store.getEndspurtItem('eigentum'), null);
 });
 
 test('only the current item can be acknowledged; progress persists before the exit and focus follows the next scene', async () => {

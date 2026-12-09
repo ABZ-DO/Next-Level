@@ -6416,16 +6416,29 @@ function offerPrestige() {
 
 let prestigeSaving = null;
 function doPrestige() {
-  if (prestigeSaving || state.xp < MAX_XP || state.prestige >= PRESTIGE_CONFIG.length - 1) return prestigeSaving;
+  if (prestigeSaving || !state.name || state.xp < MAX_XP || state.prestige >= PRESTIGE_CONFIG.length - 1) return prestigeSaving;
   const button = document.getElementById('prestigeConfirmBtn');
   if (button) button.disabled = true;
   const name = state.name;
   const level = state.prestige + 1;
-  prestigeSaving = (async () => {
+  const player = state;
+  prestigeSaving = Promise.resolve().then(async () => {
     try {
-      const saved = await saveAccountPrestige(level);
-      if (state.name !== name) return;
-      applyKioskAccount(saved, { syncProgress: true });
+      if (state !== player || state.name !== name) return;
+      if (typeof nlUsesDirectFirebase === 'function' && nlUsesDirectFirebase()) {
+        const previous = { xp: state.xp, totalXP: state.totalXP, prestige: state.prestige };
+        Object.assign(state, { xp: 0, totalXP: Math.max(state.totalXP || 0, state.xp), prestige: level });
+        try {
+          saveState({ syncKiosk: false });
+        } catch (error) {
+          Object.assign(state, previous);
+          throw error;
+        }
+      } else {
+        const saved = await saveAccountPrestige(level);
+        if (state !== player || state.name !== name) return;
+        applyKioskAccount(saved, { syncProgress: true });
+      }
       if (state.prestige !== level) return;
       closeModal('prestigeConfirmModal');
       celebratePrestige();
@@ -6437,7 +6450,7 @@ function doPrestige() {
       prestigeSaving = null;
       if (button) button.disabled = false;
     }
-  })();
+  });
   return prestigeSaving;
 }
 

@@ -16,12 +16,14 @@ Neu im Projekt? Die [Funktionsübersicht](KIOSK-PRUEFUNG.md) erklärt, was Azubi
 - **Kiosk und Admin:** Ein Saison-Event erstellen, einem Artikel zuordnen und den Artikel außerdem von einem Konto mit vorhandenem Kauf öffnen. Zwischen Admin- und Azubi-Ansicht wechseln; der Kiosk darf dadurch nicht dauerhaft freigeschaltet werden.
 - **Belohnungen:** Unterschiedliche XP- und Kohle-Boosts testen. Einen Bonuscode mit bewusst ungleichen Beträgen einlösen. Eine ABZ-Box an ein heute aktives Konto ohne Bestenlisten-Teilnahme senden. Der Kontostand ist maßgeblich.
 - **Endspurt und ABZeichen:** Mit „Endspurt“ öffnen. Eine Einladung zur Kenntnis nehmen, neu laden und beim nächsten offenen Punkt weitermachen. Eine bearbeitete Kachel mit 750 XP testen. Bei einem Abzeichen-Einmalcode muss ein Wiederholungsversuch nach einem Verbindungsfehler dieselbe Buchung fortsetzen.
+- **Prestige:** Bei vollen Rang-XP bestätigen und neu laden. Die neue Prestige-Stufe bleibt, Rang-XP starten bei null. Gesamt-XP und Kohle gehen nicht verloren. Im Browsermodus bleibt der Aufstieg auf diesem Gerät.
 - **Statistik:** Ein Konto unter Rang 5 und eines ab Rang 5 testen. „Alle“ zählt auch Personen außerhalb der Bestenliste. Im Datumsfilter zählen nur Konten, die sich im Zeitraum registriert haben.
 
 ## Was noch von außen fehlt
 
 - **Home Office Checker:** Das Abzeichen und sein Code sind vorhanden. Der Checker selbst gehört zu einem anderen Projekt. Dort fehlt noch neben „Regeln“ der Knopf, der nur erscheint, wenn ein Code eingetragen ist.
 - **Events:** Der Tab wartet auf die Inhalte der Jahresübersicht. Kiosk-Saison-Events sind davon unabhängig.
+- **Abschiedsmail:** Die neun Etappen stehen in `js/endspurt-config.js`. Eine Firebase-Liste mit nur den alten Platzhaltern wird automatisch durch diese Vorlage ersetzt. Eigene oder bewusst geleerte Admin-Listen bleiben erhalten.
 - **Alte Permacodes:** Die in der Versionsgeschichte belegten Codes stehen im Admin-Editor vorausgefüllt. Bei alten Codes, von denen nur noch der Hash bekannt ist, bleibt der ursprüngliche Code gültig, auch wenn der Editor ihn nicht anzeigen kann. Admins können den Code ersetzen oder abschalten. Beim Instagram-Abzeichen schaltet beides auch die Selbstbestätigung ab.
 
 ## Bereitstellung

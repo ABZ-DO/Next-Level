@@ -2181,24 +2181,6 @@ async function nlRedeemReward(code, fb, input) {
 
 /* ============================== Endspurt ============================== */
 
-/** Alte, bereits gespeicherte Platzhalter bleiben nur in der Adminliste sichtbar. */
-const NL_ENDSPURT_PLACEHOLDER_DESC = 'Hier steht ein Punkt aus der Abschiedsmail. Über den Stift ändern.';
-const NL_ENDSPURT_DEFAULT = {
-  e1: { title: 'Platzhalter 1', desc: NL_ENDSPURT_PLACEHOLDER_DESC, xp: 50, order: 1 },
-  e2: { title: 'Platzhalter 2', desc: NL_ENDSPURT_PLACEHOLDER_DESC, xp: 50, order: 2 },
-  e3: { title: 'Platzhalter 3', desc: NL_ENDSPURT_PLACEHOLDER_DESC, xp: 50, order: 3 }
-};
-const NL_ENDSPURT_FINALE_DEFAULT = {
-  feedback: { title: 'Feedback zur Abschlussrunde', desc: 'Du hast die Abschlussrunde verpasst? Wenn du möchtest, gib dein Feedback schriftlich ab. Besonders hilfreich ist dein Freitext: Was lief gut, und was könnte besser werden?', optional: true, xp: 0, order: 1 },
-  fussball: { title: 'Beim ZAK-Fußball mitkicken', desc: 'Wenn du Lust hast, tritt der ZAK-WhatsApp-Fußballgruppe aus der Abschiedsmail bei. Freundinnen und Freunde sind willkommen. Wenn genug Leute zusammenkommen, geht’s zum Kicken in die Halle.', optional: true, xp: 0, order: 2 },
-  eigentum: { title: 'Persönliche Sachen mitnehmen', desc: 'Nimm deine Deko und alles Eigene aus Sideboards und Garderoben mit, auch eigene Geräte, Kabel und Headset-Dongles. Was schon zum ZAK gehörte, bleibt da. Pfandflaschen kannst du freiwillig im Postzimmer spenden.', xp: 50, order: 3 },
-  schluessel: { title: 'Schlüssel und Transponder prüfen', desc: 'Steck beide Schlüssel zurück in die Schlösser deiner benutzten Garderoben, Sideboards und Rollcontainer. Prüfe Büro- und Spindschlüssel sowie deinen Transponder. Gib am letzten Tag zurück, was du gegen Unterschrift bekommen hast.', xp: 50, order: 4 },
-  zeiterfassung: { title: 'Zeiterfassung abschließen', desc: 'Prüfe alle eingetragenen Zeiten. Kläre nötige Korrekturen mit deinen Ausbildenden, auch bei DU, Urlaub und Gleitzeit.', xp: 50, order: 5 },
-  kueche: { title: 'Kühlschrank und Küche räumen', desc: 'Nimm deine Lebensmittel aus dem Kühlschrank und der Küche mit. Wenn du bewusst etwas für andere da lässt, beschrifte es entsprechend.', xp: 50, order: 6 },
-  arbeitsplatz: { title: 'Arbeitsplatz sauber hinterlassen', desc: 'Wisch Schreibtisch, Maus und Tastatur ab. Leere deinen Papierkorb in die blaue Tonne im Postzimmer und wisch die Deckel der gelben und blauen Tonnen ab.', xp: 50, order: 7 },
-  uebergabe: { title: 'Offene Fälle und Wissen übergeben', desc: 'Gib offene Fälle und hilfreiches Wissen an die Azubis weiter, die im ZAK bleiben. Halte größere Themen im Modulhandbuch fest.', xp: 50, order: 8 },
-  datenzugriff: { title: 'Dateien und Zugriffe aufräumen', desc: 'Verschiebe Arbeitsdokumente vom Desktop in deinen persönlichen Ordner auf T:. Entferne private Dateien (z. B. Gleitzeit oder Beihilfe) von den PCs und räume den Desktop leer. Entziehe anderen die Postfachberechtigungen, die du erteilt hast.', xp: 50, order: 9 }
-};
 const NL_ENDSPURT_ICONS = {
   feedback: '✍️', fussball: '⚽', eigentum: '📦', schluessel: '🔑', zeiterfassung: '🕓',
   kueche: '🍎', arbeitsplatz: '✨', uebergabe: '🤝', datenzugriff: '🗂️'
@@ -2258,9 +2240,6 @@ function nlEndspurtState() {
   if (!x.endspurt.done || typeof x.endspurt.done !== 'object' || Array.isArray(x.endspurt.done)) x.endspurt.done = {};
   return x.endspurt;
 }
-function nlEndspurtSource(remote) {
-  return remote && typeof remote === 'object' && Object.keys(remote).length ? remote : NL_ENDSPURT_FINALE_DEFAULT;
-}
 function nlEndspurtLoading() {
   return _nlEndspurtRemote === undefined && !!nlDb();
 }
@@ -2275,7 +2254,7 @@ function nlEndspurtItems(includePlaceholders = false) {
       xp: Math.max(0, Math.min(1000, Math.trunc(Number(source[id].xp) || 0))),
       order: Math.max(0, Math.min(999, Math.trunc(Number(source[id].order) || 0))),
       optional: source[id].optional === true,
-      placeholder: source[id].title === NL_ENDSPURT_DEFAULT[id]?.title && source[id].desc === NL_ENDSPURT_PLACEHOLDER_DESC
+      placeholder: nlIsEndspurtPlaceholder(id, source[id])
     }))
     .filter((item) => includePlaceholders || !item.placeholder)
     .sort((a, b) => a.order - b.order || a.title.localeCompare(b.title, 'de'));
