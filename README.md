@@ -4,9 +4,9 @@ Web-App für das Ausbildungszentrum. Onboarding, Challenges, Ränge, Abzeichen, 
 
 ## Start
 
-Mit Node.js ab Version 22: `npm ci`, `npm test` und `npm start`. Dann `http://127.0.0.1:8780` öffnen. Für Anmeldung, Kiosk und gemeinsame Daten braucht der Kontoserver eine konfigurierte Firebase-Umgebung. Die Tests laufen ohne Zugangsdaten.
+Mit Node.js ab Version 22: `npm ci`, `npm test` und `npm start`. Dann `http://127.0.0.1:8780` öffnen. Die Tests laufen ohne Zugangsdaten.
 
-Für GitHub Pages genügt ein Push: Social, Bestenliste und die browserbasierte ABZ-Box nutzen direkt Firebase. Lokal startet dieser Modus ohne Firebase-Admin-Zugang automatisch. PIN-Konten und Kiosk-Käufe benötigen den optionalen Kontoserver. Mehr unter [Bereitstellung](docs/WEITERARBEIT.md#bereitstellung).
+Für GitHub Pages genügt ein Push. Lokal startet derselbe Browsermodus ohne Firebase-Admin-Zugang automatisch. Der Kiosk liest seine Angebote aus Firebase; Käufe, Kohle und Avatar bleiben im Browser. PIN-Anmeldung, geräteübergreifende Käufe und Kiosk-Verwaltung brauchen den Kontoserver. Mehr unter [Bereitstellung](docs/WEITERARBEIT.md#bereitstellung).
 
 Nach Änderungen unter `views/` das Bundle neu erzeugen:
 

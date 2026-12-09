@@ -1120,11 +1120,11 @@ function migrateStoredSecrets(p) {
   if (!NLSecurity.isSafeImage(p.profilePic))
     p.profilePic = NLSecurity.safeEmoji(p.profilePic) || null;
   p.avatar = NLSecurity.sanitizeAvatar(p.avatar);
-  p.ownedCosmetics = Array.isArray(p.ownedCosmetics)
-    ? p.ownedCosmetics
-        .filter((id) => typeof id === 'string' && /^[a-z0-9-]{1,32}$/.test(id))
-        .slice(0, 80)
-    : [];
+  for (const field of ['ownedCosmetics', 'kioskPurchasedIds']) {
+    p[field] = Array.isArray(p[field])
+      ? [...new Set(p[field].filter((id) => typeof id === 'string' && /^[a-z0-9-]{1,48}$/.test(id)))].slice(0, 512)
+      : [];
+  }
   p.kioskUnlocked = !!p.kioskUnlocked;
   p.xp = NLSecurity.num(p.xp, 0, 5000000, 0);
   p.totalXP = NLSecurity.num(p.totalXP, 0, 5000000, p.xp);
@@ -1226,6 +1226,7 @@ function loadState(raw = localStorage.getItem('nlv6') || localStorage.getItem('n
       kioskUnlocked: !!p.kioskUnlocked,
       kioskUnlockNoted: !!p.kioskUnlockNoted,
       ownedCosmetics: Array.isArray(p.ownedCosmetics) ? p.ownedCosmetics : [],
+      kioskPurchasedIds: p.kioskPurchasedIds,
       avatar: p.avatar || null,
       avatarCreated: !!p.avatarCreated,
       adminRevision: p.adminRevision || 0,
