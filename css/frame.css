@@ -27,17 +27,82 @@ html.light-mode header { background:rgba(240,246,255,0.96); }
 .header-brand:hover span.logo-icon { transform:rotate(15deg) scale(1.15); }
 .header-brand h1 { font-family:'Playfair Display',serif;font-size:1.3rem;color:var(--prestige-color);transition:color .5s; }
 .header-brand small { font-size:0.70rem;color:var(--text-muted);display:block;margin-top:-3px; }
-.header-right { display:flex;align-items:center;gap:12px; }
-.profile-pic-wrap { position:relative;cursor:default; }
+.header-brand { min-width:0; }
+/* Rechts stehen auf einen Blick: Kohle, Avatar, Name und Rang. Der Rest liegt im Menü darunter. */
+.header-right { display:flex;align-items:center;gap:12px;min-width:0; }
 #profilePicCircle { width:48px;height:48px;border-radius:50%;border:2px solid var(--prestige-color);background:var(--navy-light);display:flex;align-items:center;justify-content:center;font-size:1.5rem;overflow:hidden;flex-shrink:0;transition:border-color .5s,box-shadow .5s; }
 #profilePicCircle img { width:100%;height:100%;object-fit:cover; }
-.header-user { text-align:right; }
-.username-wrap { display:flex;align-items:center;gap:7px;justify-content:flex-end; }
-.header-user .username { font-weight:800;font-size:1.28rem;color:var(--prestige-color);letter-spacing:0.02em;text-shadow:0 0 14px var(--prestige-glow);transition:color .5s,text-shadow .5s;font-family:var(--font-main); }
-.kohle-chip { display:flex; flex-direction:column; align-items:flex-end; gap:2px; min-width:88px; padding:6px 10px; border-radius:12px; background:rgba(255,255,255,0.04); border:1px solid var(--card-border); }
-.kohle-chip-label { font-size:0.62rem; letter-spacing:0.08em; text-transform:uppercase; color:var(--text-muted); font-weight:700; }
+.header-user { display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;text-align:left; }
+.username-wrap { display:flex;align-items:center;gap:7px;min-width:0;max-width:100%; }
+.header-user .username { font-weight:800;font-size:1.28rem;line-height:1.15;color:var(--prestige-color);letter-spacing:0.02em;text-shadow:0 0 14px var(--prestige-glow);transition:color .5s,text-shadow .5s;font-family:var(--font-main);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px; }
+/* Kohle-Symbol: assets/icons/cole_icon-128.png. Läuft in der Schriftgröße der Zeile mit. */
+.kohle-icon { width:1.25em; height:1.25em; object-fit:contain; vertical-align:-0.26em; flex-shrink:0; }
+/* Die Kohle ist ein Knopf: Ein Klick führt in den Kiosk. */
+.kohle-chip { display:flex; align-items:center; gap:9px; min-width:76px; padding:6px 12px 6px 9px; border-radius:12px; background:rgba(255,255,255,0.04); border:1px solid var(--card-border); flex-shrink:0; color:inherit; font-family:var(--font-main); cursor:pointer; transition:border-color .2s, background .2s, transform .15s; }
+.kohle-chip-icon { width:30px; height:30px; vertical-align:0; filter:drop-shadow(0 2px 3px rgba(0,0,0,0.4)); }
+.kohle-chip-text { display:flex; flex-direction:column; align-items:flex-end; gap:2px; margin-left:auto; }
+.kohle-chip:hover { border-color:#e8c96b; background:rgba(232,201,107,0.10); }
+.kohle-chip:active { transform:scale(0.96); }
+.kohle-chip:focus-visible { outline:2px solid #e8c96b; outline-offset:2px; }
+/* Auge im Adminmodus: schaltet zwischen Adminansicht und Azubi-Ansicht. Gedrückt heißt Azubi-Ansicht. */
+.header-eye { display:flex; align-items:center; justify-content:center; width:38px; height:38px; flex-shrink:0; padding:0; border-radius:50%; border:1.5px solid #5b8dd9; background:rgba(91,141,217,0.10); font-size:1.05rem; line-height:1; cursor:pointer; position:relative; transition:background .2s, box-shadow .2s, transform .15s; }
+.header-eye[hidden] { display:none; }
+.header-eye:hover { background:rgba(91,141,217,0.25); }
+.header-eye:active { transform:scale(0.94); }
+.header-eye:focus-visible { outline:2px solid #5b8dd9; outline-offset:2px; }
+.header-eye[aria-pressed="true"] { background:#5b8dd9; box-shadow:0 0 10px rgba(91,141,217,0.6); }
+/* Durchgestrichen: Die Admin-Werkzeuge sind gerade ausgeblendet. */
+.header-eye[aria-pressed="true"]::after { content:''; position:absolute; left:7px; right:7px; top:50%; height:2px; border-radius:2px; background:#fff; transform:rotate(-40deg); box-shadow:0 0 0 1px rgba(15,25,50,0.5); }
+.kohle-chip-label { font-size:0.62rem; letter-spacing:0.08em; text-transform:uppercase; color:var(--text-muted); font-weight:700; white-space:nowrap; }
 .kohle-chip strong { font-family:var(--font-accent); font-size:1.15rem; line-height:1; color:#e8c96b; }
-.kohle-kiosk-link { border:none; background:transparent; color:var(--prestige-color); font-family:var(--font-main); font-size:0.68rem; font-weight:800; cursor:pointer; padding:0; text-decoration:underline; }
+
+/* Lange Rangnamen kürzen statt aus der Kopfzeile zu ragen. */
+.header-user .rank-badge { display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.user-menu-wrap { position:relative;min-width:0; }
+.user-menu-btn { display:flex;align-items:center;gap:10px;min-width:0;max-width:100%;padding:4px 12px 4px 4px;border-radius:999px;border:1px solid var(--card-border);background:rgba(255,255,255,0.04);color:inherit;cursor:pointer;font-family:var(--font-main);transition:border-color .2s,background .2s; }
+.user-menu-btn:hover, .user-menu-btn[aria-expanded="true"] { border-color:var(--prestige-color);background:rgba(255,255,255,0.08); }
+.user-menu-btn:focus-visible { outline:2px solid var(--prestige-color);outline-offset:2px; }
+.user-menu-caret { color:var(--text-muted);font-size:0.9rem;flex-shrink:0;transition:transform .2s,color .2s; }
+.user-menu-btn[aria-expanded="true"] .user-menu-caret { transform:rotate(180deg);color:var(--prestige-color); }
+.user-menu { position:absolute;top:calc(100% + 10px);right:0;z-index:300;width:min(300px,calc(100vw - 24px));padding:8px;border-radius:14px;background:var(--navy-light);border:1px solid var(--card-border);box-shadow:0 18px 40px rgba(0,0,0,0.45);display:flex;flex-direction:column;gap:2px;font-family:var(--font-main);animation:userMenuIn .14s ease-out; }
+.user-menu[hidden], .user-menu [hidden] { display:none !important; }
+@keyframes userMenuIn { from { opacity:0;transform:translateY(-6px); } to { opacity:1;transform:none; } }
+.user-menu-info { display:flex;flex-direction:column;gap:10px;padding:8px 10px 12px;margin-bottom:4px;border-bottom:1px solid var(--card-border); }
+.user-menu-row { display:flex;align-items:center;gap:12px;min-width:0; }
+.user-menu-badge { display:flex;justify-content:center;width:46px;flex-shrink:0; }
+.user-menu-row small, .user-menu-label { display:block;font-size:0.62rem;letter-spacing:0.08em;text-transform:uppercase;color:var(--text-muted);font-weight:700; }
+.user-menu-row strong { display:block;font-size:0.86rem;color:var(--cream);font-weight:700; }
+/* Im Menü steht der Text daneben. Die Hover-Blasen der Abzeichen wären doppelt. */
+.user-menu .plb::before, .user-menu .plb::after, .user-menu .mlb::before, .user-menu .mlb::after { display:none; }
+.user-menu-item { display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border:none;border-radius:9px;background:transparent;color:var(--text-light);font:700 0.86rem var(--font-main);text-align:left;cursor:pointer;transition:background .15s,color .15s; }
+.user-menu-item:hover, .user-menu-item:focus-visible { background:rgba(255,255,255,0.08);color:var(--cream);outline:none; }
+.user-menu-item[aria-pressed="true"] { color:var(--warning); }
+.user-menu-item.danger { color:var(--error); }
+.user-menu-item.danger:hover, .user-menu-item.danger:focus-visible { background:rgba(224,85,85,0.14);color:var(--error); }
+.user-menu-group { display:flex;flex-direction:column;gap:2px;margin-top:4px;padding-top:8px;border-top:1px solid var(--card-border); }
+.user-menu-label { padding:0 10px 4px; }
+
+@media (max-width: 760px) {
+  header { padding:9px 14px;gap:10px; }
+  .header-brand small { display:none; }
+  .header-brand h1 { font-size:1.1rem; }
+  .header-right { gap:8px; }
+  #profilePicCircle { width:40px;height:40px; }
+  .header-user .username { font-size:1.05rem;max-width:150px; }
+  .header-title-pill { display:none !important; }
+  .kohle-chip { min-width:0;padding:5px 9px 5px 7px;gap:6px; }
+  .kohle-chip-icon { width:24px;height:24px; }
+}
+@media (max-width: 520px) {
+  .header-brand h1 { display:none; }
+  .header-user .username { max-width:100%; }
+  .header-user .rank-badge { font-size:0.6rem;padding:2px 8px;letter-spacing:0.04em; }
+  .user-menu-btn { gap:7px;padding-right:9px; }
+  /* Kein Platz für das Schild „Admin-Modus“: Das Auge und der Rahmen ums Profil zeigen den Adminmodus an. */
+  #adminModePill { display:none !important; }
+  body.admin-on .user-menu-btn { border-color:#5b8dd9;box-shadow:0 0 8px rgba(91,141,217,0.5); }
+  .header-eye { width:34px;height:34px;font-size:0.95rem; }
+}
 .header-title-pill { background:linear-gradient(135deg,rgba(232,201,107,0.18),rgba(201,168,76,0.08));border:1px solid rgba(201,168,76,0.50);color:var(--title-color);font-size:0.68rem;font-weight:700;padding:2px 9px;border-radius:50px;white-space:nowrap;letter-spacing:0.03em;text-shadow:0 0 8px var(--title-glow);font-family:var(--font-main); }
 .rank-badge { display:inline-flex;align-items:center;gap:4px;background:linear-gradient(90deg,rgba(90,106,138,0.5),var(--prestige-color));color:var(--navy);font-size:0.68rem;font-weight:800;padding:2px 10px;border-radius:50px;text-transform:uppercase;letter-spacing:0.06em;transition:background .5s;font-family:var(--font-main); }
 .plb { position:relative;display:flex;align-items:center;justify-content:center;border-radius:50%;font-weight:900;color:#fff;cursor:default;flex-shrink:0;transition:all .5s; }
@@ -76,20 +141,6 @@ html.light-mode header { background:rgba(240,246,255,0.96); }
   opacity:0;pointer-events:none;transition:opacity .2s;z-index:9001;
 }
 .mlb:hover::before,.mlb:hover::after { opacity:1; }
-.header-tip { position:relative; display:flex; flex-shrink:0; }
-.header-tip::before {
-  content:attr(data-tip); position:absolute; top:calc(100% + 8px); right:0;
-  background:var(--navy-light); border:1px solid var(--prestige-color); color:var(--cream);
-  padding:6px 13px; border-radius:8px; font-size:0.72rem; font-weight:600; white-space:nowrap;
-  opacity:0; pointer-events:none; transition:opacity .2s; z-index:9000;
-  box-shadow:0 4px 14px rgba(0,0,0,0.4); font-family:var(--font-main);
-}
-.header-tip::after {
-  content:''; position:absolute; top:calc(100% + 2px); right:12px;
-  border:5px solid transparent; border-bottom-color:var(--prestige-color);
-  opacity:0; pointer-events:none; transition:opacity .2s; z-index:9001;
-}
-.header-tip:hover::before, .header-tip:hover::after { opacity:1; }
 .gear-btn { background:rgba(255,255,255,0.06);border:1.5px solid var(--slate);border-radius:50%;width:36px;height:36px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:1rem;transition:all .25s;color:var(--text-muted);flex-shrink:0; }
 .gear-btn:hover { border-color:var(--prestige-color);background:rgba(255,255,255,0.12);transform:rotate(45deg);color:var(--prestige-color); }
 
@@ -128,6 +179,11 @@ html.light-mode header { background:rgba(240,246,255,0.96); }
 
 .tile { background:var(--card-bg);border:1px solid var(--card-border);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow);backdrop-filter:blur(8px);transition:border-color .4s,background .4s;position:relative;overflow:hidden;font-family:var(--font-main); }
 .tile::before { content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,transparent,var(--prestige-color),transparent);opacity:.5;transition:background .5s; }
+/* Kiosk, Social, Statistik und Admin zeigen keine Kachel. Dort hinge der Strich lose über der Seite. */
+body.kiosk-open .content-column > .tile::before,
+body.admin-open .content-column > .tile::before,
+body.social-open .content-column > .tile::before,
+body.stats-open .content-column > .tile::before { display:none; }
 .tile:hover { border-color:rgba(120,138,172,0.45); }
 .tile-title { font-family:'Playfair Display',serif;font-size:1.08rem;color:var(--prestige-color);margin-bottom:14px;display:flex;align-items:center;gap:9px;transition:color .5s; }
 .tile-title .icon { font-size:1.1rem; }

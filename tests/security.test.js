@@ -48,4 +48,29 @@ const avatar = S.sanitizeAvatar({
 assert.strictEqual(avatar.skin, '');
 assert.strictEqual(avatar.character, 'char-azubi');
 
+// Sitzungsmerker für den Adminmodus: Werte aus dem Quelltext dürfen ihn nicht öffnen.
+{
+  const kept = new Map();
+  const sessionStorage = {
+    getItem: (key) => (kept.has(key) ? kept.get(key) : null),
+    setItem: (key, value) => kept.set(key, String(value)),
+    removeItem: (key) => kept.delete(key)
+  };
+  const ctx = { globalThis: { sessionStorage }, TextEncoder, Uint8Array, Uint32Array, DataView, atob, btoa };
+  const source = fs.readFileSync('js/security.js', 'utf8');
+  vm.runInNewContext(source, ctx);
+  const K = ctx.globalThis.NLSecurity;
+  assert.strictEqual(K.restoreAdmin(), '');
+  assert.strictEqual(K.tryAdminCode('falscher-code'), '');
+  assert.strictEqual(kept.size, 0);
+  const published = source.match(/'[0-9a-f]{64}'/g).map((item) => item.slice(1, -1));
+  assert.ok(published.length >= 4);
+  ['1', 'true', 'admin', ...published, ...published.map((item) => K.sha256(item))].forEach((forged) => {
+    kept.set('nlAdminKeep', forged);
+    assert.strictEqual(K.restoreAdmin(), '');
+    assert.strictEqual(K.isAdmin(), false);
+    assert.strictEqual(kept.has('nlAdminKeep'), false);
+  });
+}
+
 console.log('security checks passed');

@@ -810,6 +810,18 @@ const ACHIEVEMENTS = [
     check: (s) => (s.lbToggles || 0) >= 10
   },
   {
+    id: 'endspurt',
+    group: 'misc',
+    emoji: '🏁',
+    name: 'Endspurt gemeistert',
+    xp: 150,
+    desc: 'Alle Punkte im Endspurt erledigt.',
+    bonus: null,
+    title: null,
+    // extras.js setzt den Zeitstempel, sobald die letzte Kachel abgehakt ist.
+    check: (s) => !!(s.x && s.x.endspurt && s.x.endspurt.allDone)
+  },
+  {
     id: 'feedbaecker',
     group: 'misc',
     emoji: '🍞',
@@ -939,6 +951,10 @@ const PAUSE_ACHIEVEMENT = {
 /** Gibt das Achievement-Objekt anhand seiner ID zurück */
 function getAchById(id) {
   if (!id) return null;
+  if (typeof nlKioskTitle === 'function') {
+    const bought = nlKioskTitle(id);
+    if (bought) return bought;
+  }
   return ACHIEVEMENTS.find((a) => a.id === id) || null;
 }
 
@@ -985,6 +1001,7 @@ let state = {
   abzBoxClaimDate: '',
   abzBoxClaimedCount: 0,
   totalKohleSpent: 0,
+  x: {},
   avatarGender: '',
   challengeAssign: null,
   // Persönliche Challenges
@@ -1228,7 +1245,8 @@ function loadState() {
       abzBoxSentDate: p.abzBoxSentDate || '',
       abzBoxClaimDate: p.abzBoxClaimDate || '',
       abzBoxClaimedCount: p.abzBoxClaimedCount || 0,
-      totalKohleSpent: p.totalKohleSpent || 0
+      totalKohleSpent: p.totalKohleSpent || 0,
+      x: p.x && typeof p.x === 'object' && !Array.isArray(p.x) ? p.x : {}
     };
   } catch (e) {
     console.warn('State-Ladefehler:', e);
@@ -1275,6 +1293,8 @@ function init() {
     setTimeout(initLiveLeaderboard, 800);
     if (typeof initSocial === 'function') initSocial();
     if (typeof initBadgeSettings === 'function') initBadgeSettings();
+    // Adminmodus übersteht das Neuladen im selben Tab. Er endet erst über „Admin-Modus beenden“.
+    if (NLSecurity.restoreAdmin()) openAdminPanel(true);
   }
 }
 
@@ -1342,6 +1362,8 @@ async function obSubmitName() {
 
 async function obClaimYes() {
   if (_obClaim && _obClaim.pinSet) {
+    const lead = document.getElementById('obPinLead');
+    if (lead) lead.textContent = 'Für „' + _obName + '“ ist ein PIN hinterlegt.';
     obShowStep('pin');
     document.getElementById('obPinInput')?.focus();
     return;
@@ -1812,6 +1834,26 @@ function handleModalKeys(e) {
     return;
   }
 
+  // Detail-Liste liegt ganz oben und schließt zuerst
+  const detailOv = document.getElementById('_detailListOv');
+  if (detailOv) {
+    if (key === 'Escape' || key === ' ' || key === 'Enter') {
+      e.preventDefault();
+      detailOv.remove();
+    }
+    return;
+  }
+
+  // Info-Modal (Auge-Popup), liegt über den übrigen Fenstern
+  const infoOv = document.getElementById('infoModalOverlay');
+  if (infoOv && infoOv.style.display !== 'none') {
+    if (key === 'Escape' || key === ' ' || key === 'Enter') {
+      e.preventDefault();
+      infoOv.remove();
+      return;
+    }
+  }
+
   // Admin-User-Detail-Modal
   const adminDetail = document.getElementById('adminUserDetailModal');
   if (adminDetail && !adminDetail.classList.contains('hidden')) {
@@ -1822,29 +1864,19 @@ function handleModalKeys(e) {
     }
   }
 
-  // Info-Modal (Auge-Popup)
-  const infoOv = document.getElementById('infoModalOverlay');
-  if (infoOv && infoOv.style.display !== 'none') {
-    // Detail-Listen-Overlay hat Vorrang
-    const detailOv = document.getElementById('_detailListOverlay');
-    if (detailOv) {
-      if (key === 'Escape' || key === ' ' || key === 'Enter') {
-        e.preventDefault();
-        detailOv.remove();
-      }
-      return;
-    }
-    if (key === 'Escape' || key === ' ' || key === 'Enter') {
-      e.preventDefault();
-      infoOv.remove();
-      return;
-    }
-  }
-
   // Sonstige Modals: Leertaste & Enter & Escape
   const top = getTopModal();
   if (!top) return;
   const id = top.id;
+
+  // Kauf im Kiosk: Enter und Leertaste gehören dem Knopf, der den Fokus hat. Sonst schließt das Fenster ohne Kauf.
+  if (id === 'kioskBuyModal' && (key === 'Enter' || key === ' ' || key === 'Spacebar')) {
+    const f = document.activeElement;
+    if (f && f.tagName === 'BUTTON' && top.contains(f)) return;
+    e.preventDefault();
+    if (key === 'Enter' && typeof confirmKioskBuy === 'function') confirmKioskBuy();
+    return;
+  }
 
   // Leertaste nicht auslösen wenn Eingabefeld aktiv
   if (key === ' ' || key === 'Spacebar') {
@@ -1877,11 +1909,18 @@ function handleModalKeys(e) {
     else if (id === 'fortschrittInfoModal') closeModal('fortschrittInfoModal');
     else if (id === 'settingsModal') saveSettings();
     else if (id === 'disclaimerModal') closeDisclaimerBackToSettings();
-    else closeModal(id);
+    else if (id === 'pinGate') {
+      // Enter meldet an, schließt die PIN-Abfrage aber nicht einfach weg.
+      if (typeof submitAccountPin === 'function') submitAccountPin();
+    } else _handleEscForModal(id);
   }
 }
 
+/** Schließt ein Fenster so, wie es sein eigener Schließen-Knopf täte. Für Escape und den Klick daneben. */
 function _handleEscForModal(id) {
+  if (!id) return;
+  // Die PIN-Abfrage ist kein Hinweis, sondern die Anmeldung. Wegklicken ließe das Konto halb offen stehen.
+  if (id === 'pinGate') return;
   if (id === 'surveyModal') {
     if (!state.surveyDone) {
       showToast('⚠️ Bitte zuerst die Umfrage ausfüllen!');
@@ -1892,7 +1931,34 @@ function _handleEscForModal(id) {
   else if (id === 'prestigeModal') closePrestigeModal();
   else if (id === 'achievementModal') closeAchievementModal();
   else if (id === 'disclaimerModal') closeDisclaimerBackToSettings();
+  else if (id === 'challengeConfirmModal') closeChallengeConfirm();
+  else if (id === 'pinOffer') obSkipPin();
+  else if (id === 'kioskBuyModal' && typeof closeKioskBuy === 'function') closeKioskBuy();
+  else if (id === 'kioskUnlockModal' && typeof closeKioskUnlock === 'function') closeKioskUnlock();
+  else if (id === 'kioskAdminModal' && typeof closeKioskAdmin === 'function') closeKioskAdmin();
   else closeModal(id);
+}
+
+/**
+ * Klick neben ein Fenster schließt es. Der Klick muss auch daneben begonnen haben:
+ * Wer im Fenster Text markiert und die Maus außerhalb loslässt, verliert so nichts.
+ */
+let _modalPressTarget = null;
+function handleModalPress(e) {
+  _modalPressTarget = e.target;
+}
+function handleModalBackdropClick(e) {
+  const overlay = e.target;
+  const pressed = _modalPressTarget;
+  _modalPressTarget = null;
+  if (!overlay || !overlay.classList || !overlay.classList.contains('modal-overlay')) return;
+  if (overlay.classList.contains('hidden') || !overlay.id) return;
+  // Die Profil-Popups entfernen sich selbst.
+  if (overlay.id === 'infoModalOverlay') return;
+  if (pressed && pressed !== overlay) return;
+  // Klick auf die Bildlaufleiste des abgedunkelten Bereichs zählt nicht.
+  if (e.clientX >= overlay.clientWidth || e.clientY >= overlay.clientHeight) return;
+  _handleEscForModal(overlay.id);
 }
 
 /* 13. MODAL-QUEUE Level-Up erscheint ZUERST, Achievements danach */
@@ -1908,8 +1974,17 @@ function closeModal(id) {
 }
 
 function getTopModal() {
-  const all = [...document.querySelectorAll('.modal-overlay:not(.hidden)')];
-  return all.length ? all[all.length - 1] : null;
+  // Oben liegt das Fenster mit der höchsten Ebene, bei Gleichstand das spätere im Dokument.
+  let top = null;
+  let topLevel = -Infinity;
+  document.querySelectorAll('.modal-overlay:not(.hidden)').forEach((overlay) => {
+    const level = parseInt(getComputedStyle(overlay).zIndex, 10) || 0;
+    if (level >= topLevel) {
+      top = overlay;
+      topLevel = level;
+    }
+  });
+  return top;
 }
 
 function processModalQueue() {
@@ -2374,7 +2449,7 @@ function addLogbuchEntry(entry) {
 function _setCatStats(id, count, total) {
   const el = document.getElementById(id);
   if (!el) return;
-  el.innerHTML = ` <span>${count}</span>/${total}`;
+  el.textContent = `(${count}/${total})`;
 }
 
 /** Setzt den textContent eines Elements sicher */
@@ -2444,6 +2519,9 @@ function fireBigConfetti() {
   setTimeout(() => confetti({ particleCount: 80, spread: 120, origin: { y: 0.5 } }), 400);
 }
 
+/** Das eine Symbol für Kohle. Überall, wo Kohle ein Symbol trägt, steht dieses Bild und kein Emoji. */
+const KOHLE_ICON = '<img class="kohle-icon" src="assets/icons/cole_icon-128.png" alt="" aria-hidden="true" />';
+
 /** 10 XP = 1 Kohle. options.kohle setzt einen beschriebenen Ausnahmesatz. */
 function kohleFromXp(xp) {
   const gain = Math.floor(Number(xp) || 0);
@@ -2459,10 +2537,16 @@ function rewardLabel(xp, kohle) {
 
 function awardXp(xp, options) {
   const opts = options || {};
-  const gain = NLSecurity.num(xp, 0, 5000000, 0);
-  if (gain <= 0) return { xp: 0, kohle: 0 };
-  const coal =
-    opts.kohle === undefined ? kohleFromXp(gain) : NLSecurity.num(opts.kohle, 0, 5000000, 0);
+  const base = NLSecurity.num(xp, 0, 5000000, 0);
+  const baseCoal =
+    opts.kohle === undefined ? kohleFromXp(base) : NLSecurity.num(opts.kohle, 0, 5000000, 0);
+  if (base <= 0 && baseCoal <= 0) return { xp: 0, kohle: 0 };
+  // Boost: XP und Kohle haben je einen eigenen Faktor. Bonus-Codes zahlen genau den Nennwert.
+  const boost =
+    !opts.noBoost && typeof nlBoost === 'function' ? nlBoost() : { xp: 1, kohle: 1 };
+  const gain = base > 0 ? Math.max(1, Math.round(base * boost.xp)) : 0;
+  const coal = Math.round(baseCoal * boost.kohle);
+  if (typeof nlTrackGain === 'function') nlTrackGain(gain, coal);
   state.xp = Math.min(5000000, (state.xp || 0) + gain);
   state.totalXP = Math.min(5000000, (state.totalXP || 0) + gain);
   state.kohle = Math.min(5000000, (state.kohle || 0) + coal);
@@ -2599,6 +2683,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Globaler Keyboard-Handler (Modals + Intro)
   document.addEventListener('keydown', handleModalKeys);
+  // Klick neben ein Fenster schließt es
+  document.addEventListener('mousedown', handleModalPress, true);
+  document.addEventListener('click', handleModalBackdropClick);
 
   init();
 });
@@ -2635,6 +2722,8 @@ function render() {
     plb.className = `plb plb-${state.prestige}`;
     plb.setAttribute('data-tip', `Prestige Level: ${state.prestige} – ${pc.name}`);
   }
+  _setEl('prestigeMenuText', `Level ${state.prestige} – ${pc.name}`);
+  _setEl('moduleMenuText', state.module || 'Kein Modul ausgewählt');
   const mlb = document.getElementById('moduleBadge');
   if (mlb) {
     const abbr =
@@ -2701,6 +2790,7 @@ function render() {
   renderLogbuch();
   renderVitrine();
   applyPrestigeTheme(state.prestige);
+  if (typeof nlRenderExtras === 'function') nlRenderExtras();
 }
 
 /* 23. STREAK RENDERN */
@@ -3119,6 +3209,9 @@ function redeemCode() {
     return;
   }
 
+  // Endspurt, Bonus-Codes und Einmalcodes der Abzeichen
+  if (typeof nlRedeemHook === 'function' && nlRedeemHook(raw, upper, fb, input)) return;
+
   // Persönliche Challenge-Codes
   if (raw.startsWith('DLY-')) {
     _handleDailyChallengeCode(raw, fb, input);
@@ -3171,13 +3264,6 @@ function redeemCode() {
     return;
   }
 
-  // Admin-definierte Perma-/Einmalcodes (via ABZeichen-Zahnrad gesetzt)
-  const overrideMatch = tryBadgeOverrideCode(raw);
-  if (overrideMatch) {
-    redeemBadgeOverrideMatch(overrideMatch, fb, input);
-    return;
-  }
-
   // Statische CODES
   const hash = inputHash;
   const found = CODES.find((c) => c.hash === hash && (!c.adminOnly || adminOk));
@@ -3186,7 +3272,8 @@ function redeemCode() {
     _showCodeFeedback(fb, 'error', '❌ Unbekannter Code. Bitte überprüfe die Eingabe.');
     return;
   }
-  if (state.usedCodes.some((c) => c.hash === hash)) {
+  const owned = typeof nlBadgeOwned === 'function' && nlBadgeOwned(found);
+  if (state.usedCodes.some((c) => c.hash === hash) || owned) {
     _showCodeFeedback(fb, 'error', '⚠️ Diesen Code hast du bereits eingelöst!');
     return;
   }
@@ -3196,7 +3283,8 @@ function redeemCode() {
 
 function processCode(found, input, fb) {
   state.usedCodes.push({ hash: found.hash, ts: Date.now() });
-  const gained = awardXp(found.xp);
+  const fixedKohle = found.kohle === undefined || found.kohle === null ? undefined : found.kohle;
+  const gained = awardXp(found.xp, fixedKohle === undefined ? undefined : { kohle: fixedKohle });
 
   if (found.badge) {
     const badgeName =
@@ -3204,7 +3292,10 @@ function processCode(found, input, fb) {
         ? found.badge.nameFemale
         : found.badge.name;
     const alreadyHas = state.unlockedBadges.some(
-      (b) => b.name === found.badge.name || b.name === (found.badge.nameFemale || '')
+      (b) =>
+        (found.bid && b.bid === found.bid) ||
+        b.name === found.badge.name ||
+        b.name === (found.badge.nameFemale || '')
     );
     if (!alreadyHas) {
       const ts = Date.now();
@@ -3212,6 +3303,7 @@ function processCode(found, input, fb) {
         emoji: found.badge.emoji,
         name: badgeName,
         desc: found.badge.desc,
+        bid: found.bid || '',
         ts
       });
       addLogbuchEntry({
@@ -3254,6 +3346,7 @@ function processCode(found, input, fb) {
       }
     });
   }
+  if (typeof nlAfterBadge === 'function') nlAfterBadge(found);
   scheduleModals(gainedRanks, newAchs);
   if (!_modalBusy) processModalQueue();
 }
@@ -3724,10 +3817,15 @@ function confirmChallengeDone() {
 
 function renderBadges() {
   const isAdmin = NLSecurity.isAdmin();
-  const adminHint = document.getElementById('adminBadgeHint');
-  if (adminHint) adminHint.style.display = isAdmin ? 'block' : 'none';
+  // Wer das Insider-Abzeichen schon hat, braucht den Instagram-Hinweis nicht mehr.
+  const instaCard = document.getElementById('instaBadgeCard');
+  if (instaCard) instaCard.style.display = instaBadgeDone() ? 'none' : '';
 
   const unlocked = state.unlockedBadges || [];
+  // Adminansicht: geheime Abzeichen stehen offen da, mit Markierung.
+  const adminView = typeof nlAdminView === 'function' ? nlAdminView() : false;
+  const secretMark =
+    '<span class="badge-secret-mark" title="Geheimes Abzeichen">' + (window.NL_EYE_OFF || '') + '</span>';
 
   // Sortierfunktion
   function sortBadges(arr) {
@@ -3767,7 +3865,7 @@ function renderBadges() {
         ? `data-reset-badge="${NLSecurity.esc(b.name || '')}" data-reset-xp="${NLSecurity.num(b.xp, 0, 1000000, 0)}"`
         : '');
 
-    if (type === 'easter' && !isUnlocked) {
+    if (type === 'easter' && !isUnlocked && !adminView) {
       return `<div class="badge-wrap">
         <div class="badge-card badge-locked" title="Noch nicht entdeckt">
           <div class="badge-secret-icon">👁️</div>
@@ -3790,7 +3888,7 @@ function renderBadges() {
     }
     return `<div class="badge-wrap">
       <div class="badge-card ${lockedClass}${adminClass}" ${adminClick}>
-<span class="badge-emoji">${NLSecurity.esc(b.emoji)}</span>
+${type === 'easter' && adminView ? secretMark : ''}<span class="badge-emoji">${NLSecurity.esc(b.emoji)}</span>
         <div class="badge-name">${NLSecurity.esc(badgeName)}</div>
         ${rarityPill}
       </div>
@@ -4470,6 +4568,10 @@ function renderAchievements() {
   let unlocked = 0;
 
   sorted.forEach((ach) => {
+    if (ach.isSpecialSecret) {
+      if (state.unlockedAchievements.some((u) => u.id === ach.id)) unlocked++;
+      return;
+    }
     if (ach.group !== lastGroup) {
       if (lastGroup !== null) html += `</div>`; // vorherige Gruppe schließen
       lastGroup = ach.group;
@@ -4518,31 +4620,34 @@ function renderAchievements() {
     : '❓<span style="position:absolute;bottom:0;right:0;font-size:0.55rem;line-height:1">🍪</span>';
   const cookieClicks = state.cookieAchClicks || 0;
 
-  const pauseUnlocked = state.unlockedAchievements.some((u) => u.id === PAUSE_ACHIEVEMENT.id);
-  html += `<div class="ach-separator">🔐 Geheime Achievements</div>
-    <div class="ach-card ach-secret-special ${pauseUnlocked ? 'unlocked' : 'locked'}">
-      <div class="ach-icon-wrap">${pauseUnlocked ? PAUSE_ACHIEVEMENT.emoji : '❓'}</div>
+  const adminView = typeof nlAdminView === 'function' ? nlAdminView() : false;
+  const secretMark = adminView
+    ? ' <span class="ach-secret-mark" title="Geheimes Achievement">' + (window.NL_EYE_OFF || '') + '</span>'
+    : '';
+  const secretCard = (ach) => {
+    const open = state.unlockedAchievements.some((u) => u.id === ach.id);
+    const show = open || adminView;
+    return `<div class="ach-card ach-secret-special ${open ? 'unlocked' : 'locked'}">
+      <div class="ach-icon-wrap">${show ? ach.emoji : '❓'}</div>
       <div class="ach-body">
-        <div class="ach-name">${pauseUnlocked ? PAUSE_ACHIEVEMENT.name : '???'}</div>
-        <div class="ach-desc">${pauseUnlocked ? PAUSE_ACHIEVEMENT.desc : 'Noch nicht entdeckt.'}</div>
+        <div class="ach-name">${show ? ach.name : '???'}${secretMark}</div>
+        <div class="ach-desc">${show ? ach.desc : 'Noch nicht entdeckt.'}</div>
       </div>
-      <div class="ach-status">${pauseUnlocked ? '✅' : '🔒'}</div>
-    </div>
-    <div class="ach-card ach-secret-special ${secUnlocked ? 'unlocked' : 'locked'}">
-      <div class="ach-icon-wrap">${secUnlocked ? SECRET_ACHIEVEMENT.emoji : '❓'}</div>
-      <div class="ach-body">
-        <div class="ach-name">${secUnlocked ? SECRET_ACHIEVEMENT.name : '???'}</div>
-        <div class="ach-desc">${secUnlocked ? SECRET_ACHIEVEMENT.desc : 'Noch nicht entdeckt.'}</div>
-      </div>
-      <div class="ach-status">${secUnlocked ? '✅' : '🔒'}</div>
-    </div>
-<div class="ach-card ach-secret-special ${cookieUnlocked ? 'unlocked' : 'locked'}">
+      <div class="ach-status">${open ? '✅' : '🔒'}</div>
+    </div>`;
+  };
+  const showCookie = cookieUnlocked || adminView;
+  html += `<div class="ach-separator">🔐 Geheime Achievements</div>` +
+    [PAUSE_ACHIEVEMENT, SECRET_ACHIEVEMENT, ...ACHIEVEMENTS.filter((a) => a.isSpecialSecret)]
+      .map(secretCard)
+      .join('') +
+    `<div class="ach-card ach-secret-special ${cookieUnlocked ? 'unlocked' : 'locked'}">
       <div class="ach-icon-wrap" style="position:relative">
         ${cookieUnlocked ? '🍪' : `❓<span onclick="onCookieAchClick()" title="Klicke mich..." style="position:absolute;bottom:0;right:0;font-size:0.8rem;line-height:1;cursor:pointer">🍪</span>`}
       </div>
       <div class="ach-body">
-        <div class="ach-name">${cookieUnlocked ? COOKIE_ACHIEVEMENT.name : '???'}</div>
-        <div class="ach-desc">${cookieUnlocked ? COOKIE_ACHIEVEMENT.desc : 'Noch nicht entdeckt.'}</div>
+        <div class="ach-name">${showCookie ? COOKIE_ACHIEVEMENT.name : '???'}${secretMark}</div>
+        <div class="ach-desc">${showCookie ? COOKIE_ACHIEVEMENT.desc : 'Noch nicht entdeckt.'}</div>
       </div>
       <div class="ach-status">${cookieUnlocked ? '✅' : '🔒'}</div>
     </div>`;
@@ -4772,6 +4877,8 @@ function initLiveLeaderboard() {
     _computeRarityFromFirebase(scoredAccounts(_lbLiveData));
     renderLiveLeaderboard();
     refreshAccountNames();
+    // Der Social-Feed zeigt Avatare und Ränge aus der Bestenliste.
+    if (typeof nlRenderTimeline === 'function') nlRenderTimeline();
   });
 }
 
@@ -5196,293 +5303,6 @@ async function leaveLeaderboard() {
   renderLiveLeaderboard();
 }
 
-function shareSocial(text) {
-  if (!state.name || typeof firebase === 'undefined' || !firebase.database) return;
-  const key = Date.now().toString(36);
-  firebase.database().ref('social/' + key).set({
-    name: state.name,
-    text: String(text || '').slice(0, 160),
-    ts: Date.now(),
-    hearts: {}
-  }).catch(() => showToast('Das konnte nicht geteilt werden.'));
-}
-
-function shareMyStreak() {
-  shareSocial('🔥 Streak: ' + (state.streakFactor || 0) + ' Tage.');
-}
-
-function shareMyXp() {
-  shareSocial('⚡ Gesamt-XP: ' + (state.totalXP || state.xp || 0));
-}
-
-function shareMyPrestige() {
-  const rank = typeof getCurrentRank === 'function' ? getCurrentRank() : { name: 'Start' };
-  shareSocial('✦ Prestige ' + (state.prestige || 0) + ' · Rang: ' + rank.name);
-}
-
-function shareModalProgress() {
-  const icon = document.getElementById('achModalIcon')?.textContent || '⭐';
-  const title = document.getElementById('achModalTitle')?.textContent || 'Fortschritt';
-  shareSocial(icon + ' ' + title);
-  closeAchievementModal();
-}
-
-async function reactSocial(key, mine) {
-  if (!state.name || mine === state.name) return;
-  try {
-    await firebase.database().ref('social/' + key + '/hearts/' + state.name).set(true);
-  } catch (error) {
-    showToast('Die Reaktion wurde nicht gespeichert.');
-  }
-}
-
-function renderSocialFeed(items) {
-  const feed = document.getElementById('socialFeed');
-  if (!feed) return;
-  const rows = Object.entries(items || {})
-    .filter(([, value]) => value && value.name && value.text)
-    .sort((a, b) => (b[1].ts || 0) - (a[1].ts || 0))
-    .slice(0, 40);
-  feed.innerHTML = rows.length
-    ? rows.map(([key, value]) => {
-        const hearts = Object.keys(value.hearts || {}).length;
-        const mine = value.name === state.name;
-        return `<div class="social-card"><strong>${NLSecurity.esc(value.name)}</strong><p>${NLSecurity.esc(value.text)}</p>` +
-          `<div class="social-react"><button type="button" class="btn btn-ghost btn-sm" onclick="reactSocial('${key}','${NLSecurity.esc(value.name)}')" ${mine ? 'disabled' : ''}>♥️ ${hearts || ''}</button></div></div>`;
-      }).join('')
-    : '<div class="social-card"><p class="hint">Noch nichts geteilt.</p></div>';
-}
-
-function renderNewsFeed(items) {
-  const feed = document.getElementById('newsFeed');
-  if (!feed) return;
-  const rows = Object.entries(items || {})
-    .filter(([, value]) => value && value.text)
-    .sort((a, b) => (b[1].ts || 0) - (a[1].ts || 0))
-    .slice(0, 40);
-  feed.innerHTML = rows.length
-    ? rows.map(([, value]) => `<div class="social-card"><p>${NLSecurity.esc(value.text)}</p></div>`).join('')
-    : '<div class="social-card"><p class="hint">Noch keine News.</p></div>';
-}
-
-function openNewsEditor() {
-  if (!(window.NLSecurity && NLSecurity.isAdmin())) return;
-  const editor = document.getElementById('newsEditor');
-  if (editor) editor.hidden = !editor.hidden;
-}
-
-async function postNews() {
-  if (!(window.NLSecurity && NLSecurity.isAdmin())) return;
-  const input = document.getElementById('newsInput');
-  const text = (input?.value || '').trim();
-  if (!text) return;
-  const key = Date.now().toString(36);
-  try {
-    await firebase.database().ref('news/' + key).set({ text: text.slice(0, 280), ts: Date.now() });
-    input.value = '';
-  } catch (error) {
-    showToast('Die News wurde nicht gespeichert.');
-  }
-}
-
-/* ===== ABZEICHEN-EDITOR (Admin-Zahnrad im ABZeichen-Tab) ===== */
-
-let _badgeSettings = {};
-let _badgeSettingsUnsub = null;
-let _badgeEditorCurrent = null;
-
-/** Liefert alle Badges aus CODES[] in einer flachen Liste für den Editor. */
-function listEditableBadges() {
-  const list = [];
-  if (typeof CODES !== 'undefined') {
-    CODES.forEach((c) => {
-      if (!c.badge || c.adminOnly) return; // Admin-Testcodes auslassen
-      list.push({
-        id: 'code:' + c.hash,
-        kind: 'code',
-        hash: c.hash,
-        defaultXp: c.xp || 0,
-        defaultName: c.badge.name || '',
-        defaultDesc: c.badge.desc || '',
-        emoji: c.badge.emoji || '🏅'
-      });
-    });
-  }
-  return list;
-}
-
-/** Override-Werte eines Badges anwenden (fallback auf Defaults). */
-function badgeOverride(id) {
-  return _badgeSettings[id.replace(/[.#$[\]/]/g, '_')] || {};
-}
-
-/** Live-Subscribe auf Overrides. Aufruf aus init(). */
-function initBadgeSettings() {
-  if (typeof window.firebaseSubscribeBadgeSettings !== 'function') return;
-  if (_badgeSettingsUnsub) try { _badgeSettingsUnsub(); } catch (_) {}
-  _badgeSettingsUnsub = window.firebaseSubscribeBadgeSettings((data) => {
-    _badgeSettings = data || {};
-    // Gear-Sichtbarkeit nachführen
-    const gear = document.getElementById('badgeGear');
-    if (gear) gear.hidden = !(window.NLSecurity && NLSecurity.isAdmin());
-    // Wenn Editor offen: neu rendern
-    if (!document.getElementById('badgeEditorModal')?.classList.contains('hidden')) {
-      renderBadgeEditorList();
-      if (_badgeEditorCurrent) renderBadgeEditorBody(_badgeEditorCurrent);
-    }
-  });
-}
-
-/** Prüft, ob der Rohcode zu einem konfigurierten Perma- oder Einmalcode passt.
- *  Gibt { badge, isSingle, singleCode } zurück oder null. */
-function tryBadgeOverrideCode(raw) {
-  const value = String(raw || '').trim();
-  if (!value) return null;
-  const badges = listEditableBadges();
-  for (const b of badges) {
-    const key = b.id.replace(/[.#$[\]/]/g, '_');
-    const setting = _badgeSettings[key] || {};
-    if (setting.permacode && setting.permacode === value) {
-      return { badge: b, isSingle: false, singleCode: null, override: setting };
-    }
-    const codes = setting.singleCodes || {};
-    if (codes[value] && !codes[value].used) {
-      return { badge: b, isSingle: true, singleCode: value, override: setting };
-    }
-  }
-  return null;
-}
-
-/** Löst einen Treffer aus tryBadgeOverrideCode ein: CODES-Objekt rekonstruieren,
- *  Override-Felder anwenden, processCode nutzen. */
-function redeemBadgeOverrideMatch(match, fb, input) {
-  const code = (typeof CODES !== 'undefined')
-    ? CODES.find((c) => c.hash === match.badge.hash)
-    : null;
-  if (!code) return;
-  // Mehrfach einlösen desselben Badges verhindern
-  if (state.usedCodes.some((c) => c.hash === code.hash)) {
-    if (fb) _showCodeFeedback(fb, 'error', '⚠️ Dieses Abzeichen ist bereits freigeschaltet.');
-    else showToast('Bereits freigeschaltet.');
-    return;
-  }
-  // Override anwenden (nur für diesen Aufruf)
-  const originalXp = code.xp;
-  const originalBadge = { ...code.badge };
-  if (Number.isFinite(match.override.xp) && match.override.xp > 0) code.xp = match.override.xp;
-  if (match.override.name) code.badge = { ...code.badge, name: match.override.name };
-  if (match.override.desc) code.badge = { ...code.badge, desc: match.override.desc };
-  try {
-    processCode(code, input, fb);
-  } finally {
-    code.xp = originalXp;
-    code.badge = originalBadge;
-  }
-  // Einmalcode als genutzt markieren
-  if (match.isSingle && typeof window.firebaseMarkSingleCodeUsed === 'function') {
-    window.firebaseMarkSingleCodeUsed(match.badge.id, match.singleCode, state.name)
-      .catch((e) => console.warn('Einmalcode markieren:', e));
-  }
-}
-
-/** Editor-Modal öffnen. */
-function openBadgeEditor() {
-  if (!(window.NLSecurity && NLSecurity.isAdmin())) return;
-  openModal('badgeEditorModal');
-  renderBadgeEditorList();
-}
-
-function renderBadgeEditorList() {
-  const nav = document.getElementById('badgeEditorNav');
-  if (!nav) return;
-  const list = listEditableBadges();
-  nav.innerHTML = list.map((b) => {
-    const o = badgeOverride(b.id);
-    const name = o.name || b.defaultName;
-    const active = _badgeEditorCurrent === b.id ? ' active' : '';
-    return `<button type="button" class="admin-sub${active}" onclick="selectBadgeInEditor('${b.id}')">${b.emoji} ${NLSecurity.esc(name)}</button>`;
-  }).join('');
-  if (!_badgeEditorCurrent && list.length) selectBadgeInEditor(list[0].id);
-}
-
-function selectBadgeInEditor(id) {
-  _badgeEditorCurrent = id;
-  renderBadgeEditorList();
-  renderBadgeEditorBody(id);
-}
-
-function renderBadgeEditorBody(id) {
-  const body = document.getElementById('badgeEditorBody');
-  if (!body) return;
-  const list = listEditableBadges();
-  const b = list.find((x) => x.id === id);
-  if (!b) { body.innerHTML = '<p class="hint">Unbekanntes Abzeichen.</p>'; return; }
-  const o = badgeOverride(b.id);
-  const singleEntries = Object.entries(o.singleCodes || {})
-    .sort(([, a], [, bb]) => (bb.ts || 0) - (a.ts || 0));
-  const singleHtml = singleEntries.length
-    ? '<div class="single-code-list">' + singleEntries.map(([code, info]) => {
-        const cls = info.used ? 'single-code used' : 'single-code open';
-        const meta = info.used
-          ? '<span class="single-meta">eingelöst' + (info.usedBy ? ' von ' + NLSecurity.esc(info.usedBy) : '') + '</span>'
-          : '<span class="single-meta">offen</span>';
-        return `<div class="${cls}"><code>${NLSecurity.esc(code)}</code>${meta}` +
-          `<button type="button" class="btn btn-ghost btn-sm" onclick="deleteSingleCode('${b.id}','${NLSecurity.esc(code)}')">✕</button></div>`;
-      }).join('') + '</div>'
-    : '<p class="hint" style="margin:6px 0">Noch keine Einmalcodes erzeugt.</p>';
-  body.innerHTML = `
-    <div class="badge-editor-form">
-      <div class="field-row"><label>Name</label><input id="beName" class="field-input" maxlength="80" value="${NLSecurity.esc(o.name || b.defaultName)}" /></div>
-      <div class="field-row"><label>Beschreibung</label><textarea id="beDesc" class="field-input" maxlength="240" rows="2">${NLSecurity.esc(o.desc || b.defaultDesc)}</textarea></div>
-      <div class="field-row two-col">
-        <div><label>XP</label><input id="beXp" type="number" min="0" max="100000" class="field-input" value="${Number.isFinite(o.xp) ? o.xp : b.defaultXp}" /></div>
-        <div><label>Kohle-Override (−1 = Standard)</label><input id="beKohle" type="number" min="-1" max="100000" class="field-input" value="${Number.isFinite(o.kohle) ? o.kohle : -1}" /></div>
-      </div>
-      <div class="field-row"><label>Permacode (mehrfach einlösbar, leer = keiner)</label><input id="bePerma" class="field-input" maxlength="64" value="${NLSecurity.esc(o.permacode || '')}" placeholder="z. B. TECHNIK2026" /></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-        <button type="button" class="btn btn-gold btn-sm" onclick="saveBadgeEditor('${b.id}')">💾 Speichern</button>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="generateSingleCode('${b.id}')">➕ Einmalcode erzeugen</button>
-      </div>
-      <div style="margin-top:14px">
-        <strong>Einmalcodes</strong>
-        ${singleHtml}
-      </div>
-    </div>`;
-}
-
-async function saveBadgeEditor(id) {
-  const name = document.getElementById('beName')?.value || '';
-  const desc = document.getElementById('beDesc')?.value || '';
-  const xp = parseInt(document.getElementById('beXp')?.value || '0', 10) || 0;
-  const kohle = parseInt(document.getElementById('beKohle')?.value || '-1', 10);
-  const perma = (document.getElementById('bePerma')?.value || '').trim();
-  try {
-    await window.firebaseSaveBadgeSetting(id, { name, desc, xp, kohle, permacode: perma });
-    showToast('Gespeichert.');
-  } catch (e) {
-    showToast(e && e.message ? e.message : 'Speichern fehlgeschlagen.');
-  }
-}
-
-async function generateSingleCode(id) {
-  try {
-    const code = await window.firebaseGenerateSingleCode(id);
-    showToast('Neuer Einmalcode: ' + code);
-  } catch (e) {
-    showToast(e && e.message ? e.message : 'Code erzeugen fehlgeschlagen.');
-  }
-}
-
-async function deleteSingleCode(id, code) {
-  if (!confirm('Einmalcode "' + code + '" wirklich löschen?')) return;
-  try {
-    await window.firebaseDeleteSingleCode(id, code);
-    showToast('Gelöscht.');
-  } catch (e) {
-    showToast(e && e.message ? e.message : 'Löschen fehlgeschlagen.');
-  }
-}
-
 /** Instagram-Button im ABZeichen-Tab: Link wurde geöffnet → Confirm-Button freischalten. */
 function markInstaOpened() {
   state._instaOpened = true;
@@ -5490,16 +5310,32 @@ function markInstaOpened() {
   if (btn) btn.classList.add('highlighted');
 }
 
+const INSTA_CODE_HASH = '6ad3c8eb669dfc6cb7f5e726bd0e23cc3679daa4e051cf3afd5469e7e1ba80a2';
+
+/** Das Insider-Abzeichen, solange es in der Galerie steht. */
+function instaBadgeCode() {
+  return CODES.find((c) => (c.baseHash || c.hash) === INSTA_CODE_HASH) || null;
+}
+
+/** true: Der Instagram-Hinweis im ABZeichen-Tab hat nichts mehr zu tun (schon eingelöst oder Abzeichen entfernt). */
+function instaBadgeDone() {
+  if ((state.usedCodes || []).some((c) => c.hash === INSTA_CODE_HASH)) return true;
+  const found = instaBadgeCode();
+  if (!found) return true;
+  if (typeof nlBadgeOwned === 'function') return nlBadgeOwned(found);
+  return (state.unlockedBadges || []).some((b) => found.badge && b.name === found.badge.name);
+}
+
 /** Instagram-Folgen bestätigen → Code automatisch einlösen. */
 function confirmInstaFollow() {
-  const codeHash = '6ad3c8eb669dfc6cb7f5e726bd0e23cc3679daa4e051cf3afd5469e7e1ba80a2';
-  if (state.usedCodes.some((c) => c.hash === codeHash)) {
+  if (instaBadgeDone()) {
     showToast('Abzeichen ist bereits freigeschaltet.');
     return;
   }
-  const found = CODES.find((c) => c.hash === codeHash);
-  if (!found) return;
-  processCode(found, null, null);
+  processCode(instaBadgeCode(), null, null);
+  // Der Hinweis verschwindet sofort, nicht erst beim nächsten Zeichnen der Galerie.
+  const card = document.getElementById('instaBadgeCard');
+  if (card && instaBadgeDone()) card.style.display = 'none';
 }
 
 function initSocial() {
@@ -5564,7 +5400,7 @@ function claimAbzBoxGifts(totalToday) {
     awardXp(10, { kohle: 10, float: i === 0 });
   }
   showToast('📦 ABZ-Box erhalten: +' + (delta * 10) + ' XP · +' + (delta * 10) + ' Kohle');
-  renderAll();
+  render();
   if (typeof window.firebaseUploadScore === 'function') {
     window.firebaseUploadScore(state).catch((e) => console.warn('Firebase Upload:', e));
   }
@@ -5574,6 +5410,10 @@ function claimAbzBoxGifts(totalToday) {
 function updateAbzBoxUi(sentToday, giftsReceived) {
   const btn = document.getElementById('abzBoxBtn');
   if (!btn) return;
+  const today = _abzBoxDateKey();
+  if (sentToday && state.abzBoxSentDate !== today) state.abzBoxSentDate = today;
+  const card = document.getElementById('abzBoxCard');
+  if (card) card.hidden = !!sentToday || state.abzBoxSentDate === today;
   const info = document.getElementById('abzBoxInfo');
   if (sentToday) {
     btn.disabled = true;
@@ -5609,7 +5449,7 @@ async function sendAbzBox() {
     state.abzBoxSentDate = today;
     const gained = awardXp(50, { kohle: 10 });
     saveState();
-    renderAll();
+    render();
     if (typeof window.firebaseUploadScore === 'function') {
       window.firebaseUploadScore(state).catch((e) => console.warn('Firebase Upload:', e));
     }
@@ -6228,7 +6068,7 @@ function openUserDetailAny(btn) {
         <strong>${NLSecurity.num(e.xp, 0, 5000000, 0).toLocaleString('de-DE')}</strong>
       </div>
       <div style="display:flex;justify-content:space-between;padding:8px 12px;background:rgba(255,255,255,0.04);border-radius:8px">
-        <span style="color:var(--text-muted)">🪨 Kohle</span>
+        <span style="color:var(--text-muted)">${KOHLE_ICON} Kohle</span>
         <strong>${shownKohle(e).toLocaleString('de-DE')}</strong>
       </div>
       <div style="display:flex;justify-content:space-between;padding:8px 12px;background:rgba(255,255,255,0.04);border-radius:8px">
@@ -6439,6 +6279,10 @@ function switchTab(id, btn) {
   if (btn) btn.classList.add('active');
   document.body.classList.toggle('kiosk-open', id === 'kiosk');
   document.body.classList.toggle('admin-open', id === 'admin');
+  // Social braucht die Breite für zwei Feeds nebeneinander: Seitenspalten weg.
+  document.body.classList.toggle('social-open', id === 'social');
+  // Statistik ebenso: nur die Zahlen, über die ganze Breite.
+  document.body.classList.toggle('stats-open', id === 'stats');
 
   if (id === 'badges') renderBadges();
   if (id === 'achievements') {
@@ -6702,7 +6546,7 @@ function updateTitleSelector() {
 
   const unlocked = ACHIEVEMENTS.filter(
     (a) => a.title && state.unlockedAchievements.some((u) => u.id === a.id)
-  );
+  ).concat(typeof nlOwnedKioskTitles === 'function' ? nlOwnedKioskTitles() : []);
 
   sel.innerHTML =
     '<option value="">Kein Titel</option>' +
@@ -6826,34 +6670,8 @@ function closePrestigeModal() {
 
 function renderAdminCodeList() {
   if (!NLSecurity.isAdmin()) return;
-  const el = document.getElementById('adminCodeList');
-  if (!el) return;
-  const query = (document.getElementById('adminCodeSearch')?.value || '').trim().toLowerCase();
-  const rows = CODES.filter((code) => {
-    const name = code.badge && code.badge.name ? code.badge.name : '';
-    return !query || name.toLowerCase().includes(query) || String(code.xp).includes(query);
-  });
-  el.innerHTML =
-    '<table class="lb-table"><thead><tr><th>Abzeichen</th><th>XP</th><th>Art</th><th>Hash</th></tr></thead><tbody>' +
-    rows
-      .map((code) => {
-        const kind = code.adminOnly ? 'Admin' : code.secret ? 'Geheim' : 'Normal';
-        return (
-          '<tr><td>' +
-          NLSecurity.esc((code.badge && code.badge.emoji) || '') +
-          ' ' +
-          NLSecurity.esc((code.badge && code.badge.name) || '') +
-          '</td><td>' +
-          code.xp +
-          '</td><td>' +
-          kind +
-          '</td><td><code>' +
-          NLSecurity.esc(code.hash.slice(0, 16)) +
-          '…</code></td></tr>'
-        );
-      })
-      .join('') +
-    '</tbody></table>';
+  // Die Liste mit Klartext-Code und „Bearbeiten“ zeichnet extras.js.
+  if (typeof nlRenderAdminBadges === 'function') nlRenderAdminBadges();
   const sd = document.getElementById('adminStreakDisplay');
   const ad = document.getElementById('adminActivityDisplay');
   if (sd) sd.textContent = state.streakFactor;
@@ -6878,7 +6696,7 @@ function openSuperAdminPanel() {
   // Admin-Pille auf Gold (Super-Admin)
   const star = document.getElementById('adminModePill');
   if (star) {
-    star.style.display = 'inline';
+    star.style.display = 'inline-flex';
     star.style.color = '#f59e0b';
     star.style.borderColor = '#f59e0b';
     star.style.boxShadow = '0 0 8px rgba(245,158,11,0.55), 0 0 18px rgba(245,158,11,0.28)';
@@ -7219,9 +7037,13 @@ async function tlDeleteOld() {
 }
 
 function toggleAdminPreview() {
+  if (!NLSecurity.isAdmin()) return;
   state.adminPreview = !state.adminPreview;
   document.body.classList.toggle('admin-preview', !!state.adminPreview);
-  showToast(state.adminPreview ? 'Normalansicht aktiv. Der Adminmodus bleibt an.' : 'Adminansicht aktiv.');
+  const onAdminTab = document.getElementById('tab-admin')?.classList.contains('active');
+  if (state.adminPreview && onAdminTab) switchTab('code', document.querySelector('.app-nav .tab-btn'));
+  if (typeof nlAdminChanged === 'function') nlAdminChanged();
+  showToast(state.adminPreview ? 'Azubi-Ansicht aktiv. Der Adminmodus bleibt an.' : 'Adminansicht aktiv.');
 }
 
 function showAdminPane(id, button) {
@@ -7234,11 +7056,13 @@ function showAdminPane(id, button) {
   if (id === 'codes') renderAdminCodeList();
 }
 
-function openAdminPanel() {
+/** quiet: Wiederherstellen nach dem Neuladen. Kein Tab-Sprung, kein Hinweis, kein Timeline-Eintrag. */
+function openAdminPanel(quiet) {
   if (!NLSecurity.isAdmin()) return;
+  quiet = quiet === true;
   document.getElementById('adminTabBtn').style.display = '';
   document.getElementById('adminPanel')?.classList.add('visible');
-  switchTab('admin', document.getElementById('adminTabBtn'));
+  if (!quiet) switchTab('admin', document.getElementById('adminTabBtn'));
   state._isAdmin = true; // ← Admin-Modus aktivieren
   state._isSuperAdmin = false; // ← Normaler Admin: Super-Rechte zurücksetzen
   // Timeline nur für Super-Admin sichtbar
@@ -7248,15 +7072,15 @@ function openAdminPanel() {
   // Admin-Pille (blau) anzeigen
   const adminStarEl = document.getElementById('adminModePill');
   if (adminStarEl) {
-    adminStarEl.style.display = 'inline';
+    adminStarEl.style.display = 'inline-flex';
     adminStarEl.style.color = '#5b8dd9';
     adminStarEl.style.borderColor = '#5b8dd9';
     adminStarEl.style.boxShadow = '0 0 8px rgba(91,141,217,0.5), 0 0 16px rgba(91,141,217,0.25)';
     adminStarEl.style.animation = '';
-    adminStarEl.title = 'Admin-Modus aktiviert';
+    adminStarEl.title = 'Admin-Modus ist an. Klicken öffnet das Menü.';
   }
-  showToast('🛡️ Admin-Konsole aktiviert!');
-  if (typeof window.firebaseLogTimeline === 'function') {
+  if (!quiet) showToast('🛡️ Admin-Konsole aktiviert!');
+  if (!quiet && typeof window.firebaseLogTimeline === 'function') {
     window.firebaseLogTimeline({
       name: state.name || '?',
       xp: 0,
@@ -7265,10 +7089,6 @@ function openAdminPanel() {
       type: 'admin_login'
     });
   }
-
-  // Admin-Badge-Hint
-  const badgeHint = document.getElementById('adminBadgeHint');
-  if (badgeHint) badgeHint.style.display = 'block';
 
   // Streak + Activity Displays
   _setEl('adminStreakDisplay', String(state.streakFactor || 0));
@@ -7279,6 +7099,9 @@ function openAdminPanel() {
   // Umfrage-Tab einblenden
   const ufrBtn = document.getElementById('umfrageTabBtn');
   if (ufrBtn) ufrBtn.style.display = '';
+  state.adminPreview = false;
+  document.body.classList.remove('admin-preview');
+  if (typeof nlAdminChanged === 'function') nlAdminChanged();
 }
 
 function closeAdminPanel() {
@@ -7304,8 +7127,6 @@ function closeAdminPanel() {
   const adminTab = document.getElementById('adminTabBtn');
   if (adminTab) adminTab.style.display = 'none';
   if (leavingAdmin) switchTab('code', document.querySelector('.app-nav .tab-btn'));
-  const badgeHintOff = document.getElementById('adminBadgeHint');
-  if (badgeHintOff) badgeHintOff.style.display = 'none';
   // Admin-Pille verstecken
   const starEl = document.getElementById('adminModePill');
   if (starEl) {
@@ -7327,6 +7148,9 @@ function closeAdminPanel() {
   // Umfrage-Tab ausblenden
   const ufrBtn2 = document.getElementById('umfrageTabBtn');
   if (ufrBtn2) ufrBtn2.style.display = 'none';
+  state.adminPreview = false;
+  document.body.classList.remove('admin-preview');
+  if (typeof nlAdminChanged === 'function') nlAdminChanged();
 }
 
 function generateHash() {
@@ -7951,9 +7775,10 @@ function adminResetBadge(name, xp) {
   state.unlockedBadges.splice(idx, 1);
   const codeEntry = CODES.find((c) => c.badge?.name === name);
   if (codeEntry) {
-    state.usedCodes = state.usedCodes.filter(
-      (c) => (typeof c === 'string' ? c : c.hash) !== codeEntry.hash
-    );
+    state.usedCodes = state.usedCodes.filter((c) => {
+      const used = typeof c === 'string' ? c : c.hash;
+      return used !== codeEntry.hash && used !== codeEntry.baseHash;
+    });
     if (codeEntry.adminOnly) {
       state.adminCodeXP = Math.max(0, (state.adminCodeXP || 0) - codeEntry.xp);
       state.adminCodeKohle = Math.max(0, (state.adminCodeKohle || 0) - kohleFromXp(codeEntry.xp));
@@ -8005,6 +7830,8 @@ async function confirmResetAll() {
   localStorage.removeItem('nlv6');
   localStorage.removeItem('nlv5');
   localStorage.removeItem('nlChallengePool');
+  // Danach startet der Wizard für jemand Neues: Adminrechte nicht mitgeben.
+  NLSecurity.lockAdmin();
   location.reload();
 }
 
@@ -8158,7 +7985,8 @@ function importSave() {
       abzBoxSentDate: p.abzBoxSentDate || '',
       abzBoxClaimDate: p.abzBoxClaimDate || '',
       abzBoxClaimedCount: p.abzBoxClaimedCount || 0,
-      totalKohleSpent: p.totalKohleSpent || 0
+      totalKohleSpent: p.totalKohleSpent || 0,
+      x: p.x && typeof p.x === 'object' && !Array.isArray(p.x) ? p.x : {}
     };
 
     saveState();

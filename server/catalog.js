@@ -12,9 +12,40 @@ const CATEGORIES = [
   { id: 'hair', label: 'Frisuren', hint: 'Frisur und Haarfarbe. Eine Kopfbedeckung ersetzt die Frisur nur in der Ansicht.', groups: [{ slot: 'hairStyle', label: 'Frisur' }, { slot: 'hairColor', label: 'Haarfarbe' }] },
   { id: 'beard', label: 'Bärte', hint: 'Bartform und Bartfarbe.', groups: [{ slot: 'beardStyle', label: 'Bartform' }, { slot: 'beardColor', label: 'Bartfarbe' }] },
   { id: 'headwear', label: 'Kopfbedeckung', hint: 'Hut, Hijab und Mützen sind Frisur-Varianten. Die gewählte Frisur bleibt gespeichert.', groups: [{ slot: 'headwearStyle', label: 'Art' }, { slot: 'headwearColor', label: 'Farbe' }] },
-  { id: 'top', label: 'Oberteil', hint: 'Kleidung aus Avataaars. Die Körperform ist dort fest.', groups: [{ slot: 'clothes', label: 'Oberteil' }, { slot: 'clothesColor', label: 'Farbe' }] },
-  { id: 'accessory', label: 'Accessoires', hint: 'Nur Brillen und ähnliche Accessoires. Ohrringe und Piercings gibt es nicht.', groups: [{ slot: 'glasses', label: 'Brille' }] },
+  { id: 'top', label: 'Oberteil', hint: 'Kleidung aus Avataaars. Die Körperform ist dort fest. Motive sitzen auf dem „Shirt mit Motiv“ und sind weiß, auf einem weißen Shirt sieht man sie nicht.', groups: [{ slot: 'clothes', label: 'Oberteil' }, { slot: 'clothesColor', label: 'Farbe' }, { slot: 'clothesGraphic', label: 'Motiv' }] },
+  { id: 'accessory', label: 'Accessoires', hint: 'Brillen, Ohrringe und Piercings. Kappen und Mützen findest du unter Kopfbedeckung.', groups: [{ slot: 'glasses', label: 'Brille' }, { slot: 'jewelry', label: 'Schmuck' }] },
+  { id: 'costume', label: 'Kostüme', hint: 'Saisonale Kostüme. Ein Kostüm liegt über Bart, Kleidung oder Kopfbedeckung, die Auswahl darunter bleibt gespeichert. Die einzelne Weihnachtsmütze gibt es unter Kopfbedeckung.', groups: [{ slot: 'costume', label: 'Kostüm' }] },
+  { id: 'frame', label: 'Rahmen', hint: 'Rahmen um deinen Avatar: Jahreszeiten, Gold und Glow.', groups: [{ slot: 'frame', label: 'Rahmen' }] },
+  { id: 'title', label: 'Titel', hint: 'Saisonale Titel. Der gespeicherte Titel steht neben deinem Nickname.', groups: [{ slot: 'title', label: 'Titel' }] },
   { id: 'background', label: 'Hintergrund', hint: 'Einfarbiger Hintergrund.', groups: [{ slot: 'backgroundColor', label: 'Farbe' }] }
+];
+
+/** Eigene Zusätze: Sie zeichnet der Renderer über die Avataaars-Grafik, nicht DiceBear. */
+const JEWELRY = [
+  ['jewelry-earring', 'Ohrstecker', 'Ein goldener Stecker.', 120, 'earring'],
+  ['jewelry-hoops', 'Creolen', 'Zwei goldene Ringe.', 150, 'hoops'],
+  ['jewelry-nose', 'Nasenpiercing', 'Kleiner silberner Ring.', 150, 'nose'],
+  ['jewelry-brow', 'Augenbrauenpiercing', 'Silberner Stab an der Braue.', 150, 'brow']
+];
+const COSTUMES = [
+  ['costume-santa-beard', 'Weihnachtsmannbart', 'Weiß und mächtig.', 250, { facialHairVariant: 'beardMajestic', facialHairProbability: 100, facialHairColor: 'f4f1ea' }],
+  ['costume-santa-suit', 'Weihnachtsmannanzug', 'Rot mit weißem Kragen.', 300, { clothesVariant: 'collarAndSweater', clothesProbability: 100, clothesColor: 'c4302b' }],
+  ['costume-santa', 'Weihnachtsmann komplett', 'Mütze, Bart und Anzug in einem.', 600, { topVariant: 'winterHat03', topProbability: 100, hatColor: 'c4302b', facialHairVariant: 'beardMajestic', facialHairProbability: 100, facialHairColor: 'f4f1ea', clothesVariant: 'collarAndSweater', clothesProbability: 100, clothesColor: 'c4302b' }],
+  ['costume-bunny', 'Osterhasenohren', 'Zwei lange Ohren für die Osterzeit.', 250, { overlay: 'bunny' }]
+];
+const FRAMES = [
+  ['frame-spring', 'Frühlingsrahmen', 'Zartes Grün und Rosa.', 200, 'spring'],
+  ['frame-summer', 'Sommerrahmen', 'Sonnengelb und Orange.', 200, 'summer'],
+  ['frame-autumn', 'Herbstrahmen', 'Rostrot und Bernstein.', 200, 'autumn'],
+  ['frame-winter', 'Winterrahmen', 'Eisblau und Weiß.', 200, 'winter'],
+  ['frame-gold', 'Goldrand', 'Schlichter goldener Ring.', 300, 'gold'],
+  ['frame-glow', 'Glow', 'Leuchtet in deiner Prestige-Farbe.', 350, 'glow']
+];
+const TITLES = [
+  ['title-spring', 'Der/Die Blühende', 'Titel für den Frühling.', 400],
+  ['title-summer', 'Der/Die Sonnige', 'Titel für den Sommer.', 400],
+  ['title-autumn', 'Der/Die Herbstliche', 'Titel für den Herbst.', 400],
+  ['title-winter', 'Der/Die Frostige', 'Titel für den Winter.', 400]
 ];
 
 const SKIN = [
@@ -31,35 +62,66 @@ const HAIR_VARIANTS = [
   'shortWaved', 'sides', 'straight01', 'straight02', 'straightAndStrand', 'theCaesar', 'theCaesarAndSidePart'
 ];
 const CORE_HAIR = { shortFlat: 'hair-short', bob: 'hair-bob', longButNotTooLong: 'hair-long', curly: 'hair-curls' };
+// Anzeigenamen für die Varianten von Avataaars. Ohne Eintrag stünde der englische Bezeichner im Kiosk.
+const HAIR_NAMES = {
+  bigHair: 'Löwenmähne', bob: 'Bob', bun: 'Dutt', curly: 'Locken', curvy: 'Lange Wellen', dreads: 'Dreads lang',
+  dreads01: 'Dreads kurz', dreads02: 'Dreads kurz 2', frida: 'Frida', frizzle: 'Krause Tolle', fro: 'Afro',
+  froBand: 'Afro mit Haarband', longButNotTooLong: 'Lang', miaWallace: 'Pagenkopf', shaggy: 'Zottelig',
+  shaggyMullet: 'Vokuhila', shavedSides: 'Sidecut', shortCurly: 'Kurze Locken', shortFlat: 'Kurz',
+  shortRound: 'Kurz und rund', shortWaved: 'Kurze Wellen', sides: 'Haarkranz', straight01: 'Lang und glatt',
+  straight02: 'Glatt mit Scheitel', straightAndStrand: 'Glatt mit Strähne', theCaesar: 'Caesar',
+  theCaesarAndSidePart: 'Caesar mit Scheitel'
+};
+const EYE_NAMES = {
+  closed: 'Geschlossen', cry: 'Tränchen', default: 'Standard', eyeRoll: 'Augenrollen', happy: 'Freundlich',
+  hearts: 'Herzaugen', side: 'Seitenblick', squint: 'Zusammengekniffen', surprised: 'Überrascht', wink: 'Zwinkern',
+  winkWacky: 'Verrücktes Zwinkern', xDizzy: 'Schwindelig'
+};
+const BROW_NAMES = {
+  angry: 'Wütend', angryNatural: 'Wütend, natürlich', default: 'Standard', defaultNatural: 'Natürlich',
+  flatNatural: 'Gerade', frownNatural: 'Stirnrunzeln', raisedExcited: 'Hochgezogen',
+  raisedExcitedNatural: 'Hochgezogen, natürlich', sadConcerned: 'Besorgt', sadConcernedNatural: 'Besorgt, natürlich',
+  unibrowNatural: 'Monobraue', upDown: 'Skeptisch', upDownNatural: 'Skeptisch, natürlich'
+};
+const MOUTH_NAMES = {
+  concerned: 'Besorgt', default: 'Neutral', disbelief: 'Ungläubig', eating: 'Mampfend', grimace: 'Grimasse',
+  sad: 'Traurig', screamOpen: 'Schrei', serious: 'Ernst', smile: 'Lächelnd', tongue: 'Zunge raus',
+  twinkle: 'Schmunzeln', vomit: 'Übel'
+};
 const HATS = [
   ['headwear-hijab', 'hijab', 'Schlichter Hijab', 'Dein Look, dein Stil.', 0, true],
   ['headwear-cap', 'hat', 'Feierabend-Cap', 'Lässig durch den Tag.', 180, false],
   ['headwear-beanie', 'winterHat1', 'Wintermütze', 'Warm ums Köpfchen.', 200, false],
-  ['headwear-turban', 'turban', 'turban', 'Avataaars-Variante turban.', 0, false],
-  ['headwear-winter-02', 'winterHat02', 'winterHat02', 'Avataaars-Variante winterHat02.', 0, false],
-  ['headwear-winter-03', 'winterHat03', 'winterHat03', 'Avataaars-Variante winterHat03.', 0, false],
-  ['headwear-winter-04', 'winterHat04', 'winterHat04', 'Avataaars-Variante winterHat04.', 0, false],
-  ['headwear-xmas', 'winterHat04', 'Weihnachtsmütze', 'Festlich auf dem Kopf — nur in der Weihnachtszeit.', 300, false]
+  ['headwear-turban', 'turban', 'Turban', '', 0, false],
+  ['headwear-winter-02', 'winterHat02', 'Strickmütze', '', 0, false],
+  ['headwear-winter-03', 'winterHat03', 'Zipfelmütze', '', 0, false],
+  ['headwear-winter-04', 'winterHat04', 'Mütze mit Katzenohren', '', 0, false],
+  ['headwear-xmas', 'winterHat03', 'Weihnachtsmütze', 'Festlich auf dem Kopf — nur in der Weihnachtszeit.', 300, false]
 ];
 const CLOTHES = [
   ['top-tee', 'shirtCrewNeck', 'T-Shirt', 'Schlichtes Oberteil.', 0, true],
   ['top-hoodie', 'hoodie', 'Feierabend-Hoodie', 'Gemütlich steht dir.', 250, false],
-  ['clothes-blazer-shirt', 'blazerAndShirt', 'blazerAndShirt', 'Avataaars-Variante blazerAndShirt.', 0, false],
-  ['clothes-blazer-sweater', 'blazerAndSweater', 'blazerAndSweater', 'Avataaars-Variante blazerAndSweater.', 0, false],
-  ['clothes-collar-sweater', 'collarAndSweater', 'collarAndSweater', 'Avataaars-Variante collarAndSweater.', 0, false],
-  ['clothes-graphic', 'graphicShirt', 'graphicShirt', 'Avataaars-Variante graphicShirt.', 0, false],
-  ['clothes-overall', 'overall', 'overall', 'Avataaars-Variante overall.', 0, false],
-  ['clothes-scoop', 'shirtScoopNeck', 'shirtScoopNeck', 'Avataaars-Variante shirtScoopNeck.', 0, false],
-  ['clothes-v', 'shirtVNeck', 'shirtVNeck', 'Avataaars-Variante shirtVNeck.', 0, false]
+  ['clothes-blazer-shirt', 'blazerAndShirt', 'Blazer mit Hemd', '', 0, false],
+  ['clothes-blazer-sweater', 'blazerAndSweater', 'Blazer mit Pullover', '', 0, false],
+  ['clothes-collar-sweater', 'collarAndSweater', 'Pullover mit Kragen', '', 0, false],
+  ['clothes-graphic', 'graphicShirt', 'Shirt mit Motiv', '', 0, false],
+  ['clothes-overall', 'overall', 'Latzhose', '', 0, false],
+  ['clothes-scoop', 'shirtScoopNeck', 'Shirt mit Rundausschnitt', '', 0, false],
+  ['clothes-v', 'shirtVNeck', 'Shirt mit V-Ausschnitt', '', 0, false]
+];
+// Aufdrucke für das „Shirt mit Motiv“ (graphicShirt). Auf anderen Oberteilen zeichnet Avataaars sie nicht.
+const SHIRT_GRAPHICS = [
+  ['bat', 'Fledermaus'], ['bear', 'Bär'], ['cumbia', 'Cumbia'], ['deer', 'Hirsch'], ['diamond', 'Diamant'],
+  ['hola', 'Hola'], ['pizza', 'Pizza'], ['resist', 'Resist'], ['skull', 'Totenkopf'], ['skullOutline', 'Totenkopf-Umriss']
 ];
 const GLASSES = [
   ['glasses-basic', 'prescription01', 'Schlichte Brille', 'Klare Sicht.', true],
-  ['glasses-round', 'round', 'round', 'Avataaars-Variante round.', false],
-  ['glasses-kurt', 'kurt', 'kurt', 'Avataaars-Variante kurt.', false],
-  ['glasses-prescription-02', 'prescription02', 'prescription02', 'Avataaars-Variante prescription02.', false],
-  ['glasses-sunglasses', 'sunglasses', 'sunglasses', 'Avataaars-Variante sunglasses.', false],
-  ['glasses-wayfarers', 'wayfarers', 'wayfarers', 'Avataaars-Variante wayfarers.', false],
-  ['glasses-eyepatch', 'eyepatch', 'eyepatch', 'Avataaars-Variante eyepatch.', false]
+  ['glasses-round', 'round', 'Runde Brille', '', false],
+  ['glasses-kurt', 'kurt', 'Ovale Sonnenbrille', '', false],
+  ['glasses-prescription-02', 'prescription02', 'Eckige Brille', '', false],
+  ['glasses-sunglasses', 'sunglasses', 'Sonnenbrille', '', false],
+  ['glasses-wayfarers', 'wayfarers', 'Wayfarer', '', false],
+  ['glasses-eyepatch', 'eyepatch', 'Augenklappe', '', false]
 ];
 const EYES = ['closed', 'cry', 'default', 'eyeRoll', 'happy', 'hearts', 'side', 'squint', 'surprised', 'wink', 'winkWacky', 'xDizzy'];
 const EYEBROWS = ['angry', 'angryNatural', 'default', 'defaultNatural', 'flatNatural', 'frownNatural', 'raisedExcited', 'raisedExcitedNatural', 'sadConcerned', 'sadConcernedNatural', 'unibrowNatural', 'upDown', 'upDownNatural'];
@@ -68,8 +130,8 @@ const BEARDS = [
   ['beard-stubble', 'beardLight', 'Stoppeln', true],
   ['beard-full', 'beardMedium', 'Vollbart', true],
   ['beard-moustache', 'moustacheFancy', 'Schnurrbart', true],
-  ['beard-majestic', 'beardMajestic', 'beardMajestic', false],
-  ['beard-magnum', 'moustacheMagnum', 'moustacheMagnum', false]
+  ['beard-majestic', 'beardMajestic', 'Rauschebart', false],
+  ['beard-magnum', 'moustacheMagnum', 'Magnum-Schnauzer', false]
 ];
 
 function item(entry) {
@@ -93,13 +155,13 @@ const ITEMS = [
   item({ id: 'skin-gold', category: 'skin', slot: 'skinColor', name: 'Gold', description: 'Glanz und Gloria.', basePrice: 200, render: { skinColor: 'f1c13b' } }),
   item({ id: 'skin-teal', category: 'skin', slot: 'skinColor', name: 'Petrol', description: 'Kühles Türkis.', basePrice: 150, render: { skinColor: '3fb5a7' } }),
 
-  item({ id: 'hair-none', category: 'hair', slot: 'hairStyle', name: 'Ohne Deckhaar', description: 'Keine Frisur, über topProbability 0.', isCore: true, render: { topProbability: 0 } }),
+  item({ id: 'hair-none', category: 'hair', slot: 'hairStyle', name: 'Ohne Haare', description: 'Glatze.', isCore: true, render: { topProbability: 0 } }),
   ...HAIR_VARIANTS.map((variant) => item({
     id: CORE_HAIR[variant] || 'hair-' + variant.toLowerCase(),
     category: 'hair',
     slot: 'hairStyle',
-    name: CORE_HAIR[variant] === 'hair-short' ? 'Kurz' : CORE_HAIR[variant] === 'hair-bob' ? 'Bob' : CORE_HAIR[variant] === 'hair-long' ? 'Lang' : CORE_HAIR[variant] === 'hair-curls' ? 'Locken' : variant,
-    description: CORE_HAIR[variant] ? 'Basisfrisur.' : 'Avataaars-Variante ' + variant + '.',
+    name: HAIR_NAMES[variant] || variant,
+    description: CORE_HAIR[variant] ? 'Basisfrisur.' : '',
     isCore: !!CORE_HAIR[variant],
     render: { topVariant: variant, topProbability: 100 }
   })),
@@ -112,9 +174,9 @@ const ITEMS = [
   item({ id: 'hair-purple', category: 'hair', slot: 'hairColor', name: 'Lila', description: 'Königlicher Farbton.', basePrice: 150, render: { hairColor: '9a4df2' } }),
   item({ id: 'hair-mint', category: 'hair', slot: 'hairColor', name: 'Mint', description: 'Frisch und auffällig.', basePrice: 150, render: { hairColor: '7ee6c3' } }),
 
-  item({ id: 'beard-none', category: 'beard', slot: 'beardStyle', name: 'Kein Bart', description: 'facialHairProbability 0.', isCore: true, render: { facialHairProbability: 0 } }),
+  item({ id: 'beard-none', category: 'beard', slot: 'beardStyle', name: 'Kein Bart', description: 'Glatt rasiert.', isCore: true, render: { facialHairProbability: 0 } }),
   ...BEARDS.map(([id, variant, name, core]) => item({
-    id, category: 'beard', slot: 'beardStyle', name, description: core ? 'Basisbart.' : 'Avataaars-Variante ' + variant + '.', isCore: core,
+    id, category: 'beard', slot: 'beardStyle', name, description: core ? 'Basisbart.' : '', isCore: core,
     render: { facialHairVariant: variant, facialHairProbability: 100 }
   })),
   ...HAIR_COLORS.map(([id, name, hex]) => item({
@@ -126,42 +188,64 @@ const ITEMS = [
     id, category: 'headwear', slot: 'headwearStyle', name, description, basePrice: price, isCore: core,
     render: { topVariant: variant, topProbability: 100 }
   })),
-  item({ id: 'headwear-color-navy', category: 'headwear', slot: 'headwearColor', name: 'Marine', description: 'Farbe des Kanals hat.', isCore: true, render: { hatColor: '1e3a6e' } }),
-  item({ id: 'headwear-color-black', category: 'headwear', slot: 'headwearColor', name: 'Schwarz', description: 'Farbe des Kanals hat.', isCore: true, render: { hatColor: '25232b' } }),
-  item({ id: 'headwear-color-white', category: 'headwear', slot: 'headwearColor', name: 'Weiß', description: 'Farbe des Kanals hat.', isCore: true, render: { hatColor: 'f4f1ea' } }),
-  item({ id: 'headwear-color-sand', category: 'headwear', slot: 'headwearColor', name: 'Sand', description: 'Farbe des Kanals hat.', isCore: true, render: { hatColor: 'd6b371' } }),
+  item({ id: 'headwear-color-navy', category: 'headwear', slot: 'headwearColor', name: 'Marine', description: 'Farbe für Mützen und Caps.', isCore: true, render: { hatColor: '1e3a6e' } }),
+  item({ id: 'headwear-color-black', category: 'headwear', slot: 'headwearColor', name: 'Schwarz', description: 'Farbe für Mützen und Caps.', isCore: true, render: { hatColor: '25232b' } }),
+  item({ id: 'headwear-color-white', category: 'headwear', slot: 'headwearColor', name: 'Weiß', description: 'Farbe für Mützen und Caps.', isCore: true, render: { hatColor: 'f4f1ea' } }),
+  item({ id: 'headwear-color-sand', category: 'headwear', slot: 'headwearColor', name: 'Sand', description: 'Farbe für Mützen und Caps.', isCore: true, render: { hatColor: 'd6b371' } }),
   item({ id: 'headwear-color-red', category: 'headwear', slot: 'headwearColor', name: 'Weihnachtsrot', description: 'Festlicher Farbton für die Weihnachtsmütze.', isCore: true, render: { hatColor: 'c4302b' } }),
 
   ...CLOTHES.map(([id, variant, name, description, price, core]) => item({
     id, category: 'top', slot: 'clothes', name, description, basePrice: price, isCore: core, render: { clothesVariant: variant, clothesProbability: 100 }
   })),
-  item({ id: 'top-color-white', category: 'top', slot: 'clothesColor', name: 'Weiß', description: 'Farbe des Kanals clothes.', isCore: true, render: { clothesColor: 'ffffff' } }),
-  item({ id: 'top-color-navy', category: 'top', slot: 'clothesColor', name: 'Marine', description: 'Farbe des Kanals clothes.', isCore: true, render: { clothesColor: '1e3a6e' } }),
-  item({ id: 'top-color-gray', category: 'top', slot: 'clothesColor', name: 'Grau', description: 'Farbe des Kanals clothes.', isCore: true, render: { clothesColor: '9b9b9b' } }),
+  item({ id: 'top-color-white', category: 'top', slot: 'clothesColor', name: 'Weiß', description: 'Farbe fürs Oberteil.', isCore: true, render: { clothesColor: 'ffffff' } }),
+  item({ id: 'top-color-navy', category: 'top', slot: 'clothesColor', name: 'Marine', description: 'Farbe fürs Oberteil.', isCore: true, render: { clothesColor: '1e3a6e' } }),
+  item({ id: 'top-color-gray', category: 'top', slot: 'clothesColor', name: 'Grau', description: 'Farbe fürs Oberteil.', isCore: true, render: { clothesColor: '9b9b9b' } }),
+  item({ id: 'graphic-none', category: 'top', slot: 'clothesGraphic', name: 'Ohne Motiv', description: 'Kein Aufdruck.', isCore: true, render: { clothesGraphicProbability: 0 } }),
+  ...SHIRT_GRAPHICS.map(([variant, name]) => item({
+    id: 'graphic-' + variant.toLowerCase(), category: 'top', slot: 'clothesGraphic', name,
+    render: { clothesGraphicVariant: variant, clothesGraphicProbability: 100 }
+  })),
 
-  item({ id: 'glasses-none', category: 'accessory', slot: 'glasses', name: 'Ohne Brille', description: 'accessoriesProbability 0.', isCore: true, render: { accessoriesProbability: 0 } }),
+  item({ id: 'glasses-none', category: 'accessory', slot: 'glasses', name: 'Ohne Brille', description: 'Kein Gestell.', isCore: true, render: { accessoriesProbability: 0 } }),
   ...GLASSES.map(([id, variant, name, description, core]) => item({
     id, category: 'accessory', slot: 'glasses', name, description, isCore: core,
     render: { accessoriesVariant: variant, accessoriesProbability: 100, accessoriesColor: '262e33' }
   })),
 
   ...EYES.map((variant) => item({
-    id: 'eyes-' + variant.toLowerCase(), category: 'face', slot: 'eyes', name: variant === 'default' ? 'Standard' : variant === 'happy' ? 'Freundlich' : variant,
-    description: variant === 'default' || variant === 'happy' ? 'Basis-Augenform.' : 'Avataaars-Variante ' + variant + '.',
+    id: 'eyes-' + variant.toLowerCase(), category: 'face', slot: 'eyes', name: EYE_NAMES[variant] || variant,
+    description: variant === 'default' || variant === 'happy' ? 'Basis-Augenform.' : '',
     isCore: variant === 'default' || variant === 'happy',
     render: { eyesVariant: variant, eyesProbability: 100 }
   })),
   ...EYEBROWS.map((variant) => item({
-    id: 'brows-' + variant.toLowerCase(), category: 'face', slot: 'eyebrows', name: variant === 'default' ? 'Standard' : variant,
-    description: 'Avataaars-Variante ' + variant + '.',
+    id: 'brows-' + variant.toLowerCase(), category: 'face', slot: 'eyebrows', name: BROW_NAMES[variant] || variant,
+    description: '',
     isCore: variant === 'default',
     render: { eyebrowsVariant: variant, eyebrowsProbability: 100 }
   })),
   ...MOUTHS.map((variant) => item({
-    id: 'mouth-' + variant, category: 'face', slot: 'mouth', name: variant === 'smile' ? 'Lächelnd' : variant === 'default' ? 'Neutral' : variant === 'serious' ? 'Ernst' : variant,
-    description: 'Avataaars-Variante ' + variant + '.',
+    id: 'mouth-' + variant, category: 'face', slot: 'mouth', name: MOUTH_NAMES[variant] || variant,
+    description: '',
     isCore: variant === 'smile' || variant === 'default' || variant === 'serious',
     render: { mouthVariant: variant, mouthProbability: 100 }
+  })),
+
+  item({ id: 'jewelry-none', category: 'accessory', slot: 'jewelry', name: 'Ohne Schmuck', description: 'Kein Schmuck.', isCore: true, render: {} }),
+  ...JEWELRY.map(([id, name, description, price, overlay]) => item({
+    id, category: 'accessory', slot: 'jewelry', name, description, basePrice: price, render: { overlay }
+  })),
+  item({ id: 'costume-none', category: 'costume', slot: 'costume', name: 'Ohne Kostüm', description: 'Dein normaler Look.', isCore: true, render: {} }),
+  ...COSTUMES.map(([id, name, description, price, render]) => item({
+    id, category: 'costume', slot: 'costume', name, description, basePrice: price, render
+  })),
+  item({ id: 'frame-none', category: 'frame', slot: 'frame', name: 'Ohne Rahmen', description: 'Kein Rahmen.', isCore: true, render: {} }),
+  ...FRAMES.map(([id, name, description, price, frame]) => item({
+    id, category: 'frame', slot: 'frame', name, description, basePrice: price, render: { frame }
+  })),
+  item({ id: 'title-none', category: 'title', slot: 'title', name: 'Kein Kiosk-Titel', description: 'Titel aus Achievements bleiben wählbar.', isCore: true, render: {} }),
+  ...TITLES.map(([id, name, description, price]) => item({
+    id, category: 'title', slot: 'title', name, description, basePrice: price, render: {}
   })),
 
   item({ id: 'bg-gray', category: 'background', slot: 'backgroundColor', name: 'Hellgrau', description: 'Heller Grund, die Figur bleibt gut sichtbar.', isCore: true, render: { backgroundColor: 'e4e4e8' } }),
@@ -193,7 +277,12 @@ const DEFAULT_AVATAR = {
   headwearColor: 'headwear-color-navy',
   clothes: 'top-tee',
   clothesColor: 'top-color-white',
+  clothesGraphic: 'graphic-none',
   glasses: 'glasses-none',
+  jewelry: 'jewelry-none',
+  costume: 'costume-none',
+  frame: 'frame-none',
+  title: 'title-none',
   backgroundColor: 'bg-gray'
 };
 

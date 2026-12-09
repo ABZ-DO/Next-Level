@@ -6,7 +6,9 @@ const { discountIsActive, finalPrice } = require('../server/kiosk-service');
 
 function memoryStore() {
   const data = new Map();
+  const config = {};
   return {
+    config,
     async get(name) {
       return data.has(name) ? JSON.parse(JSON.stringify(data.get(name))) : null;
     },
@@ -15,19 +17,31 @@ function memoryStore() {
     },
     async remove(name) {
       data.delete(name);
+    },
+    async getConfig() {
+      return JSON.parse(JSON.stringify(config));
+    },
+    async putConfigItem(id, value) {
+      config[id] = JSON.parse(JSON.stringify(value));
     }
   };
 }
 
+// Adminnachweis nur für den Test: ein erfundener Code, nicht der echte. Der Server kennt allein den Abdruck des Merkers.
+const sha = (text) => require('crypto').createHash('sha256').update(text, 'utf8').digest('hex');
+const TEST_PROOF = sha('nl-keep:nur-fuer-den-pruefstand');
+const TEST_KEEP = sha(TEST_PROOF);
+const NOW = 1_700_000_000_000;
+
 function start(store) {
-  const app = createApp({ store, adminToken: 'admin-test-token', now: () => 1_700_000_000_000 });
+  const app = createApp({ store, adminToken: 'admin-test-token', adminKeep: [TEST_KEEP], now: () => NOW });
   const server = http.createServer(app.handle);
   return new Promise((resolve) => {
     server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port }));
   });
 }
 
-async function call(port, method, path, { cookie, body, admin, desk } = {}) {
+async function call(port, method, path, { cookie, body, admin, desk, proof } = {}) {
   const response = await fetch('http://127.0.0.1:' + port + path, {
     method,
     headers: {
@@ -35,7 +49,8 @@ async function call(port, method, path, { cookie, body, admin, desk } = {}) {
       'x-nl-request': '1',
       ...(cookie ? { cookie } : {}),
       ...(admin ? { 'x-kiosk-admin': 'admin-test-token' } : {}),
-      ...(desk ? { 'x-nl-admin': '1' } : {})
+      ...(desk ? { 'x-nl-admin': '1' } : {}),
+      ...(proof ? { 'x-nl-admin-proof': proof } : {})
     },
     body: body === undefined ? undefined : JSON.stringify(body)
   });
@@ -269,6 +284,73 @@ async function call(port, method, path, { cookie, body, admin, desk } = {}) {
     const suggestion = await call(port, 'POST', '/api/session/suggest', { body: { name: 'Karim Abu-Samra' } });
     assert.strictEqual(suggestion.body.suggestion, 'kaabu001');
 
+    // Adminmodus: Kiosk ohne Rang 7 öffnen, der Spielstand bleibt wie er ist.
+    const desk = await call(port, 'POST', '/api/session', { body: { name: 'Pult', seedKohle: 0, xp: 50, prestige: 0 } });
+    assert.strictEqual(desk.body.kioskUnlockedAt, null);
+    // Teile mit Grundpreis 0 gehören jedem und lassen sich ohne Kauf speichern.
+    const freeHair = desk.body.catalog.items.find((entry) => entry.id === 'hair-curvy');
+    assert.strictEqual(freeHair.basePrice, 0);
+    assert.strictEqual(freeHair.isCore, false);
+    assert.strictEqual(freeHair.name, 'Lange Wellen');
+    assert.ok(!desk.body.ownedIds.includes('hair-curvy'));
+    const freeSaved = await call(port, 'PUT', '/api/me/avatar', {
+      cookie: desk.cookie,
+      body: { expectedVersion: desk.body.avatarVersion, avatar: { ...desk.body.avatar, hairStyle: 'hair-curvy' } }
+    });
+    assert.strictEqual(freeSaved.status, 200);
+    assert.strictEqual(freeSaved.body.avatar.hairStyle, 'hair-curvy');
+    // Shirt-Motive aus Avataaars: frei, speicherbar, Standard ist „ohne Motiv“.
+    assert.strictEqual(desk.body.avatar.clothesGraphic, 'graphic-none');
+    const motif = await call(port, 'PUT', '/api/me/avatar', {
+      cookie: desk.cookie,
+      body: {
+        expectedVersion: freeSaved.body.avatarVersion,
+        avatar: { ...freeSaved.body.avatar, clothes: 'clothes-graphic', clothesGraphic: 'graphic-pizza' }
+      }
+    });
+    assert.strictEqual(motif.status, 200);
+    assert.strictEqual(motif.body.avatar.clothesGraphic, 'graphic-pizza');
+    // Der Katalog deckt jede Variante der mitgelieferten Avataaars-Bibliothek ab (die Nase hat nur eine Form).
+    {
+      const bundle = require('fs').readFileSync('js/vendor/dicebear-avataaars.js', 'utf8');
+      const parts = [...bundle.matchAll(/(\w+): \{ width: [\d.]+, height: [\d.]+, (?:probability: \d+, )?variants: \{/g)];
+      const library = {};
+      for (const hit of bundle.matchAll(/(\w+): \{ elements: \[/g)) {
+        const part = parts.filter((entry) => entry.index < hit.index).pop();
+        if (part) (library[part[1]] = library[part[1]] || []).push(hit[1]);
+      }
+      assert.deepStrictEqual(
+        Object.keys(library).sort(),
+        ['accessories', 'clothes', 'clothesGraphic', 'eyebrows', 'eyes', 'facialHair', 'mouth', 'nose', 'top']
+      );
+      const used = {};
+      desk.body.catalog.items.forEach((entry) => {
+        Object.keys(entry.render || {}).forEach((key) => {
+          if (!key.endsWith('Variant')) return;
+          const part = key.slice(0, -'Variant'.length);
+          (used[part] = used[part] || new Set()).add(entry.render[key]);
+        });
+      });
+      Object.keys(library).forEach((part) => {
+        if (part === 'nose') return;
+        const missing = library[part].filter((variant) => !(used[part] && used[part].has(variant)));
+        assert.deepStrictEqual(missing, [], 'Im Katalog fehlt aus ' + part + ': ' + missing.join(', '));
+        const unknown = [...used[part]].filter((variant) => !library[part].includes(variant));
+        assert.deepStrictEqual(unknown, [], 'Katalog nennt unbekannte Variante in ' + part + ': ' + unknown.join(', '));
+      });
+    }
+    assert.ok(desk.body.catalog.items.every((entry) => !/Avataaars|Probability|Kanals/.test(entry.name + entry.description)));
+    const noDesk = await call(port, 'POST', '/api/admin/users', { body: { name: 'Pult', unlockKiosk: true } });
+    assert.notStrictEqual(noDesk.status, 200);
+    const opened = await call(port, 'POST', '/api/admin/users', { desk: true, body: { name: 'Pult', unlockKiosk: true } });
+    assert.strictEqual(opened.status, 200);
+    const deskRead = await call(port, 'GET', '/api/me/kiosk', { cookie: desk.cookie });
+    assert.ok(deskRead.body.kioskUnlockedAt);
+    assert.strictEqual(deskRead.body.xp, 50);
+    assert.ok(deskRead.body.catalog.items.some((entry) => entry.slot === 'frame'));
+    assert.ok(deskRead.body.catalog.items.some((entry) => entry.slot === 'costume'));
+    assert.strictEqual(deskRead.body.avatar.title, 'title-none');
+
     const ranked = await call(port, 'POST', '/api/session', {
       body: { name: 'Rang', seedKohle: 0, xp: 1240, prestige: 0 }
     });
@@ -305,6 +387,177 @@ async function call(port, method, path, { cookie, body, admin, desk } = {}) {
     assert.strictEqual(removed.status, 200);
     const gone = await call(port, 'POST', '/api/session/lookup', { body: { name: 'Rang' } });
     assert.strictEqual(gone.body.exists, false);
+
+    // ---------- Kiosk-Verwaltung ----------
+    // Ohne Adminnachweis bleibt sie zu. Der veröffentlichte Abdruck selbst öffnet sie auch nicht.
+    assert.strictEqual((await call(port, 'GET', '/api/admin/kiosk')).status, 403);
+    assert.strictEqual((await call(port, 'GET', '/api/admin/kiosk', { proof: sha('geraten') })).status, 403);
+    assert.strictEqual((await call(port, 'GET', '/api/admin/kiosk', { proof: TEST_KEEP })).status, 403);
+    assert.strictEqual((await call(port, 'GET', '/api/admin/kiosk', { desk: true })).status, 403);
+    assert.strictEqual(
+      (await call(port, 'PUT', '/api/admin/kiosk/top-hoodie', { body: { name: 'Gratis', basePrice: 1 } })).status,
+      403
+    );
+    const board = await call(port, 'GET', '/api/admin/kiosk', { proof: TEST_PROOF });
+    assert.strictEqual(board.status, 200);
+    assert.ok(board.body.items.length > 100);
+    const hoodieBefore = board.body.items.find((entry) => entry.id === 'top-hoodie');
+    assert.strictEqual(hoodieBefore.basePrice, 250);
+    assert.strictEqual(hoodieBefore.priced, true);
+    assert.strictEqual(hoodieBefore.changed, false);
+    assert.strictEqual(board.body.items.find((entry) => entry.id === 'hair-curvy').priced, false);
+
+    const shopper = await call(port, 'POST', '/api/session', {
+      body: { name: 'Kundin', seedKohle: 1000, xp: 1860, prestige: 0 }
+    });
+    const iso = (offsetMs) => new Date(NOW + offsetMs).toISOString();
+    const edited = await call(port, 'PUT', '/api/admin/kiosk/top-hoodie', {
+      proof: TEST_PROOF,
+      body: {
+        name: 'Kuschel-Hoodie',
+        description: 'Neu im Regal.',
+        icon: '🧥',
+        basePrice: 300,
+        isVisible: true,
+        discount: { percent: 20, startsAt: iso(-3600000), endsAt: iso(3600000) }
+      }
+    });
+    assert.strictEqual(edited.status, 200);
+    assert.strictEqual(edited.body.price, 240);
+    assert.strictEqual(edited.body.discountActive, true);
+    assert.strictEqual(edited.body.changed, true);
+    assert.strictEqual(store.config['top-hoodie'].basePrice, 300);
+    const shop = await call(port, 'GET', '/api/me/kiosk', { cookie: shopper.cookie });
+    const hoodieShop = shop.body.catalog.items.find((entry) => entry.id === 'top-hoodie');
+    assert.strictEqual(hoodieShop.name, 'Kuschel-Hoodie');
+    assert.strictEqual(hoodieShop.description, 'Neu im Regal.');
+    assert.strictEqual(hoodieShop.icon, '🧥');
+    assert.strictEqual(hoodieShop.basePrice, 300);
+    assert.strictEqual(hoodieShop.price, 240);
+    assert.strictEqual(hoodieShop.percent, 20);
+    assert.strictEqual(hoodieShop.endsAt, iso(3600000));
+    assert.strictEqual(hoodieShop.version, 2);
+    // Wer noch den alten Preis im Fenster hat, kauft nicht zum alten Preis.
+    const oldPrice = await call(port, 'POST', '/api/kiosk/purchases', {
+      cookie: shopper.cookie,
+      body: { cosmeticId: 'top-hoodie', expectedPrice: 250, catalogVersion: 1, idempotencyKey: 'buy-hoodie-alt' }
+    });
+    assert.strictEqual(oldPrice.status, 409);
+    assert.strictEqual(oldPrice.body.code, 'PRICE_CHANGED');
+    assert.strictEqual(oldPrice.body.offer.price, 240);
+    const newPrice = await call(port, 'POST', '/api/kiosk/purchases', {
+      cookie: shopper.cookie,
+      body: { cosmeticId: 'top-hoodie', expectedPrice: 240, catalogVersion: 2, idempotencyKey: 'buy-hoodie-neu' }
+    });
+    assert.strictEqual(newPrice.status, 200);
+    assert.strictEqual(newPrice.body.account.kohle, 760);
+
+    // Ein Angebot, das erst später beginnt, senkt den Preis noch nicht.
+    const later = await call(port, 'PUT', '/api/admin/kiosk/skin-green', {
+      proof: TEST_PROOF,
+      body: { name: 'Mintgrün', description: 'Frischer Farbwechsel.', basePrice: 120, isVisible: true, discount: { percent: 50, startsAt: iso(3600000), endsAt: iso(7200000) } }
+    });
+    assert.strictEqual(later.body.price, 120);
+    assert.strictEqual(later.body.discountActive, false);
+    assert.strictEqual(later.body.discount.percent, 50);
+    // Dauerhaft und klein: Rundung macht ein Teil nicht kostenlos.
+    const tiny = await call(port, 'PUT', '/api/admin/kiosk/skin-gold', {
+      proof: TEST_PROOF,
+      body: { name: 'Gold', description: 'Glanz und Gloria.', basePrice: 1, isVisible: true, discount: { percent: 99, permanent: true } }
+    });
+    assert.strictEqual(tiny.body.price, 1);
+
+    // Ungültige Eingaben ändern nichts.
+    const bad = async (id, body) => (await call(port, 'PUT', '/api/admin/kiosk/' + id, { proof: TEST_PROOF, body })).body.code;
+    assert.strictEqual(await bad('skin-blue', { name: '', basePrice: 120 }), 'NAME');
+    assert.strictEqual(await bad('skin-blue', { name: 'Blau', basePrice: 0 }), 'PRICE');
+    assert.strictEqual(await bad('skin-blue', { name: 'Blau', basePrice: 120, icon: '<b>' }), 'ICON');
+    assert.strictEqual(await bad('skin-blue', { name: 'Blau', basePrice: 120, discount: { percent: 100, permanent: true } }), 'DISCOUNT');
+    assert.strictEqual(
+      await bad('skin-blue', { name: 'Blau', basePrice: 120, discount: { percent: 10, startsAt: iso(5000), endsAt: iso(1000) } }),
+      'DISCOUNT'
+    );
+    assert.strictEqual(await bad('gibt-es-nicht', { name: 'Nichts' }), 'UNKNOWN');
+    assert.strictEqual(store.config['skin-blue'], undefined);
+    const tidy = await call(port, 'PUT', '/api/admin/kiosk/skin-blue', {
+      proof: TEST_PROOF,
+      body: { name: '<b>Blau</b>', description: 'Ein bisschen außerirdisch.', basePrice: 120, isVisible: true }
+    });
+    assert.ok(!/[<>]/.test(tidy.body.name));
+
+    // Ausblenden: aus dem Regal, nicht kaufbar. Wer es schon besitzt, behält es in der Auswahl.
+    const hidden = await call(port, 'PUT', '/api/admin/kiosk/skin-pink', {
+      proof: TEST_PROOF,
+      body: { name: 'Rosé', description: 'Zart und auffällig.', basePrice: 150, isVisible: false }
+    });
+    assert.strictEqual(hidden.body.isVisible, false);
+    const shopHidden = await call(port, 'GET', '/api/me/kiosk', { cookie: shopper.cookie });
+    assert.ok(!shopHidden.body.catalog.items.some((entry) => entry.id === 'skin-pink'));
+    const buyHidden = await call(port, 'POST', '/api/kiosk/purchases', {
+      cookie: shopper.cookie,
+      body: { cosmeticId: 'skin-pink', expectedPrice: 150, catalogVersion: 2, idempotencyKey: 'buy-pink-aus' }
+    });
+    assert.strictEqual(buyHidden.status, 403);
+    assert.strictEqual(buyHidden.body.code, 'HIDDEN');
+    await call(port, 'PUT', '/api/admin/kiosk/top-hoodie', {
+      proof: TEST_PROOF,
+      body: { name: 'Kuschel-Hoodie', description: 'Neu im Regal.', basePrice: 300, isVisible: false }
+    });
+    const ownerView = await call(port, 'GET', '/api/me/kiosk', { cookie: shopper.cookie });
+    assert.ok(ownerView.body.catalog.items.some((entry) => entry.id === 'top-hoodie'));
+    const strangerView = await call(port, 'GET', '/api/me/kiosk', { cookie: bea.cookie });
+    assert.ok(!strangerView.body.catalog.items.some((entry) => entry.id === 'top-hoodie'));
+    // Kostenloses Teil ausgeblendet: Wer es trägt, sieht es weiter, sonst niemand.
+    await call(port, 'PUT', '/api/admin/kiosk/hair-curvy', {
+      proof: TEST_PROOF,
+      body: { name: 'Lange Wellen', description: '', isVisible: false }
+    });
+    assert.ok((await call(port, 'GET', '/api/me/kiosk', { cookie: desk.cookie })).body.catalog.items.some((entry) => entry.id === 'hair-curvy'));
+    assert.ok(!(await call(port, 'GET', '/api/me/kiosk', { cookie: bea.cookie })).body.catalog.items.some((entry) => entry.id === 'hair-curvy'));
+
+    // Basisteile: Name ja, Preis, Rabatt und Ausblenden nein.
+    const coreEdit = await call(port, 'PUT', '/api/admin/kiosk/skin-natural-01', {
+      proof: TEST_PROOF,
+      body: { name: 'Hell', description: 'Dein natürlicher Look.', basePrice: 50, isVisible: false, discount: { percent: 50, permanent: true } }
+    });
+    assert.strictEqual(coreEdit.status, 200);
+    assert.strictEqual(coreEdit.body.name, 'Hell');
+    assert.strictEqual(coreEdit.body.basePrice, 0);
+    assert.strictEqual(coreEdit.body.isVisible, true);
+    assert.strictEqual(coreEdit.body.discount, null);
+
+    // Zurücksetzen bringt den Auslieferungsstand zurück, die Version zählt weiter.
+    const reset = await call(port, 'DELETE', '/api/admin/kiosk/top-hoodie', { proof: TEST_PROOF });
+    assert.strictEqual(reset.status, 200);
+    assert.strictEqual(reset.body.name, 'Feierabend-Hoodie');
+    assert.strictEqual(reset.body.basePrice, 250);
+    assert.strictEqual(reset.body.isVisible, true);
+    assert.strictEqual(reset.body.changed, false);
+    assert.strictEqual(reset.body.version, 4);
+
+    // Ein fremder Eintrag in der Datenbank bringt weder Fantasiepreise noch Markup in den Kiosk.
+    store.config['frame-gold'] = { rev: 1, basePrice: -5, name: '<script>x</script>', discount: { percent: 500, permanent: true } };
+    store.config['skin-natural-02'] = { rev: 1, basePrice: 999, isVisible: false };
+    const fresh = createKioskService(store, { now: () => NOW });
+    const freshItems = (await fresh.adminCatalog()).items;
+    const frame = freshItems.find((entry) => entry.id === 'frame-gold');
+    assert.strictEqual(frame.basePrice, 300);
+    assert.strictEqual(frame.price, 300);
+    assert.ok(!/[<>]/.test(frame.name));
+    const coreSkin = freshItems.find((entry) => entry.id === 'skin-natural-02');
+    assert.strictEqual(coreSkin.basePrice, 0);
+    assert.strictEqual(coreSkin.isVisible, true);
+
+    // Der Server liest die Abdrücke aus js/security.js. Dort stehen genau zwei, und sie öffnen selbst nichts.
+    {
+      const { readKeepHashes, proofMatches } = require('../server/admin-proof');
+      const keep = readKeepHashes();
+      assert.strictEqual(keep.length, 2);
+      keep.forEach((hash) => assert.strictEqual(proofMatches(hash, keep), false));
+      assert.strictEqual(proofMatches(TEST_PROOF, keep), false);
+      assert.strictEqual(proofMatches(TEST_PROOF, [TEST_KEEP]), true);
+      assert.strictEqual(proofMatches('', [TEST_KEEP]), false);
+    }
 
     console.log('kiosk account checks passed');
   } finally {

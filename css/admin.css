@@ -29,6 +29,24 @@
 .admin-card-head h3, .admin-card-head p { margin:0; }
 .admin-card-head .field-input { width:240px; margin:0; }
 #adminCodeList.admin-code-list { max-height:none; background:transparent; border:none; padding:0; font-family:var(--font-main); line-height:normal; }
+/* Admin › Abzeichen & Codes: Tabelle mit Klartext-Code und „Bearbeiten“ je Zeile. */
+#adminPaneCodes .admin-card-head > div:first-child { flex:1 1 320px; min-width:0; }
+#adminPaneCodes .admin-card-head .admin-test-row { flex-wrap:nowrap; }
+#adminCodeSearch { width:250px; flex-shrink:1; min-width:140px; }
+.ab-scroll { overflow-x:auto; }
+.ab-table { width:100%; min-width:720px; border-collapse:collapse; }
+.ab-table td { border-bottom:1px solid rgba(255,255,255,0.06); vertical-align:middle; }
+.ab-table tbody tr:hover { background:rgba(255,255,255,0.04); }
+.ab-table .ab-num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.ab-table .ab-act { text-align:right; white-space:nowrap; }
+.ab-name { display:flex; align-items:center; gap:8px; font-weight:700; color:var(--cream); }
+.ab-emoji { width:1.6em; text-align:center; flex-shrink:0; }
+.ab-deleted .ab-name > span:nth-child(2) { text-decoration:line-through; opacity:0.6; }
+.ab-code { padding:3px 9px; border-radius:7px; border:1px solid rgba(201,168,76,0.35); background:rgba(201,168,76,0.10); color:#e8c96b; font:700 0.86rem 'Courier New',monospace; letter-spacing:0.04em; cursor:pointer; user-select:text; transition:background .15s, border-color .15s; }
+.ab-code:hover, .ab-code:focus-visible { background:rgba(201,168,76,0.22); border-color:#e8c96b; outline:none; }
+.ab-none { font-size:0.78rem; color:var(--text-muted); font-style:italic; }
+.admin-fold > summary { cursor:pointer; font-weight:800; color:var(--text-light); }
+.admin-fold[open] > summary { margin-bottom:12px; color:var(--cream); }
 .admin-card p, .admin-card .hint { margin:0 0 12px; }
 .admin-card-danger { border-color:rgba(224,85,85,0.45); }
 .admin-gen-row { display:grid; grid-template-columns:1.4fr 0.6fr 0.5fr 1fr 0.7fr auto; gap:10px; align-items:end; }
@@ -43,8 +61,7 @@ body.admin-preview #adminTabBtn,
 body.admin-preview #userMgmtTabBtn,
 body.admin-preview #timelineTabBtn,
 body.admin-preview #umfrageTabBtn,
-body.admin-preview #challengeGear,
-body.admin-preview #adminModePill { display: none !important; }
+body.admin-preview #challengeGear { display: none !important; }
 .admin-header-row { display:flex;align-items:center;justify-content:space-between;margin-bottom:12px; }
 .admin-title { font-family:'Playfair Display',serif;font-size:0.92rem;color:#c9a84c; }
 .admin-close-btn { background:rgba(224,85,85,0.12);border:1.5px solid var(--error);border-radius:7px;color:var(--error);font-size:0.76rem;font-weight:700;padding:4px 10px;cursor:pointer;font-family:var(--font-main);text-transform:uppercase;transition:all .2s; }

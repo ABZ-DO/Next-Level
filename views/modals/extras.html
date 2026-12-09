@@ -1,0 +1,50 @@
+<!-- KIOSK: KAUF BESTÄTIGEN. Liegt hier und nicht im Tab, weil die Kachel dort das Fenster einsperrt. -->
+<div id="kioskBuyModal" class="modal-overlay hidden" data-modal="kioskbuy">
+  <div class="info-modal kiosk-buy-modal" role="dialog" aria-modal="true" aria-labelledby="kioskBuyTitle">
+    <h3 id="kioskBuyTitle">Kaufen</h3>
+    <div id="kioskBuyPreview" class="kiosk-buy-preview"></div>
+    <dl class="kiosk-buy-sum">
+      <div><dt>Preis</dt><dd id="kioskBuyPrice"></dd></div>
+      <div><dt>Dein Kontostand</dt><dd id="kioskBuyHave"></dd></div>
+      <div><dt id="kioskBuyRestLabel">Danach</dt><dd id="kioskBuyRest"></dd></div>
+    </dl>
+    <p id="kioskBuyText" class="kiosk-buy-text"></p>
+    <div class="kiosk-unlock-actions">
+      <button type="button" class="btn btn-ghost" id="kioskBuyCancel" onclick="closeKioskBuy()">Abbrechen</button>
+      <button type="button" class="btn btn-gold" id="kioskBuyConfirm" onclick="confirmKioskBuy()">Kaufen</button>
+    </div>
+  </div>
+</div>
+
+<!-- NEWS-EDITOR (Admin) -->
+<div id="newsEditorModal" class="modal-overlay hidden" data-modal="newseditor">
+  <div class="info-modal extras-modal" role="dialog" aria-modal="true" aria-labelledby="newsEditorTitle">
+    <h3 id="newsEditorTitle">Neue News</h3>
+    <textarea class="field-input" id="newsText" maxlength="500" rows="5" placeholder="Nachricht an alle"></textarea>
+    <div class="extras-actions">
+      <button type="button" class="btn btn-danger btn-sm" id="newsDeleteBtn" onclick="deleteNews()" hidden>Löschen</button>
+      <span class="extras-spacer"></span>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('newsEditorModal')">Abbrechen</button>
+      <button type="button" class="btn btn-gold btn-sm" onclick="saveNews()">Veröffentlichen</button>
+    </div>
+  </div>
+</div>
+
+<!-- ENDSPURT-KACHEL (Admin) -->
+<div id="endspurtEditorModal" class="modal-overlay hidden" data-modal="endspurteditor">
+  <div class="info-modal extras-modal" role="dialog" aria-modal="true" aria-labelledby="endspurtEditorTitle">
+    <h3 id="endspurtEditorTitle">Kachel bearbeiten</h3>
+    <label class="be-field"><span>Titel</span><input class="field-input" id="esTitle" maxlength="80" /></label>
+    <label class="be-field"><span>Beschreibung</span><textarea class="field-input" id="esDesc" maxlength="300" rows="3"></textarea></label>
+    <div class="be-grid">
+      <label class="be-field"><span>XP</span><input class="field-input" id="esXp" type="number" min="0" max="1000" /></label>
+      <label class="be-field"><span>Reihenfolge</span><input class="field-input" id="esOrder" type="number" min="0" max="999" /></label>
+    </div>
+    <div class="extras-actions">
+      <button type="button" class="btn btn-danger btn-sm" id="esDeleteBtn" onclick="deleteEndspurtItem()" hidden>Löschen</button>
+      <span class="extras-spacer"></span>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('endspurtEditorModal')">Abbrechen</button>
+      <button type="button" class="btn btn-gold btn-sm" onclick="saveEndspurtItem()">Speichern</button>
+    </div>
+  </div>
+</div>

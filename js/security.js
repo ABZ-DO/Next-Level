@@ -230,7 +230,12 @@
       'headwearColor',
       'clothes',
       'clothesColor',
+      'clothesGraphic',
       'glasses',
+      'jewelry',
+      'costume',
+      'frame',
+      'title',
       'backgroundColor'
     ];
     const next = {};
@@ -392,20 +397,89 @@
   const ADMIN_HASH = '246e6785c2fec4674ea04ab63bed77f1b220995d9f878b9a5e9b4bf2eb6aec10';
   const SUPER_HASH = '8f2a9499521df7f545a24172694624e9b872d75d24a148118e23d78c0fc9b5b3';
 
+  // Sitzungsmerker: hält den Adminmodus über ein Neuladen im selben Browser-Tab, bis man ihn beendet.
+  // Im Tab liegt nur ein Abdruck des Codes mit Zusatz, hier im Quelltext nur der Abdruck davon.
+  // Ohne den Code lässt sich der Merker also nicht aus dem Quelltext nachbauen.
+  const KEEP_KEY = 'nlAdminKeep';
+  const ADMIN_KEEP = 'b573f908bfe8c4d271337b29f62b66c1d54bef02695c5bba046c3248b3c2b19d';
+  const SUPER_KEEP = 'f414bd454408da43522d8c1f82a9d3e8821a741e70ef1b1783b8abeb7db598d7';
+
+  function keepStore() {
+    try {
+      return root.sessionStorage || null;
+    } catch (e) {
+      return null;
+    }
+  }
+  function rememberAdmin(raw) {
+    try {
+      keepStore()?.setItem(KEEP_KEY, sha256('nl-keep:' + String(raw ?? '')));
+    } catch (e) {
+      /* Ohne Speicher gilt der Adminmodus eben nur bis zum Neuladen. */
+    }
+  }
+  function forgetAdmin() {
+    try {
+      keepStore()?.removeItem(KEEP_KEY);
+    } catch (e) {
+      /* nichts zu tun */
+    }
+  }
+
   function tryAdminCode(raw) {
     const digest = sha256(String(raw ?? ''));
     if (eqHash(digest, SUPER_HASH)) {
       adminLevel = 2;
+      rememberAdmin(raw);
       return 'super';
     }
     if (eqHash(digest, ADMIN_HASH)) {
       adminLevel = 1;
+      rememberAdmin(raw);
       return 'admin';
     }
     return '';
   }
+  /** Nach dem Neuladen: Adminmodus aus dem Sitzungsmerker wiederherstellen. */
+  function restoreAdmin() {
+    let token = '';
+    try {
+      token = keepStore()?.getItem(KEEP_KEY) || '';
+    } catch (e) {
+      token = '';
+    }
+    if (!/^[0-9a-f]{64}$/.test(token)) {
+      if (token) forgetAdmin();
+      return '';
+    }
+    const digest = sha256(token);
+    if (eqHash(digest, SUPER_KEEP)) {
+      adminLevel = 2;
+      return 'super';
+    }
+    if (eqHash(digest, ADMIN_KEEP)) {
+      adminLevel = 1;
+      return 'admin';
+    }
+    forgetAdmin();
+    return '';
+  }
   function lockAdmin() {
     adminLevel = 0;
+    forgetAdmin();
+  }
+  /**
+   * Nachweis für den Kontoserver (Kiosk-Verwaltung): der Sitzungsmerker dieses Tabs.
+   * Der Server prüft ihn gegen dieselben Abdrücke wie restoreAdmin. Ohne Adminmodus bleibt er leer.
+   */
+  function adminProof() {
+    if (adminLevel < 1) return '';
+    try {
+      const token = keepStore()?.getItem(KEEP_KEY) || '';
+      return /^[0-9a-f]{64}$/.test(token) ? token : '';
+    } catch (e) {
+      return '';
+    }
   }
   function isAdmin() {
     return adminLevel >= 1 || _claims.admin === true;
@@ -457,7 +531,9 @@
     sanitizeAvatar,
     validateImport,
     tryAdminCode,
+    restoreAdmin,
     lockAdmin,
+    adminProof,
     isAdmin,
     isSuper,
     currentUid,

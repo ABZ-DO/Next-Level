@@ -131,13 +131,28 @@ async function openAccountSession(pin, nameOverride) {
   return kioskOpening;
 }
 
+function pinAccountName() {
+  if (typeof state !== 'undefined' && state && state.name) return state.name;
+  if (typeof _obName !== 'undefined' && _obName) return _obName;
+  return '';
+}
+
 function showPinMessage(code) {
+  const who = pinAccountName();
   const text =
     code === 'PIN_WRONG'
-      ? 'Der PIN stimmt nicht.'
+      ? who
+        ? 'Der PIN für „' + who + '“ stimmt nicht.'
+        : 'Der PIN stimmt nicht.'
       : code === 'PIN_FORMAT'
         ? 'Der PIN besteht aus 4 bis 8 Ziffern.'
-        : 'Für diesen Nickname ist ein PIN hinterlegt.';
+        : who
+          ? 'Für „' + who + '“ ist ein PIN hinterlegt.'
+          : 'Für diesen Nickname ist ein PIN hinterlegt.';
+  const title = document.getElementById('pinGateTitle');
+  if (title) title.textContent = who ? 'PIN für ' + who : 'PIN';
+  const nameLine = document.getElementById('pinGateName');
+  if (nameLine) nameLine.textContent = who;
   const pinStep = document.getElementById('obStepPin');
   const obErr = document.getElementById('obPinErr');
   if (pinStep && pinStep.classList.contains('active') && obErr) {
@@ -183,6 +198,15 @@ async function saveOnboardingAvatar(avatar) {
   });
   applyKioskAccount(saved);
   return saved;
+}
+
+async function switchLocalNickname() {
+  await kioskApi('/api/session/end', 'POST').catch(() => {});
+  localStorage.removeItem('nlv6');
+  localStorage.removeItem('nlv5');
+  // Anderer Nickname, andere Person: Adminrechte nicht mitgeben.
+  if (window.NLSecurity) NLSecurity.lockAdmin();
+  location.reload();
 }
 
 async function submitAccountPin() {
@@ -243,8 +267,6 @@ function updateKioskTabLabel() {
   const open = isKioskUnlocked();
   const lock = document.getElementById('kioskTabLock');
   if (lock) lock.textContent = open ? '' : ' 🔒';
-  const link = document.getElementById('kohleKioskLink');
-  if (link) link.hidden = !open;
 }
 
 function openKioskFromHeader() {
@@ -304,6 +326,7 @@ function showProfileFace(el, entry) {
     renderAvatar(el, state.avatar);
     return;
   }
+  delete el.dataset.frame;
   if (window.NLSecurity) NLSecurity.fillPic(el, entry && entry.profilePic);
 }
 
@@ -313,7 +336,10 @@ function kioskItem(id) {
 
 function kioskOwns(id) {
   if (!kioskAccount) return false;
-  return kioskAccount.coreIds.includes(id) || kioskAccount.ownedIds.includes(id);
+  if (kioskAccount.coreIds.includes(id) || kioskAccount.ownedIds.includes(id)) return true;
+  // Wie der Server: Teile mit Grundpreis 0 gehören jedem. Sonst ließe sich eine kostenlose Frisur nie speichern.
+  const item = kioskItem(id);
+  return !!(item && Number(item.basePrice) === 0);
 }
 
 function draftDirty() {
@@ -323,20 +349,16 @@ function draftDirty() {
 
 function draftUnowned() {
   if (!kioskDraft) return [];
-  return Object.keys(defaultAvatar()).filter((slot) => {
-    if (slot === 'schemaVersion' || slot === 'assetVersion') return false;
-    return !kioskOwns(kioskDraft[slot]);
-  });
+  // Diese Felder beschreiben das Format und sind keine Teile aus dem Katalog. Der Server überspringt dieselben.
+  const meta = ['schemaVersion', 'assetVersion', 'style', 'styleVersion', 'seed', 'version', 'updatedAt'];
+  return Object.keys(defaultAvatar()).filter((slot) => !meta.includes(slot) && !kioskOwns(kioskDraft[slot]));
 }
 
 function renderKiosk() {
   updateKioskTabLabel();
   const wallet = document.getElementById('kioskKohle');
   if (wallet) wallet.textContent = (kioskAccount ? kioskAccount.kohle : state.kohle || 0).toLocaleString('de-DE');
-  // Gear ausgeblendet lassen: Preisänderungen gehen nur über den Server-Token KIOSK_ADMIN_TOKEN.
-  // Es gibt aktuell keine In-App-Verwaltung, die ohne Token sinnvoll funktioniert.
-  const gear = document.getElementById('kioskGearBtn');
-  if (gear) gear.hidden = true;
+  updateKioskGear();
   const signedOut = document.getElementById('kioskSignedOut');
   const lock = document.getElementById('kioskLock');
   const open = document.getElementById('kioskOpen');
@@ -364,18 +386,56 @@ function renderKiosk() {
     status.textContent = draftDirty() ? 'Anprobe' : 'Gespeichert';
     status.classList.toggle('dirty', draftDirty());
   }
+  const stageTitle = document.getElementById('kioskStageTitle');
+  if (stageTitle) {
+    const titleText = typeof nlTitleText === 'function' ? nlTitleText(kioskDraft.title) : '';
+    stageTitle.textContent = titleText ? (state.name || 'Du') + ' ' + titleText : '';
+  }
   const pending = document.getElementById('kioskPending');
   const missing = draftUnowned().map((slot) => kioskItem(kioskDraft[slot])).filter(Boolean);
   if (pending) {
-    pending.className = 'kiosk-pending';
-    pending.textContent = missing.length
-      ? 'Noch nicht gekauft: ' + missing.map((entry) => entry.name).join(', ')
-      : '';
+    // Was in der Anprobe steckt und noch nicht gekauft ist, lässt sich direkt hier kaufen.
+    pending.textContent = '';
+    if (missing.length) {
+      const lead = document.createElement('div');
+      lead.className = 'kiosk-pending-lead';
+      lead.textContent = 'Zum Speichern fehlt noch der Kauf:';
+      pending.appendChild(lead);
+      missing.forEach((entry) => {
+        const row = document.createElement('div');
+        row.className = 'kiosk-pending-row';
+        const label = document.createElement('span');
+        label.textContent = entry.name;
+        const buy = document.createElement('button');
+        buy.type = 'button';
+        buy.className = 'btn btn-gold btn-sm';
+        buy.textContent = 'Kaufen · ' + entry.price + ' Kohle';
+        buy.addEventListener('click', () => openKioskBuy(entry.id));
+        row.append(label, buy);
+        pending.appendChild(row);
+      });
+    }
   }
   const save = document.getElementById('kioskSaveBtn');
   if (save) save.disabled = kioskBusy || !draftDirty() || missing.length > 0;
+  placeKioskPreview();
   renderKioskFilters();
   renderKioskCards();
+}
+
+/** Die Vorschau bleibt beim Scrollen stehen. Der Abstand nach oben richtet sich nach der Kopfzeile. */
+function placeKioskPreview() {
+  const col = document.getElementById('kioskPreviewCol');
+  if (!col) return;
+  // Kopfzeile und Tableiste kleben beide oben. Auf schmalen Bildschirmen ragt die Tableiste unter der Kopfzeile hervor.
+  let edge = 2;
+  [document.querySelector('header'), document.querySelector('.app-nav')].forEach((bar) => {
+    if (!bar) return;
+    const style = getComputedStyle(bar);
+    if (style.position !== 'sticky' && style.position !== 'fixed') return;
+    edge = Math.max(edge, bar.getBoundingClientRect().height + (parseFloat(style.top) || 0));
+  });
+  col.style.setProperty('--kiosk-top', Math.round(edge) + 14 + 'px');
 }
 
 function renderKioskFilters() {
@@ -420,6 +480,19 @@ function setKioskOwnedOnly(checked) {
   renderKioskCards();
 }
 
+/**
+ * Look mit einem Teil angezogen. Ein Motiv gibt es nur auf dem „Shirt mit Motiv“, das kommt dann gleich mit.
+ * Die Motive von Avataaars sind weiß: Auf einem weißen Shirt wären sie unsichtbar, daher wird es dann marineblau.
+ */
+function kioskLookWith(entry, base) {
+  const look = { ...(base || kioskDraft), [entry.slot]: entry.id };
+  if (entry.slot === 'clothesGraphic' && entry.id !== 'graphic-none') {
+    look.clothes = 'clothes-graphic';
+    if (look.clothesColor === 'top-color-white') look.clothesColor = 'top-color-navy';
+  }
+  return look;
+}
+
 function renderKioskCards() {
   const grid = document.getElementById('kioskGrid');
   if (!grid || !kioskAccount) return;
@@ -433,36 +506,71 @@ function renderKioskCards() {
       card.className = 'kiosk-card' + (owned ? ' owned' : '') + (selected ? ' equipped' : '');
       const preview = document.createElement('div');
       preview.className = 'kiosk-card-preview';
-      renderAvatar(preview, { ...kioskDraft, [entry.slot]: entry.id });
+      if (entry.slot === 'title') {
+        // Titel sieht man nicht am Avatar, daher steht der Text in der Vorschau.
+        preview.classList.add('kiosk-title-preview');
+        const text = typeof nlTitleText === 'function' ? nlTitleText(entry.id) : '';
+        preview.textContent = text ? (state.name || 'Du') + ' ' + text : 'ohne Kiosk-Titel';
+      } else {
+        renderAvatar(preview, kioskLookWith(entry));
+      }
       card.appendChild(preview);
       const name = document.createElement('div');
       name.className = 'kiosk-card-name';
-      name.textContent = entry.name;
+      name.textContent = (entry.icon ? entry.icon + ' ' : '') + entry.name;
       const desc = document.createElement('div');
       desc.className = 'kiosk-card-desc';
-      desc.textContent = entry.description;
+      desc.textContent = entry.description || '';
+      desc.hidden = !entry.description;
       const price = document.createElement('div');
       price.className = 'kiosk-price';
       price.textContent = entry.isCore ? 'Kostenlose Basis' : entry.price === 0 ? 'Frei' : entry.price + ' Kohle';
-      if (entry.percent) price.textContent = '−' + entry.percent + ' % · ' + entry.price + ' Kohle';
+      let until = null;
+      if (owned && !entry.isCore && entry.price > 0) {
+        price.textContent = '✓ Gehört dir';
+        price.classList.add('owned');
+      } else if (entry.percent) {
+        // Sonderangebot: neuer Preis, alter Preis durchgestrichen, Band mit dem Nachlass.
+        price.textContent = '';
+        const now = document.createElement('span');
+        now.className = 'kiosk-price-now';
+        now.textContent = entry.price + ' Kohle';
+        const old = document.createElement('span');
+        old.className = 'kiosk-price-old';
+        old.textContent = entry.basePrice;
+        price.append(now, old);
+        const ribbon = document.createElement('span');
+        ribbon.className = 'kiosk-ribbon';
+        ribbon.textContent = '−' + entry.percent + ' %';
+        card.appendChild(ribbon);
+        if (entry.endsAt) {
+          until = document.createElement('div');
+          until.className = 'kiosk-until';
+          until.textContent = 'Angebot bis ' + kioskWhen(entry.endsAt);
+        }
+      }
+      const actions = document.createElement('div');
+      actions.className = 'kiosk-card-actions';
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = 'btn btn-sm ' + (selected ? 'btn-gold' : 'btn-ghost');
-      button.textContent = selected ? 'In der Anprobe' : 'Anprobieren';
+      button.className = 'btn btn-sm btn-ghost' + (selected ? ' is-on' : '');
+      button.textContent = selected ? 'Angezogen' : 'Anprobieren';
       button.addEventListener('click', () => {
-        kioskDraft[entry.slot] = entry.id;
+        kioskDraft = kioskLookWith(entry);
         renderKiosk();
       });
+      actions.appendChild(button);
       if (!owned && entry.price > 0) {
         const buy = document.createElement('button');
         buy.type = 'button';
         buy.className = 'btn btn-gold btn-sm';
         buy.textContent = 'Kaufen';
         buy.addEventListener('click', () => openKioskBuy(entry.id));
-        card.append(preview, name, desc, price, button, buy);
-      } else {
-        card.append(preview, name, desc, price, button);
+        actions.appendChild(buy);
       }
+      card.append(preview, name, desc, price);
+      if (until) card.appendChild(until);
+      card.appendChild(actions);
       grid.appendChild(card);
     });
 }
@@ -477,11 +585,13 @@ async function saveKioskAvatar() {
   kioskBusy = true;
   renderKiosk();
   try {
+    const titleBefore = (kioskAccount.avatar && kioskAccount.avatar.title) || '';
     const data = await kioskApi('/api/me/avatar', 'PUT', {
       expectedVersion: kioskAccount.avatarVersion,
       avatar: kioskDraft
     });
     applyKioskAccount(data);
+    if (typeof nlAfterAvatarSave === 'function') nlAfterAvatarSave(titleBefore, (data.avatar && data.avatar.title) || '');
     showToast('Avatar gespeichert.');
   } catch (error) {
     showToast(
@@ -503,20 +613,46 @@ function openKioskBuy(id) {
   const text = document.getElementById('kioskBuyText');
   const preview = document.getElementById('kioskBuyPreview');
   const confirm = document.getElementById('kioskBuyConfirm');
+  const short = item.price - kioskAccount.kohle;
+  const fmt = (value) => Number(value).toLocaleString('de-DE') + ' Kohle';
+  const set = (id, value) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = value;
+  };
   if (title) title.textContent = item.name;
+  set('kioskBuyPrice', fmt(item.price));
+  set('kioskBuyHave', fmt(kioskAccount.kohle));
+  set('kioskBuyRestLabel', short > 0 ? 'Es fehlen' : 'Danach');
+  set('kioskBuyRest', fmt(short > 0 ? short : kioskAccount.kohle - item.price));
   if (text) {
     text.textContent =
-      'Preis ' + item.price + ' Kohle. Kontostand ' + kioskAccount.kohle + ' Kohle, danach ' +
-      Math.max(0, kioskAccount.kohle - item.price) + ' Kohle.';
+      short > 0
+        ? 'Dafür reicht deine Kohle noch nicht. Kohle bekommst du mit jedem Code, jeder Challenge und der ABZ-Box.'
+        : 'Nach dem Kauf gehört dir das Teil für immer. Anziehen und speichern kannst du es danach.';
+    text.classList.toggle('short', short > 0);
   }
-  if (preview) renderAvatar(preview, { ...kioskDraft, [item.slot]: item.id });
+  if (preview) {
+    preview.classList.toggle('kiosk-title-preview', item.slot === 'title');
+    if (item.slot === 'title') {
+      delete preview.dataset.frame;
+      const titleText = typeof nlTitleText === 'function' ? nlTitleText(item.id) : '';
+      preview.textContent = (state.name || 'Du') + ' ' + titleText;
+    } else {
+      renderAvatar(preview, kioskLookWith(item));
+    }
+  }
   if (confirm) {
-    confirm.disabled = kioskAccount.kohle < item.price;
-    confirm.textContent = 'Für ' + item.price + ' Kohle kaufen';
+    confirm.disabled = short > 0;
+    confirm.textContent = short > 0 ? 'Zu wenig Kohle' : 'Für ' + item.price + ' Kohle kaufen';
   }
   const modal = document.getElementById('kioskBuyModal');
-  if (modal) modal.classList.remove('hidden');
-  if (confirm && !confirm.disabled) confirm.focus();
+  if (modal) {
+    // Das Fenster muss direkt am Body hängen, sonst sperrt eine Kachel mit Weichzeichner es ein.
+    if (modal.parentElement !== document.body) document.body.appendChild(modal);
+    modal.classList.remove('hidden');
+  }
+  const focusOn = confirm && !confirm.disabled ? confirm : document.getElementById('kioskBuyCancel');
+  if (focusOn) focusOn.focus();
 }
 
 function closeKioskBuy() {
@@ -527,10 +663,16 @@ function closeKioskBuy() {
 async function confirmKioskBuy() {
   const item = kioskItem(kioskBuyId);
   const confirm = document.getElementById('kioskBuyConfirm');
-  if (!item || kioskBusy) return;
+  if (!item || kioskBusy || !kioskAccount) return;
+  if (kioskAccount.kohle < item.price) {
+    showToast('Dafür reicht die Kohle nicht.');
+    return;
+  }
   kioskBusy = true;
   if (confirm) confirm.disabled = true;
   const previous = kioskAccount.kohle;
+  // Die Anprobe überlebt den Kauf. Ohne das setzt der neue Kontostand sie auf den gespeicherten Avatar zurück.
+  const draftBefore = cloneAvatar(kioskDraft);
   try {
     const result = await kioskApi('/api/kiosk/purchases', 'POST', {
       cosmeticId: item.id,
@@ -539,18 +681,20 @@ async function confirmKioskBuy() {
       idempotencyKey: 'buy-' + item.id + '-' + Date.now()
     });
     if (result.account) applyKioskAccount({ ...kioskAccount, ...result.account, catalog: kioskAccount.catalog });
+    kioskDraft = draftBefore;
     // Erfolgreicher Neukauf: ausgegebene Kohle und ownedCosmetics im lokalen State nachführen
     if (!result.alreadyOwned) {
       const paid = Number(item.price) || 0;
       state.totalKohleSpent = (state.totalKohleSpent || 0) + paid;
       if (!Array.isArray(state.ownedCosmetics)) state.ownedCosmetics = [];
       if (!state.ownedCosmetics.includes(item.id)) state.ownedCosmetics.push(item.id);
+      if (typeof nlAfterPurchase === 'function') nlAfterPurchase(item, paid);
       if (typeof saveState === 'function') saveState();
       if (typeof checkAchievements === 'function') {
         const newAchs = checkAchievements();
-        if (Array.isArray(newAchs) && newAchs.length && typeof _modalQueue !== 'undefined') {
-          newAchs.forEach((ach) => _modalQueue.push({ type: 'achievement', achievement: ach }));
-          if (typeof processModalQueue === 'function') processModalQueue();
+        if (Array.isArray(newAchs) && newAchs.length && typeof scheduleModals === 'function') {
+          if (typeof saveState === 'function') saveState();
+          scheduleModals([], newAchs);
         }
       }
       if (typeof window.firebaseUploadScore === 'function') {
@@ -558,7 +702,9 @@ async function confirmKioskBuy() {
       }
     }
     closeKioskBuy();
-    showToast(result.alreadyOwned ? 'Bereits in deinem Besitz.' : item.name + ' gekauft.');
+    // Gekauftes gleich in die Anprobe legen: Wer kauft, will das Teil tragen.
+    if (kioskDraft && kioskOwns(item.id)) kioskDraft[item.slot] = item.id;
+    showToast(result.alreadyOwned ? 'Bereits in deinem Besitz.' : item.name + ' gekauft. Jetzt „Avatar speichern“.');
   } catch (error) {
     if (kioskAccount) kioskAccount.kohle = previous;
     if (error.code === 'PRICE_CHANGED' && error.offer) {
@@ -577,9 +723,405 @@ async function confirmKioskBuy() {
   }
 }
 
-function toggleKioskAdmin() {
-  if (!(window.NLSecurity && NLSecurity.isAdmin())) return;
-  showToast('Preisänderungen brauchen das Server-Geheimnis KIOSK_ADMIN_TOKEN. Das Oberflächenpasswort ändert das Konto nicht.');
+/** Datum und Uhrzeit für Angebote, z. B. „24.12., 18:00“. */
+function kioskWhen(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const sameYear = date.getFullYear() === new Date().getFullYear();
+  return date.toLocaleString('de-DE', {
+    day: '2-digit',
+    month: '2-digit',
+    ...(sameYear ? {} : { year: 'numeric' }),
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
+
+/* ============================== Kiosk-Verwaltung (Admin) ============================== */
+/*
+ * Zahnrad im Kiosk. Name, Beschreibung, Icon, Preis, Sichtbarkeit und Sonderangebot je Cosmetic.
+ * Gespeichert wird über den Kontoserver. Der prüft den Adminmodus selbst (Sitzungsmerker aus js/security.js)
+ * und rechnet Preise allein aus, die Oberfläche zeigt nur an.
+ */
+let kioskAdminItems = [];
+let kioskAdminCategories = [];
+let kioskAdminId = '';
+let kioskAdminBusy = false;
+
+function kioskAdminAllowed() {
+  if (!(window.NLSecurity && NLSecurity.isAdmin())) return false;
+  return typeof nlAdminView === 'function' ? nlAdminView() : true;
+}
+
+/** Zahnrad nur in der Adminansicht. Wer sie verlässt, sieht auch das offene Verwaltungsfenster nicht weiter. */
+function updateKioskGear() {
+  const allowed = kioskAdminAllowed();
+  const gear = document.getElementById('kioskGearBtn');
+  if (gear) gear.hidden = !allowed;
+  if (!allowed) {
+    const modal = document.getElementById('kioskAdminModal');
+    if (modal && !modal.classList.contains('hidden')) modal.classList.add('hidden');
+    kioskAdminItems = [];
+    kioskAdminId = '';
+  }
+}
+
+async function kioskAdminApi(path, method, body) {
+  const proof = window.NLSecurity && typeof NLSecurity.adminProof === 'function' ? NLSecurity.adminProof() : '';
+  const response = await fetch(path, {
+    method,
+    headers: { ...kioskHeaders(), 'x-nl-admin-proof': proof },
+    credentials: 'same-origin',
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(data.code || 'ERROR');
+    error.code = data.code || 'ERROR';
+    throw error;
+  }
+  return data;
+}
+
+function kioskAdminError(error) {
+  const code = error && error.code;
+  if (code === 'ADMIN') return 'Der Kontoserver erkennt den Adminmodus nicht. Bitte den Admin-Code neu eingeben.';
+  if (code === 'NAME') return 'Der Name fehlt.';
+  if (code === 'PRICE') return 'Der Preis muss zwischen 1 und 100.000 Kohle liegen.';
+  if (code === 'DISCOUNT') return 'Der Rabatt braucht 1 bis 99 % und ein Ende nach dem Beginn.';
+  if (code === 'ICON') return 'Als Icon geht nur ein Emoji.';
+  if (code === 'RTDB') return 'Die Datenbank hat die Änderung nicht angenommen.';
+  if (code === 'NOT_FOUND') return 'Der Kontoserver kennt die Kiosk-Verwaltung noch nicht. Bitte den Server neu starten.';
+  return 'Der Kontoserver ist nicht erreichbar.';
+}
+
+function kioskAdminItem(id) {
+  return kioskAdminItems.find((entry) => entry.id === id) || null;
+}
+
+async function openKioskAdmin() {
+  if (!kioskAdminAllowed()) return;
+  const modal = document.getElementById('kioskAdminModal');
+  const list = document.getElementById('kioskAdminList');
+  const form = document.getElementById('kioskAdminForm');
+  if (!modal || !list || !form) return;
+  // Das Fenster muss direkt am Body hängen, sonst sperrt eine Kachel mit Weichzeichner es ein.
+  if (modal.parentElement !== document.body) document.body.appendChild(modal);
+  modal.classList.remove('hidden');
+  if (!kioskAdminItems.length) {
+    list.innerHTML = '<p class="hint">Lädt …</p>';
+    form.innerHTML = '<p class="hint">Wähle links ein Cosmetic.</p>';
+  }
+  try {
+    const data = await kioskAdminApi('/api/admin/kiosk', 'GET');
+    kioskAdminItems = Array.isArray(data.items) ? data.items : [];
+    kioskAdminCategories = Array.isArray(data.categories) ? data.categories : [];
+    const select = document.getElementById('kioskAdminCategory');
+    if (select && select.options.length <= 1) {
+      kioskAdminCategories.forEach((category) => {
+        const option = document.createElement('option');
+        option.value = category.id;
+        option.textContent = category.label;
+        select.appendChild(option);
+      });
+    }
+    renderKioskAdminList();
+    renderKioskAdminForm();
+  } catch (error) {
+    kioskAdminItems = [];
+    list.innerHTML = '';
+    const count = document.getElementById('kioskAdminCount');
+    if (count) count.textContent = '';
+    form.textContent = '';
+    const note = document.createElement('p');
+    note.className = 'hint';
+    note.textContent = kioskAdminError(error);
+    form.appendChild(note);
+  }
+}
+
+function closeKioskAdmin() {
+  if (kioskAdminDirty() && !window.confirm('Ungespeicherte Änderungen verwerfen?')) return;
+  if (typeof closeModal === 'function') closeModal('kioskAdminModal');
+}
+
+function kioskAdminFiltered() {
+  const query = (document.getElementById('kioskAdminSearch')?.value || '').trim().toLowerCase();
+  const category = document.getElementById('kioskAdminCategory')?.value || '';
+  const status = document.getElementById('kioskAdminStatus')?.value || '';
+  return kioskAdminItems.filter((item) => {
+    if (category && item.category !== category) return false;
+    if (status === 'priced' && !item.priced) return false;
+    if (status === 'sale' && !item.discount) return false;
+    if (status === 'hidden' && item.isVisible) return false;
+    if (status === 'changed' && !item.changed) return false;
+    if (!query) return true;
+    return [item.name, item.description, item.id, item.defaults && item.defaults.name].join(' ').toLowerCase().includes(query);
+  });
+}
+
+function renderKioskAdminList() {
+  const list = document.getElementById('kioskAdminList');
+  if (!list) return;
+  const esc = NLSecurity.esc;
+  const items = kioskAdminFiltered();
+  const count = document.getElementById('kioskAdminCount');
+  if (count) count.textContent = items.length + ' von ' + kioskAdminItems.length + ' Cosmetics';
+  const row = (item) => {
+    const price = item.isCore ? 'Basis' : item.priced ? item.price + ' K' : 'frei';
+    return (
+      `<button type="button" class="be-item${item.id === kioskAdminId ? ' active' : ''}${item.isVisible ? '' : ' ka-off'}" data-id="${esc(item.id)}" onclick="editKioskAdminItem(this.dataset.id)">` +
+      `<span class="be-name">${esc((item.icon ? item.icon + ' ' : '') + item.name)}</span>` +
+      (item.discount ? `<span class="be-tag${item.discountActive ? ' ka-sale' : ''}">${item.discountActive ? '−' + item.discount.percent + ' %' : 'Rabatt ruht'}</span>` : '') +
+      (item.isVisible ? '' : '<span class="be-tag off">aus</span>') +
+      `<span class="ka-price${item.priced ? '' : ' free'}">${esc(price)}</span>` +
+      `</button>`
+    );
+  };
+  const html = kioskAdminCategories
+    .map((category) => {
+      const rows = items.filter((item) => item.category === category.id);
+      return rows.length ? `<div class="be-sep">${esc(category.label)}</div>` + rows.map(row).join('') : '';
+    })
+    .join('');
+  list.innerHTML = html || '<p class="hint">Kein Cosmetic passt zu dieser Auswahl.</p>';
+}
+
+/** Das Formular gilt als bearbeitet, sobald ein Feld vom zuletzt gezeichneten Stand abweicht. */
+function kioskAdminDirty() {
+  const form = document.getElementById('kioskAdminForm');
+  if (!form) return false;
+  return [...form.querySelectorAll('[data-orig]')].some((field) => {
+    const now = field.type === 'checkbox' ? String(field.checked) : field.value;
+    return now !== field.getAttribute('data-orig');
+  });
+}
+
+function editKioskAdminItem(id) {
+  if (id !== kioskAdminId && kioskAdminDirty() && !window.confirm('Ungespeicherte Änderungen verwerfen?')) return;
+  kioskAdminId = id;
+  renderKioskAdminList();
+  renderKioskAdminForm();
+}
+
+/** ISO-Zeit in das Format, das ein datetime-local-Feld erwartet (Ortszeit). */
+function kioskAdminLocal(value) {
+  const date = value instanceof Date ? value : new Date(value);
+  if (!value || Number.isNaN(date.getTime())) return '';
+  const pad = (number) => String(number).padStart(2, '0');
+  return (
+    date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) + 'T' + pad(date.getHours()) + ':' + pad(date.getMinutes())
+  );
+}
+
+function renderKioskAdminForm() {
+  const form = document.getElementById('kioskAdminForm');
+  if (!form) return;
+  const item = kioskAdminItem(kioskAdminId);
+  if (!item) {
+    form.innerHTML =
+      '<p class="hint">Wähle links ein Cosmetic. Hier änderst du Name, Beschreibung, Icon und Preis, blendest Teile aus und legst Sonderangebote mit Zeitraum fest.</p>';
+    return;
+  }
+  const esc = NLSecurity.esc;
+  const orig = (value) => ` data-orig="${esc(value)}"`;
+  const category = kioskAdminCategories.find((entry) => entry.id === item.category);
+  const group = category ? category.groups.find((entry) => entry.slot === item.slot) : null;
+  const groupLabel = category && group && category.groups.length > 1 && group.label !== category.label ? group.label : '';
+  const where = [category && category.label, groupLabel, item.isCore ? 'Basisteil' : '']
+    .filter(Boolean)
+    .join(' · ');
+  const sale = item.discount || null;
+  const from = sale && !sale.permanent ? kioskAdminLocal(sale.startsAt) : '';
+  const to = sale && !sale.permanent ? kioskAdminLocal(sale.endsAt) : '';
+  let priceHint = 'Auslieferungsstand: ' + item.defaults.basePrice + ' Kohle.';
+  if (item.isCore) priceHint = 'Basisteile gehören allen. Preis, Sonderangebot und Ausblenden gibt es dafür nicht.';
+  else if (!item.priced) priceHint = 'Dieses Teil ist kostenlos. Es lässt sich umbenennen und ausblenden, aber nicht bepreisen.';
+  form.innerHTML =
+    `<div class="ka-head"><div class="ka-preview" id="kioskAdminPreview"></div><div><h4>${esc(item.name)}</h4><p class="hint">${esc(where)}</p></div></div>` +
+    `<div class="be-grid">` +
+    `<label class="be-field be-small"><span>Icon</span><input class="field-input" id="kaIcon" maxlength="8" placeholder="—" title="Ein Emoji, das vor dem Namen steht. Leer lassen geht auch." value="${esc(item.icon)}"${orig(item.icon)} /></label>` +
+    `<label class="be-field"><span>Name</span><input class="field-input" id="kaName" maxlength="60" value="${esc(item.name)}"${orig(item.name)} /></label>` +
+    `</div>` +
+    `<label class="be-field"><span>Beschreibung</span><textarea class="field-input" id="kaDesc" maxlength="160" rows="2"${orig(item.description)}>${esc(item.description)}</textarea></label>` +
+    (item.slot === 'title' ? '<p class="hint">Der Name gilt für das Regal. Der Titel neben dem Nickname bleibt, wie er hinterlegt ist.</p>' : '') +
+    `<label class="be-field"><span>Preis in Kohle</span><input class="field-input" id="kaPrice" type="number" min="1" max="100000" step="1" value="${item.priced ? item.basePrice : ''}"${orig(item.priced ? item.basePrice : '')} ${item.priced ? '' : 'disabled placeholder="kostenlos"'} oninput="updateKioskAdminSale()" /></label>` +
+    `<p class="hint">${esc(priceHint)}</p>` +
+    `<label class="be-check"><input type="checkbox" id="kaVisible" ${item.isVisible ? 'checked' : ''}${orig(String(!!item.isVisible))} ${item.isCore ? 'disabled' : ''} /> Im Kiosk anzeigen. Ausgeblendete Teile sieht nur, wer sie schon besitzt oder trägt.</label>` +
+    (item.priced
+      ? `<div class="ka-box"><h5>Sonderangebot</h5>` +
+        `<div class="be-grid ka-sale-row">` +
+        `<label class="be-field ka-percent"><span>Rabatt in %</span><input class="field-input" id="kaPercent" type="number" min="1" max="99" step="1" placeholder="keiner" value="${sale ? sale.percent : ''}"${orig(sale ? sale.percent : '')} oninput="updateKioskAdminSale(true)" /></label>` +
+        `<label class="be-field"><span>Von</span><input class="field-input" id="kaFrom" type="datetime-local" value="${from}"${orig(from)} oninput="updateKioskAdminSale()" /></label>` +
+        `<label class="be-field"><span>Bis</span><input class="field-input" id="kaTo" type="datetime-local" value="${to}"${orig(to)} oninput="updateKioskAdminSale()" /></label>` +
+        `</div>` +
+        `<label class="be-check"><input type="checkbox" id="kaPermanent" ${sale && sale.permanent ? 'checked' : ''}${orig(String(!!(sale && sale.permanent)))} onchange="updateKioskAdminSale(true)" /> Dauerhaft, ohne Enddatum</label>` +
+        `<p class="ka-state" id="kaSaleState"></p></div>`
+      : '') +
+    `<div class="be-actions">` +
+    `<button type="button" class="btn btn-gold btn-sm" id="kaSave" onclick="saveKioskAdminItem()">Speichern</button>` +
+    (item.priced && sale ? `<button type="button" class="btn btn-ghost btn-sm" onclick="removeKioskAdminSale()">Sonderangebot beenden</button>` : '') +
+    (item.changed ? `<button type="button" class="btn btn-ghost btn-sm" onclick="resetKioskAdminItem()">Auf Auslieferungsstand</button>` : '') +
+    `</div>`;
+  const preview = document.getElementById('kioskAdminPreview');
+  if (preview) {
+    if (item.slot === 'title') {
+      preview.classList.add('ka-title');
+      const text = typeof nlTitleText === 'function' ? nlTitleText(item.id) : '';
+      preview.textContent = text ? ((state && state.name) || 'Du') + ' ' + text : 'ohne Kiosk-Titel';
+    } else if (typeof renderAvatar === 'function') {
+      const base = kioskDraft || Object.assign(defaultAvatar(), (state && state.avatar) || {});
+      renderAvatar(preview, kioskLookWith(item, base));
+    }
+  }
+  updateKioskAdminSale();
+}
+
+/**
+ * Liest das Sonderangebot aus dem Formular und zeigt, was daraus wird.
+ * Rückgabe: { ok, discount, message }. discount ist null, wenn kein Rabatt eingetragen ist.
+ */
+function updateKioskAdminSale(prefill) {
+  const note = document.getElementById('kaSaleState');
+  const percentField = document.getElementById('kaPercent');
+  if (!percentField) return { ok: true, discount: null, message: '' };
+  const permanent = !!document.getElementById('kaPermanent')?.checked;
+  const fromField = document.getElementById('kaFrom');
+  const toField = document.getElementById('kaTo');
+  const raw = percentField.value.trim();
+  const percent = Math.trunc(Number(raw));
+  const base = Math.trunc(Number(document.getElementById('kaPrice')?.value));
+  const show = (ok, message, tone, discount) => {
+    if (note) {
+      note.textContent = message;
+      note.classList.toggle('on', tone === 'on');
+      note.classList.toggle('bad', tone === 'bad');
+    }
+    return { ok, discount: discount || null, message };
+  };
+  if (fromField) fromField.disabled = permanent || !raw;
+  if (toField) toField.disabled = permanent || !raw;
+  if (!raw) return show(true, 'Kein Sonderangebot. Es gilt der Preis oben.', '');
+  if (!(percent >= 1 && percent <= 99) || String(percent) !== raw) {
+    return show(false, 'Der Rabatt muss eine ganze Zahl zwischen 1 und 99 sein.', 'bad');
+  }
+  const priceOk = base >= 1 && base <= 100000;
+  // Gleiche Rechnung wie der Kontoserver: kaufmännisch gerundet, nie unter 1 Kohle.
+  const reduced = priceOk ? Math.max(1, Math.floor((base * (100 - percent) + 50) / 100)) : 0;
+  const deal = priceOk ? reduced + ' statt ' + base + ' Kohle' : percent + ' % Nachlass';
+  if (permanent) return show(true, 'Dauerhaft: ' + deal + '.', 'on', { percent, permanent: true });
+  if (prefill && fromField && toField && !fromField.value && !toField.value) {
+    // Vorschlag: ab jetzt, eine Woche lang.
+    const start = new Date();
+    start.setSeconds(0, 0);
+    fromField.value = kioskAdminLocal(start);
+    toField.value = kioskAdminLocal(new Date(start.getTime() + 7 * 86400000));
+  }
+  const start = fromField && fromField.value ? new Date(fromField.value) : null;
+  const end = toField && toField.value ? new Date(toField.value) : null;
+  if (!start || !end || Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+    return show(false, 'Bitte Beginn und Ende eintragen oder „Dauerhaft“ anhaken.', 'bad');
+  }
+  if (end <= start) return show(false, 'Das Ende muss nach dem Beginn liegen.', 'bad');
+  const discount = { percent, permanent: false, startsAt: start.toISOString(), endsAt: end.toISOString() };
+  const now = Date.now();
+  if (now >= end.getTime()) return show(true, 'Dieser Zeitraum ist vorbei. Der Rabatt gilt nicht mehr.', 'bad', discount);
+  if (now < start.getTime()) {
+    return show(true, 'Geplant: ' + deal + ', von ' + kioskWhen(start) + ' bis ' + kioskWhen(end) + '.', '', discount);
+  }
+  return show(true, 'Läuft gerade: ' + deal + ', bis ' + kioskWhen(end) + '.', 'on', discount);
+}
+
+function kioskAdminApply(saved) {
+  const index = kioskAdminItems.findIndex((entry) => entry.id === saved.id);
+  if (index >= 0) kioskAdminItems[index] = saved;
+  renderKioskAdminList();
+  renderKioskAdminForm();
+  kioskRefreshCatalog();
+}
+
+/** Nach einer Änderung in der Verwaltung: das eigene Regal neu laden, die Anprobe bleibt. */
+function kioskRefreshCatalog() {
+  if (!kioskAccount) return;
+  const draft = kioskDraft ? cloneAvatar(kioskDraft) : null;
+  kioskApi('/api/me/kiosk', 'GET')
+    .then((data) => {
+      applyKioskAccount(data);
+      if (draft) {
+        kioskDraft = draft;
+        renderKiosk();
+      }
+    })
+    .catch(() => {});
+}
+
+async function saveKioskAdminItem() {
+  const item = kioskAdminItem(kioskAdminId);
+  if (!item || kioskAdminBusy || !kioskAdminAllowed()) return;
+  const value = (id) => (document.getElementById(id)?.value || '').trim();
+  const body = {
+    name: value('kaName'),
+    description: value('kaDesc'),
+    icon: value('kaIcon'),
+    isVisible: item.isCore ? true : !!document.getElementById('kaVisible')?.checked
+  };
+  if (!body.name) {
+    showToast('Der Name fehlt.');
+    document.getElementById('kaName')?.focus();
+    return;
+  }
+  if (item.priced) {
+    const price = Number(value('kaPrice'));
+    if (!Number.isInteger(price) || price < 1 || price > 100000) {
+      showToast('Der Preis muss eine ganze Zahl zwischen 1 und 100.000 sein.');
+      document.getElementById('kaPrice')?.focus();
+      return;
+    }
+    body.basePrice = price;
+    const sale = updateKioskAdminSale();
+    if (!sale.ok) {
+      showToast(sale.message);
+      return;
+    }
+    body.discount = sale.discount;
+  }
+  kioskAdminBusy = true;
+  const button = document.getElementById('kaSave');
+  if (button) button.disabled = true;
+  try {
+    const saved = await kioskAdminApi('/api/admin/kiosk/' + encodeURIComponent(item.id), 'PUT', body);
+    kioskAdminApply(saved);
+    showToast('Gespeichert. Gilt ab sofort für alle.');
+  } catch (error) {
+    showToast(kioskAdminError(error));
+    if (button) button.disabled = false;
+  } finally {
+    kioskAdminBusy = false;
+  }
+}
+
+function removeKioskAdminSale() {
+  const percent = document.getElementById('kaPercent');
+  if (!percent) return;
+  percent.value = '';
+  updateKioskAdminSale();
+  saveKioskAdminItem();
+}
+
+async function resetKioskAdminItem() {
+  const item = kioskAdminItem(kioskAdminId);
+  if (!item || kioskAdminBusy || !kioskAdminAllowed()) return;
+  if (!window.confirm('„' + item.name + '“ auf den Auslieferungsstand zurücksetzen?\n\nName, Beschreibung, Icon, Preis, Sichtbarkeit und Sonderangebot gehen zurück.')) return;
+  kioskAdminBusy = true;
+  try {
+    const saved = await kioskAdminApi('/api/admin/kiosk/' + encodeURIComponent(item.id), 'DELETE');
+    kioskAdminApply(saved);
+    showToast('Zurückgesetzt.');
+  } catch (error) {
+    showToast(kioskAdminError(error));
+  } finally {
+    kioskAdminBusy = false;
+  }
 }
 
 window.kioskNoteKohle = function (amount) {
@@ -609,6 +1151,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') closeKioskBuy();
   });
+  window.addEventListener('resize', placeKioskPreview);
 });
 
 const SETTINGS_HAIR = {

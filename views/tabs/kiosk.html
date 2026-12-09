@@ -6,8 +6,8 @@
       <p class="kiosk-lead">Gib Kohle für Cosmetics aus und gestalte deinen Avatar.</p>
     </div>
     <div class="kiosk-head-actions">
-      <div class="kiosk-wallet">🪨 <strong id="kioskKohle">0</strong></div>
-      <button type="button" class="kiosk-gear" id="kioskGearBtn" onclick="toggleKioskAdmin()" title="Kiosk verwalten" hidden>⚙️</button>
+      <div class="kiosk-wallet" title="Deine Kohle"><img class="kohle-icon" src="assets/icons/cole_icon-128.png" alt="Kohle" /> <strong id="kioskKohle">0</strong></div>
+      <button type="button" class="kiosk-gear" id="kioskGearBtn" onclick="openKioskAdmin()" title="Kiosk verwalten" aria-label="Kiosk verwalten" hidden>⚙️</button>
     </div>
   </div>
 
@@ -30,14 +30,19 @@
 
   <div id="kioskOpen" hidden>
     <div class="kiosk-workspace">
-      <aside class="kiosk-preview-col">
+      <aside class="kiosk-preview-col" id="kioskPreviewCol">
         <div class="kiosk-preview-top"><h2>Dein Avatar</h2><span class="kiosk-status" id="kioskPreviewStatus">Gespeichert</span></div>
-        <div class="kiosk-stage-preview" id="kioskStagePreview"></div>
-        <p class="kiosk-stage-note" id="kioskStageNote">Anprobieren ändert nur die Vorschau.</p>
-        <div id="kioskPending"></div>
-        <div class="kiosk-preview-actions">
-          <button type="button" class="btn btn-gold" id="kioskSaveBtn" onclick="saveKioskAvatar()">Avatar speichern</button>
-          <button type="button" class="btn btn-ghost" id="kioskResetBtn" onclick="resetKioskDraft()">Zurücksetzen</button>
+        <div class="kiosk-stage-wrap">
+          <div class="kiosk-stage-preview" id="kioskStagePreview"></div>
+        </div>
+        <div class="kiosk-preview-body">
+          <div class="kiosk-stage-title" id="kioskStageTitle"></div>
+          <p class="kiosk-stage-note" id="kioskStageNote">Anprobieren ändert nur die Vorschau. Gekaufte Teile behältst du für immer.</p>
+          <div id="kioskPending" class="kiosk-pending"></div>
+          <div class="kiosk-preview-actions">
+            <button type="button" class="btn btn-gold" id="kioskSaveBtn" onclick="saveKioskAvatar()">Avatar speichern</button>
+            <button type="button" class="btn btn-ghost" id="kioskResetBtn" onclick="resetKioskDraft()">Zurücksetzen</button>
+          </div>
         </div>
       </aside>
       <section aria-label="Cosmetics">
@@ -50,18 +55,6 @@
         <div class="kiosk-filters" id="kioskSubfilters"></div>
         <div class="kiosk-grid" id="kioskGrid"></div>
       </section>
-    </div>
-  </div>
-</div>
-
-<div id="kioskBuyModal" class="modal-overlay hidden" data-modal="kioskbuy">
-  <div class="info-modal" role="dialog" aria-modal="true" aria-labelledby="kioskBuyTitle">
-    <h3 id="kioskBuyTitle">Kaufen</h3>
-    <div id="kioskBuyPreview" class="kiosk-buy-preview"></div>
-    <p id="kioskBuyText"></p>
-    <div class="kiosk-unlock-actions">
-      <button type="button" class="btn btn-ghost" id="kioskBuyCancel" onclick="closeKioskBuy()">Abbrechen</button>
-      <button type="button" class="btn btn-gold" id="kioskBuyConfirm" onclick="confirmKioskBuy()">Kaufen</button>
     </div>
   </div>
 </div>

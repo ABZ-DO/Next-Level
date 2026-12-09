@@ -113,10 +113,38 @@ function challengeById(id) {
   return challengePool.find((entry) => entry.id === id) || null;
 }
 
+/*
+ * „Auch mobil möglich“: Nur mit diesem Haken bekommt eine Challenge, wer heute „Mobil“ wählt.
+ * Die Wortliste unten erkennt Aufgaben, die nach Anwesenheit klingen (Licht, Spülmaschine, Kicker …).
+ * Sie entscheidet nichts allein: Sie warnt im Formular und markiert solche Einträge in der Liste.
+ */
+const CHALLENGE_ONSITE_WORDS = [
+  'licht\\p{L}*', 'lampe\\p{L}*', 'fenster\\p{L}*', 'tür(?:en)?', 'heizung\\p{L}*',
+  'spül\\p{L}*', 'geschirr\\p{L}*', 'küche\\p{L}*', 'kaffeemaschine\\p{L}*', 'kanne\\p{L}*', 'kühlschr[aä]nk\\p{L}*',
+  'schreibtisch\\p{L}*', 'kicker\\p{L}*', 'drucker\\p{L}*', 'kopierer\\p{L}*', 'müll\\p{L}*', 'pflanzen?', 'blumen?',
+  'büro(?:s|raum|räume)?', 'flur\\p{L}*', 'etage\\p{L}*', 'besprechungsr[aä]um\\p{L}*', 'pausenr[aä]um\\p{L}*',
+  'briefkasten\\p{L}*', 'post', 'postverteilung\\p{L}*', 'poststelle\\p{L}*', 'whiteboard\\p{L}*', 'sitzpl[aä]tz\\p{L}*',
+  'vor ort', 'im zak', 'im haus', 'anwesend\\p{L}*'
+];
+const CHALLENGE_ONSITE_RE = new RegExp('(^|[^\\p{L}])(' + CHALLENGE_ONSITE_WORDS.join('|') + ')(?![\\p{L}])', 'iu');
+
+/** Erstes Wort im Text, das nach einer Aufgabe vor Ort klingt. Leer, wenn keins vorkommt. */
+function challengeOnSiteWord(text) {
+  const hit = CHALLENGE_ONSITE_RE.exec(String(text || ''));
+  return hit ? hit[2] : '';
+}
+
+/** Als mobil markiert, klingt aber nach vor Ort: liefert das auffällige Wort. Ein Quiz geht überall. */
+function challengeMobileDoubt(entry) {
+  if (!entry || !entry.mobile || entry.kind === 'quiz') return '';
+  return challengeOnSiteWord((entry.title || '') + ' ' + (entry.desc || ''));
+}
+
 function eligibleChallenges(category, place) {
   const weekday = new Date().getDay();
   return challengePool.filter((entry) => {
     if (!entry.active || entry.category !== category) return false;
+    // Wer mobil ist, bekommt nur, was ausdrücklich als „auch mobil möglich“ markiert ist.
     if (place === 'mobil' && !entry.mobile) return false;
     if (entry.weekdays !== 'all' && !entry.weekdays.includes(weekday)) return false;
     if (category.indexOf('modul') === 0 && entry.module && entry.module !== (state.module || '')) return false;
@@ -204,6 +232,7 @@ function renderChallenges() {
     el.hidden = !ready;
   });
   if (!ready) return;
+  if (typeof nlReportChallenges === 'function') nlReportChallenges();
   CHALLENGE_SLOTS.forEach(renderChallengeSlot);
   if (typeof _updateModulCounter === 'function') _updateModulCounter();
 }
@@ -215,8 +244,30 @@ function renderChallengeSlot(meta) {
   const done = !!(state[meta.doneMap] && state[meta.doneMap][period]);
   const card = document.getElementById(meta.card);
   if (card) card.classList.toggle('done', done);
-  _setEl(meta.title, entry ? entry.title : 'Heute gibt es keine passende Challenge.');
-  _setEl(meta.desc, entry ? entry.desc : 'Für heute ist keine aktive Challenge in dieser Kategorie übrig.');
+  // Leer, weil mobil: Dann gäbe es im ZAK etwas, nur ist nichts davon als „auch mobil möglich“ markiert.
+  const mobileGap = !entry && assign.place === 'mobil' && eligibleChallenges(meta.category, 'zak').length > 0;
+  _setEl(meta.title, entry ? entry.title : mobileGap ? 'Heute nichts für unterwegs.' : 'Heute gibt es keine passende Challenge.');
+  _setEl(
+    meta.desc,
+    entry
+      ? entry.desc
+      : mobileGap
+        ? 'In dieser Kategorie gibt es gerade nur Aufgaben, die vor Ort im ZAK zu erledigen sind.'
+        : 'Für heute ist keine aktive Challenge in dieser Kategorie übrig.'
+  );
+  // Die Wochenaufgabe bleibt die ganze Woche dieselbe. An einem mobilen Tag steht dabei, wenn sie nur vor Ort geht.
+  const descEl = document.getElementById(meta.desc);
+  if (descEl) {
+    let placeNote = descEl.parentElement.querySelector('.challenge-place-note');
+    if (!placeNote) {
+      placeNote = document.createElement('div');
+      placeNote.className = 'challenge-place-note';
+      descEl.after(placeNote);
+    }
+    const onSiteOnly = !!(entry && !entry.mobile && assign.place === 'mobil' && !done);
+    placeNote.hidden = !onSiteOnly;
+    placeNote.textContent = onSiteOnly ? 'Geht nur vor Ort im ZAK. Die Aufgabe bleibt bis zum Ende der Woche stehen.' : '';
+  }
   _setEl(meta.xp, entry ? rewardLabel(entry.xp) + (meta.slot === 'weekly' && entry.badge ? ' + Abzeichen' : '') : '');
   const hint = document.getElementById(meta.hint);
   if (hint) {
@@ -270,10 +321,16 @@ function quizMarkup(slot, entry, order) {
 
 function chooseChallengePlace(place) {
   if (!state.challengeAssign) state.challengeAssign = {};
-  state.challengeAssign.place = place === 'mobil' ? 'mobil' : 'zak';
-  state.challengeAssign.day = getTodayStr();
+  const assign = state.challengeAssign;
+  assign.place = place === 'mobil' ? 'mobil' : 'zak';
+  assign.day = getTodayStr();
+  const week = getWeekKey();
   CHALLENGE_SLOTS.forEach((meta) => {
-    state.challengeAssign[meta.slot + 'Stamp'] = '';
+    // Tagesaufgaben richten sich nach dem heutigen Ort und werden neu gezogen.
+    // Eine schon zugeteilte Wochenaufgabe bleibt: Sonst gäbe es jeden Tag eine andere und der Fortschritt wäre weg.
+    const keepWeekly =
+      meta.period === 'week' && assign[meta.slot + 'Stamp'] === week && !!challengeById(assign[meta.slot + 'Id']);
+    if (!keepWeekly) assign[meta.slot + 'Stamp'] = '';
   });
   ensureChallengeAssign();
   saveState();
@@ -358,6 +415,7 @@ function challengeAdminFiltered() {
   const mobile = document.getElementById('chAdminMobile')?.value || '';
   const moduleName = document.getElementById('chAdminModule')?.value || '';
   const weekday = document.getElementById('chAdminWeekday')?.value || '';
+  const live = document.getElementById('chAdminLive')?.value || '';
   return challengePool
     .filter((entry) => {
       if (category && entry.category !== category) return false;
@@ -366,8 +424,10 @@ function challengeAdminFiltered() {
       if (active === 'no' && entry.active) return false;
       if (mobile === 'yes' && !entry.mobile) return false;
       if (mobile === 'no' && entry.mobile) return false;
+      if (mobile === 'check' && !challengeMobileDoubt(entry)) return false;
       if (moduleName && entry.module !== moduleName) return false;
       if (weekday !== '' && entry.weekdays !== 'all' && !(entry.weekdays || []).includes(Number(weekday))) return false;
+      if (live === 'yes' && !challengeLiveInfo(entry.id)) return false;
       if (!query) return true;
       const haystack = [entry.title, entry.desc, entry.hint, entry.code, entry.module, ...(entry.quizOptions || [])]
         .join(' ')
@@ -375,6 +435,15 @@ function challengeAdminFiltered() {
       return haystack.includes(query);
     })
     .sort((a, b) => a.title.localeCompare(b.title, 'de'));
+}
+
+/** Bei wie vielen Personen liegt die Challenge gerade? Die Zahlen lädt js/extras.js beim Öffnen. */
+function challengeLiveInfo(id) {
+  const counts = (window.challengeLiveCounts || {})[id];
+  if (!counts) return '';
+  const total = (counts.day || 0) + (counts.week || 0);
+  if (!total) return '';
+  return (counts.day ? 'Heute zugeteilt' : 'Diese Woche zugeteilt') + ' · ' + total + ' TN';
 }
 
 function challengeAdminPager(totalPages) {
@@ -413,14 +482,18 @@ function renderChallengeAdminList() {
     ? pageItems
         .map((entry) => {
           const days = entry.weekdays === 'all' ? 'Alle Tage' : (entry.weekdays || []).map((day) => CHALLENGE_DAY_LABEL[day]).join(' ');
+          const doubt = challengeMobileDoubt(entry);
           return (
             `<article class="challenge-admin-row">` +
             `<div class="challenge-admin-main"><div class="challenge-admin-titleline"><strong>${esc(entry.title)}</strong>` +
+            (challengeLiveInfo(entry.id) ? `<span class="challenge-admin-live">● ${esc(challengeLiveInfo(entry.id))}</span>` : '') +
             `<span class="challenge-admin-state${entry.active ? '' : ' off'}">${entry.active ? 'Aktiv' : 'Inaktiv'}</span></div>` +
             `<p>${esc(entry.desc)}</p>` +
             `<div class="challenge-admin-tags"><span>${esc(CHALLENGE_CATEGORY_LABEL[entry.category] || entry.category)}</span>` +
             `<span>${entry.kind === 'quiz' ? 'Quiz' : 'Aufgabe'}</span>` +
-            `<span>${entry.xp} XP</span><span>${entry.mobile ? 'Mobil' : 'Vor Ort'}</span><span>${esc(days)}</span>` +
+            `<span>${entry.xp} XP</span><span>${entry.mobile ? 'Auch mobil' : 'Nur vor Ort'}</span>` +
+            (doubt ? `<span class="warn" title="Als mobil markiert, klingt aber nach einer Aufgabe vor Ort.">Mobil prüfen: „${esc(doubt)}“</span>` : '') +
+            `<span>${esc(days)}</span>` +
             (entry.module ? `<span>${esc(entry.module)}</span>` : '') +
             `</div></div><button type="button" class="btn btn-ghost btn-sm" onclick="editChallengeDraft('${esc(entry.id)}')">Bearbeiten</button></article>`
           );
@@ -453,6 +526,23 @@ function fillChallengeDraft(entry) {
   toggleChallengeQuizFields();
   toggleChallengeModuleField();
   toggleChallengeDays();
+  updateChallengeMobileNote();
+}
+
+/** Erklärt den Haken „Auch mobil möglich“ und warnt, wenn die Aufgabe nach Anwesenheit klingt. */
+function updateChallengeMobileNote() {
+  const note = document.getElementById('chEditMobileNote');
+  if (!note) return;
+  const mobile = !!document.getElementById('chEditMobile')?.checked;
+  const quiz = document.getElementById('chEditKind')?.value === 'quiz';
+  const text = (document.getElementById('chEditTitle')?.value || '') + ' ' + (document.getElementById('chEditDesc')?.value || '');
+  const word = quiz ? '' : challengeOnSiteWord(text);
+  let message = 'Ohne Haken bekommen die Challenge nur Personen, die heute „Im ZAK“ wählen. Haken nur setzen, wenn sie ganz ohne Anwesenheit zu schaffen ist.';
+  if (mobile && word) message = '⚠️ „' + word + '“ klingt nach einer Aufgabe vor Ort. Mobil ist das nicht machbar, der Haken sollte aus bleiben.';
+  else if (mobile) message = 'Mit Haken bekommen die Challenge auch Personen, die heute „Mobil“ wählen.';
+  else if (word) message = 'Passt: „' + word + '“ geht nur vor Ort. Ohne Haken bekommen die Challenge nur Personen im ZAK.';
+  note.textContent = message;
+  note.classList.toggle('warn', mobile && !!word);
 }
 
 function newChallengeDraft() {
@@ -480,6 +570,7 @@ function editChallengeDraft(id) {
 function toggleChallengeQuizFields() {
   const quiz = document.getElementById('chEditKind').value === 'quiz';
   document.getElementById('chEditQuizWrap').hidden = !quiz;
+  updateChallengeMobileNote();
 }
 
 function toggleChallengeModuleField() {
@@ -528,6 +619,19 @@ function saveChallengeDraft(event) {
     quizOptions,
     quizCorrect: quizType === 'order' ? quizOptions.map((_, index) => index) : quizCorrect
   });
+  // Mobil angehakt, klingt aber nach vor Ort (z. B. „Alle Lichter ausschalten“): nicht still durchwinken.
+  const doubt = challengeMobileDoubt(draft);
+  if (
+    doubt &&
+    !window.confirm(
+      '„' + doubt + '“ klingt nach einer Aufgabe vor Ort.\n\n' +
+        'Mit „Auch mobil möglich“ bekommen sie auch Personen, die gar nicht im ZAK sind.\n\n' +
+        'OK: trotzdem als mobil speichern.\nAbbrechen: zurück zum Formular.'
+    )
+  ) {
+    document.getElementById('chEditMobile')?.focus();
+    return false;
+  }
   const index = challengePool.findIndex((entry) => entry.id === draft.id);
   if (index >= 0) challengePool[index] = draft;
   else challengePool.push(draft);

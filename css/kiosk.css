@@ -1,7 +1,8 @@
 .kiosk-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:14px; }
 .kiosk-lead { color:var(--text-muted); font-size:0.84rem; margin:4px 0 0; }
 .kiosk-head-actions { display:flex; align-items:center; gap:8px; }
-.kiosk-wallet { padding:8px 12px; border-radius:999px; background:rgba(255,255,255,0.05); border:1px solid var(--card-border); font-size:0.86rem; }
+.kiosk-wallet { display:inline-flex; align-items:center; gap:7px; padding:8px 12px; border-radius:999px; background:rgba(255,255,255,0.05); border:1px solid var(--card-border); font-size:0.86rem; }
+.kiosk-wallet .kohle-icon { width:20px; height:20px; vertical-align:0; }
 .kiosk-gear { width:36px; height:36px; border-radius:10px; border:1px solid var(--card-border); background:rgba(255,255,255,0.05); color:var(--cream); cursor:pointer; font-size:1rem; }
 .kiosk-gear:hover { border-color:var(--prestige-color); }
 
@@ -11,8 +12,10 @@
 .kiosk-lock p { margin:0 auto; max-width:420px; color:var(--text-muted); line-height:1.55; }
 
 .kiosk-stage { display:flex; gap:16px; align-items:center; padding:14px; margin-bottom:14px; border-radius:16px; background:linear-gradient(160deg, rgba(201,168,76,0.16), rgba(255,255,255,0.03)); border:1px solid rgba(201,168,76,0.35); }
-.kiosk-stage-preview { width:220px; height:220px; border-radius:22px; overflow:hidden; flex-shrink:0; background:#e4e4e8; box-shadow:inset 0 0 0 2px rgba(201,168,76,0.45); }
-#profilePicCircle svg, #settingsProfilePic svg, #liveDetailPic svg, #anyDetailPic svg, .kiosk-stage-preview svg, .kiosk-card-preview svg { width:100%; height:100%; display:block; }
+.kiosk-stage-wrap { display:flex; justify-content:center; padding:14px 0 10px; }
+.kiosk-stage-preview { width:min(100%, 280px, 38vh); aspect-ratio:1 / 1; border-radius:22px; overflow:hidden; flex-shrink:0; background:#e4e4e8; box-shadow:0 0 0 2px rgba(201,168,76,0.45); }
+#profilePicCircle svg, #settingsProfilePic svg, #liveDetailPic svg, #anyDetailPic svg, .kiosk-stage-preview svg, .kiosk-card-preview svg, .kiosk-buy-preview svg { width:100%; height:100%; display:block; }
+.kiosk-stage-title { min-height:1.3em; text-align:center; font-weight:800; font-size:0.92rem; color:var(--title-color); }
 .kiosk-stage-kicker { font-size:0.68rem; letter-spacing:0.08em; text-transform:uppercase; color:var(--text-muted); }
 .kiosk-stage-name { font-family:var(--font-accent); font-size:1.35rem; font-weight:800; color:var(--cream); }
 .kiosk-stage-note { margin:4px 0 0; color:var(--text-muted); font-size:0.82rem; }
@@ -25,12 +28,17 @@
 .kiosk-card { position:relative; display:flex; flex-direction:column; min-height:248px; padding:12px; border-radius:16px; background:linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0.02)); border:1px solid var(--card-border); box-shadow:0 10px 24px rgba(0,0,0,0.18); }
 .kiosk-card.owned { border-color:rgba(61,186,122,0.55); }
 .kiosk-card.equipped { box-shadow:0 0 0 1px rgba(201,168,76,0.7), 0 10px 24px rgba(0,0,0,0.18); }
-.kiosk-card-preview { height:180px; border-radius:12px; overflow:hidden; background:#e4e4e8; margin-bottom:8px; }
+.kiosk-card-preview { width:100%; aspect-ratio:1 / 1; border-radius:12px; overflow:hidden; background:#e4e4e8; margin-bottom:10px; }
+.kiosk-card-preview.kiosk-title-preview { aspect-ratio:auto; min-height:96px; }
 .kiosk-group { grid-column:1 / -1; margin:4px 0 0; font-size:0.72rem; letter-spacing:0.08em; text-transform:uppercase; color:var(--text-muted); font-weight:800; }
 .kiosk-unlock-actions { display:flex; justify-content:center; gap:10px; margin-top:16px; flex-wrap:wrap; }
 .kiosk-card-name { font-weight:800; color:var(--cream); font-size:0.92rem; }
 .kiosk-card-desc { color:var(--text-muted); font-size:0.74rem; line-height:1.35; min-height:2.6em; margin:3px 0 8px; }
-.kiosk-price { margin-top:auto; display:flex; align-items:baseline; gap:6px; }
+.kiosk-price { margin-top:auto; display:flex; align-items:baseline; gap:6px; font-weight:800; font-size:0.84rem; color:#e8c96b; }
+.kiosk-price.owned { color:var(--success); }
+.kiosk-card-actions { display:grid; grid-template-columns:1fr; gap:6px; margin-top:8px; }
+.kiosk-card-actions .btn { width:100%; min-width:0; justify-content:center; padding-left:8px; padding-right:8px; white-space:nowrap; }
+.kiosk-card-actions .btn.is-on { border-color:rgba(201,168,76,0.7); color:#e8c96b; }
 .kiosk-price-now { font-weight:800; color:#e8c96b; }
 .kiosk-price-old { color:var(--text-muted); text-decoration:line-through; font-size:0.75rem; }
 .kiosk-ribbon { position:absolute; top:10px; right:10px; background:#e05555; color:white; font-size:0.68rem; font-weight:800; border-radius:999px; padding:3px 7px; }
@@ -39,40 +47,96 @@
 .kiosk-actions .btn { flex:1; justify-content:center; }
 .kiosk-until { font-size:0.68rem; color:var(--text-muted); margin-top:4px; }
 
-.kiosk-admin { margin-top:18px; padding-top:14px; border-top:1px solid var(--card-border); }
-.kiosk-admin-title { font-weight:800; margin-bottom:4px; }
-.kiosk-admin-note { color:var(--text-muted); font-size:0.78rem; margin:0 0 12px; }
-.kiosk-admin-card { padding:12px; margin-bottom:10px; border:1px solid var(--card-border); border-radius:12px; background:rgba(255,255,255,0.03); }
-.kiosk-admin-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:8px; }
-.kiosk-admin-grid label, .kiosk-admin-checks label { display:flex; flex-direction:column; gap:3px; font-size:0.68rem; color:var(--text-muted); font-weight:700; }
-.kiosk-admin-grid input { width:100%; margin:0; }
-.kiosk-admin-checks { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin:8px 0; font-size:0.78rem; }
-.kiosk-admin-checks label { flex-direction:row; align-items:center; color:var(--cream); }
+/* Kiosk-Verwaltung (Fenster hinter dem Zahnrad). Gerüst und Felder kommen vom Abzeichen-Editor (.be-…). */
+.ka-head { display:flex; align-items:center; gap:14px; margin-bottom:14px; }
+.ka-head h4 { margin:0; font-size:1.05rem; color:var(--cream); overflow-wrap:anywhere; }
+.be-form .ka-head .hint { margin:2px 0 0; }
+.ka-preview { width:92px; height:92px; flex-shrink:0; border-radius:16px; overflow:hidden; background:#e4e4e8; }
+.ka-preview svg { width:100%; height:100%; display:block; }
+.ka-preview.ka-title { display:flex; align-items:center; justify-content:center; padding:8px; font-size:0.72rem; font-weight:800; line-height:1.3; color:#1a2540; text-align:center; }
+.ka-price { flex-shrink:0; min-width:44px; text-align:right; font-size:0.72rem; font-weight:800; color:#e8c96b; font-variant-numeric:tabular-nums; }
+.ka-price.free { color:var(--text-muted); font-weight:700; }
+.be-tag.ka-sale { border-color:#e05555; color:#ff9c9c; }
+.be-item.ka-off .be-name { opacity:0.55; }
+.ka-box { margin:4px 0 12px; padding-top:14px; border-top:1px solid var(--card-border); }
+.ka-box h5 { margin:0 0 10px; font-size:0.92rem; color:var(--cream); }
+.ka-sale-row { flex-wrap:wrap; }
+.ka-sale-row > .be-field { flex:1 1 170px; min-width:0; }
+.ka-sale-row > .be-field.ka-percent { flex:0 0 104px; }
+.ka-state { margin:0; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,0.05); font-size:0.82rem; line-height:1.4; color:var(--text-light); }
+.ka-state.on { background:rgba(61,186,122,0.16); color:#b7ebc9; }
+.ka-state.bad { background:rgba(224,85,85,0.16); color:#ffb9b9; }
+#kioskAdminForm .field-input:disabled { opacity:0.5; cursor:not-allowed; }
+#kioskAdminForm .be-check:has(input:disabled) { opacity:0.6; cursor:not-allowed; }
 
 body.kiosk-open .main-grid,
 body.admin-open .main-grid { grid-template-columns:1fr; max-width:1280px; }
+/* minmax(0, …): sonst drückt die Filterleiste die Seite auf schmalen Bildschirmen breiter als das Fenster. */
+body.kiosk-open .main-grid { grid-template-columns:minmax(0, 1fr); }
+body.kiosk-open .content-column { min-width:0; }
 body.kiosk-open .side-column,
 body.admin-open .side-column { display:none !important; }
 body.kiosk-open .content-column > .tile,
-body.admin-open .content-column > .tile { background:transparent; border:none; box-shadow:none; padding:0; overflow:visible; }
-.kiosk-workspace { display:grid; grid-template-columns:minmax(260px, 340px) 1fr; gap:22px; align-items:start; }
-.kiosk-preview-col { padding:14px; border-radius:16px; border:1px solid rgba(201,168,76,0.35); background:linear-gradient(160deg, rgba(201,168,76,0.16), rgba(255,255,255,0.03)); }
+body.admin-open .content-column > .tile { background:transparent; border:none; box-shadow:none; padding:0; overflow:visible; backdrop-filter:none; -webkit-backdrop-filter:none; }
+.kiosk-workspace { display:grid; grid-template-columns:320px minmax(0, 1fr); gap:22px; align-items:start; }
+/* Die Vorschau bleibt beim Scrollen stehen. --kiosk-top setzt js/kiosk.js aus der Höhe der Kopfzeile. */
+.kiosk-preview-col { position:sticky; top:var(--kiosk-top, 128px); z-index:5; max-height:calc(100vh - var(--kiosk-top, 128px) - 12px); overflow-y:auto; padding:16px; border-radius:16px; border:1px solid rgba(201,168,76,0.35); background:linear-gradient(160deg, rgba(201,168,76,0.16), rgba(255,255,255,0.03)), var(--navy-light); }
 .kiosk-preview-top { display:flex; justify-content:space-between; align-items:center; gap:8px; }
 .kiosk-preview-top h2, .kiosk-catalog-title h2 { margin:0; font-size:1.05rem; }
 .kiosk-status { font-size:0.72rem; font-weight:800; padding:4px 8px; border-radius:999px; background:rgba(61,186,122,0.18); color:#b7ebc9; }
 .kiosk-status.dirty { background:rgba(232,201,107,0.18); color:#e8c96b; }
-.kiosk-preview-actions, .kiosk-catalog-title { display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-top:12px; }
+.kiosk-catalog-title { display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-top:12px; }
+.kiosk-preview-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
+.kiosk-preview-actions .btn { justify-content:center; min-height:44px; padding-left:10px; padding-right:10px; }
+.kiosk-preview-body .kiosk-stage-note { text-align:center; }
 .kiosk-owned-only { font-size:0.78rem; color:var(--text-muted); display:flex; gap:6px; align-items:center; }
-.kiosk-pending { margin:8px 0 0; font-size:0.78rem; color:#e8c96b; }
-.kiosk-buy-preview { width:180px; height:180px; margin:0 auto 8px; }
-.kiosk-card button { min-height:44px; }
+.kiosk-pending { font-size:0.8rem; }
+.kiosk-pending:empty { display:none; }
+.kiosk-pending:not(:empty) { margin-top:10px; padding:10px; border-radius:12px; border:1px solid rgba(232,201,107,0.4); background:rgba(232,201,107,0.08); }
+.kiosk-pending-lead { color:#e8c96b; font-weight:800; margin-bottom:6px; }
+.kiosk-pending-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 8px; padding:4px 0; color:var(--cream); }
+.kiosk-pending-row span { flex:1 1 auto; font-weight:700; overflow-wrap:anywhere; }
+.kiosk-pending-row .btn { flex:0 0 auto; margin-left:auto; white-space:nowrap; }
+.kiosk-card button { min-height:40px; }
+
+/* Kauf bestätigen */
+.info-modal.kiosk-buy-modal { width:min(440px, 94vw); text-align:center; }
+.kiosk-buy-modal .btn:disabled, .kiosk-preview-actions .btn:disabled { opacity:0.45; cursor:not-allowed; box-shadow:none; }
+.kiosk-buy-modal h3 { margin:0 0 14px; }
+.kiosk-buy-preview { width:180px; height:180px; margin:0 auto 16px; border-radius:18px; overflow:hidden; background:#e4e4e8; }
+.kiosk-buy-preview.kiosk-title-preview { height:auto; min-height:84px; display:flex; align-items:center; justify-content:center; padding:12px; font-weight:800; color:#1a2540; }
+.kiosk-buy-sum { margin:0 0 12px; text-align:left; }
+.kiosk-buy-sum > div { display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-bottom:1px solid var(--card-border); font-size:0.9rem; }
+.kiosk-buy-sum dt { color:var(--text-muted); }
+.kiosk-buy-sum dd { margin:0; font-weight:800; color:var(--cream); font-variant-numeric:tabular-nums; }
+.kiosk-buy-sum > div:last-child { border-bottom:none; }
+.kiosk-buy-text { margin:0; font-size:0.84rem; color:var(--text-muted); line-height:1.45; }
+.kiosk-buy-text.short { color:#f0a35e; }
+
 @media (max-width: 900px) {
-  .kiosk-workspace { grid-template-columns:1fr; }
-  .kiosk-grid { grid-template-columns:repeat(2, minmax(150px, 1fr)); }
-  .kiosk-filters { flex-wrap:nowrap; overflow-x:auto; }
+  .kiosk-workspace { grid-template-columns:minmax(0, 1fr); gap:14px; }
+  .kiosk-grid { grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; }
+  .kiosk-filters { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; }
+  .kiosk-filters::-webkit-scrollbar { display:none; }
+  .kiosk-filter { flex:0 0 auto; }
+  /* Schmal: Vorschau als flache Leiste, damit unter ihr noch Platz für die Auswahl bleibt.
+     Avatar links, Text und offene Käufe rechts, die beiden Knöpfe über die volle Breite darunter. */
+  .kiosk-preview-col { display:grid; grid-template-columns:96px minmax(0, 1fr); column-gap:12px; row-gap:6px; align-items:center; padding:10px 12px; overflow-x:hidden; }
+  .kiosk-preview-top { grid-column:1 / -1; }
+  .kiosk-preview-body { display:contents; }
+  .kiosk-stage-wrap { grid-column:1; grid-row:2 / span 3; align-self:start; padding:0; }
+  .kiosk-stage-preview { width:96px; border-radius:16px; }
+  .kiosk-stage-title, .kiosk-preview-body .kiosk-stage-note, .kiosk-pending { grid-column:2; }
+  .kiosk-preview-body .kiosk-stage-note { text-align:left; margin:0; font-size:0.76rem; line-height:1.35; }
+  .kiosk-preview-col:has(.kiosk-pending:not(:empty)) .kiosk-stage-note { display:none; }
+  .kiosk-stage-title { text-align:left; min-height:0; }
+  .kiosk-stage-title:empty { display:none; }
+  .kiosk-pending:not(:empty) { margin-top:0; padding:8px 10px; }
+  .kiosk-preview-actions { grid-column:1 / -1; margin-top:4px; }
+  .kiosk-preview-actions .btn { min-width:0; min-height:40px; }
 }
 @media (max-width: 390px) {
-  .kiosk-grid { grid-template-columns:1fr; }
+  .kiosk-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .kiosk-card, .kiosk-filter, .btn { transition:none; animation:none; }

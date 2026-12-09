@@ -4,16 +4,17 @@
     <div class="admin-page-head">
       <div>
         <div class="tile-title"><span class="icon">🛡️</span> Administrator</div>
-        <p class="hint">Werkzeuge für dieses Gerät. Benutzer, Umfrage und Timeline bleiben eigene Bereiche.</p>
+        <p class="hint">Werkzeuge für dieses Gerät. Benutzer, Umfrage und Timeline bleiben eigene Bereiche. Der Adminmodus bleibt auf allen Seiten an, bis du ihn beendest.</p>
       </div>
-      <button class="admin-close-btn" onclick="closeAdminPanel()">Schließen</button>
+      <button class="admin-close-btn" onclick="closeAdminPanel()" title="Beendet den Adminmodus auf allen Seiten">Admin-Modus beenden</button>
     </div>
 
     <div class="admin-subnav" role="tablist">
       <button type="button" class="admin-sub active" onclick="showAdminPane('home', this)">Übersicht</button>
-      <button type="button" class="admin-sub" onclick="toggleAdminPreview()">Normalansicht</button>
       <button type="button" class="admin-sub" onclick="showAdminPane('users', this)">Benutzer</button>
-      <button type="button" class="admin-sub" onclick="showAdminPane('codes', this)">Codes</button>
+      <button type="button" class="admin-sub" onclick="showAdminPane('boost', this)">Boost</button>
+      <button type="button" class="admin-sub" onclick="showAdminPane('rewards', this)">Bonus-Codes</button>
+      <button type="button" class="admin-sub" onclick="showAdminPane('codes', this)">Abzeichen &amp; Codes</button>
       <button type="button" class="admin-sub" onclick="showAdminPane('test', this)">Test</button>
     </div>
 
@@ -77,10 +78,68 @@
       </div>
     </section>
 
+    <section id="adminPaneBoost" class="admin-pane" hidden>
+      <div class="admin-card">
+        <h3>XP- und Kohle-Boost</h3>
+        <p>Der Faktor gilt für alle, sofort und bis du ihn zurücksetzt. 1 heißt normal, 2 heißt doppelt. XP und Kohle haben je einen eigenen Faktor. Bonus-Codes zahlen immer genau ihren Nennwert.</p>
+        <p class="boost-state" id="boostState"></p>
+        <div class="admin-gen-row">
+          <div class="admin-field"><label for="boostXp">XP-Faktor</label><input type="number" id="boostXp" min="0.1" max="10" step="0.1" value="1" /></div>
+          <div class="admin-field"><label for="boostKohle">Kohle-Faktor</label><input type="number" id="boostKohle" min="0.1" max="10" step="0.1" value="1" /></div>
+          <div class="admin-field" style="flex:2"><label for="boostLabel">Anlass (steht im Hinweis)</label><input type="text" id="boostLabel" maxlength="60" placeholder="Freaky Friday" /></div>
+        </div>
+        <label class="be-check" style="margin-top:12px"><input type="checkbox" id="boostNews" checked /> Im Newsfeed (Tab Social) ankündigen</label>
+        <div class="admin-test-row" style="margin-top:12px">
+          <button type="button" class="btn btn-gold btn-sm" onclick="saveBoost()">Boost speichern</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="saveBoost(true)">Boost beenden</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="adminPaneRewards" class="admin-pane" hidden>
+      <div class="admin-card">
+        <h3>Bonus-Code erzeugen</h3>
+        <p>Jeder Code gilt einmal. Die Nachricht ist freiwillig, der Azubi sieht sie beim Einlösen.</p>
+        <div class="admin-field" style="margin-bottom:12px"><label for="rewardMsg">Nachricht (optional)</label><input type="text" id="rewardMsg" maxlength="240" placeholder="Danke für deinen Einsatz beim Umzug!" /></div>
+        <h4 class="reward-sub">Standardset</h4>
+        <div class="reward-sets" id="rewardSets"></div>
+        <h4 class="reward-sub">Eigene Werte</h4>
+        <div class="admin-gen-row">
+          <div class="admin-field"><label for="rewardXp">XP</label><input type="number" id="rewardXp" min="0" max="5000" value="50" /></div>
+          <div class="admin-field"><label for="rewardKohle">Kohle</label><input type="number" id="rewardKohle" min="0" max="5000" value="10" /></div>
+          <button type="button" class="btn btn-gold" onclick="nlMakeReward('')">Code erzeugen</button>
+        </div>
+        <div class="admin-result reward-result" id="rewardResult" hidden></div>
+      </div>
+      <div class="admin-card">
+        <div class="admin-card-head">
+          <div>
+            <h3>Historie</h3>
+            <p id="rewardCount">Die letzten 100 Codes.</p>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="nlLoadRewards()">Aktualisieren</button>
+        </div>
+        <div id="rewardHistory" class="reward-history"><p class="hint">Wird beim Öffnen geladen.</p></div>
+      </div>
+    </section>
+
     <section id="adminPaneCodes" class="admin-pane" hidden>
       <div class="admin-card">
-        <h3>Hash-Generator</h3>
-        <p>Aus dem Klartext wird SHA-256. Der Klartext kommt nicht in die Datei.</p>
+        <div class="admin-card-head">
+          <div>
+            <h3>Abzeichen und Codes</h3>
+            <p>Name, XP, Kohle und Code jedes Abzeichens. „Bearbeiten“ öffnet die Einstellungen. Ein Klick auf den Code kopiert ihn. <span id="adminCodeCount"></span></p>
+          </div>
+          <div class="admin-test-row">
+            <input class="field-input" id="adminCodeSearch" type="search" placeholder="Abzeichen oder Code suchen" oninput="renderAdminCodeList()" />
+            <button type="button" class="btn btn-gold btn-sm" onclick="nlNewBadgeFromAdmin()">+ Neues Abzeichen</button>
+          </div>
+        </div>
+        <div class="admin-code-list" id="adminCodeList">Wird geladen…</div>
+      </div>
+      <details class="admin-card admin-fold">
+        <summary>Hash-Generator für die Programmdatei</summary>
+        <p>Nur nötig, wenn ein Code fest in die Programmdatei soll. Aus dem Klartext wird SHA-256, der Klartext kommt nicht in die Datei. Für den Alltag reicht „Bearbeiten“ oben.</p>
         <div class="admin-gen-row">
           <div class="admin-field"><label>Klartext-Code</label><input type="text" id="adminPlain" placeholder="MEIN-CODE" /></div>
           <div class="admin-field"><label>XP-Wert</label><input type="number" id="adminXP" placeholder="50" min="1" /></div>
@@ -95,17 +154,7 @@
           <button class="btn btn-gold" onclick="generateHash()">Hash erzeugen</button>
         </div>
         <div class="admin-result" id="adminResult"></div>
-      </div>
-      <div class="admin-card">
-        <div class="admin-card-head">
-          <div>
-            <h3>Codes</h3>
-            <p>Suche nach Abzeichen. Der Klartext steht nicht in der Liste, nur der Hash.</p>
-          </div>
-          <input class="field-input" id="adminCodeSearch" type="search" placeholder="Abzeichen suchen" oninput="renderAdminCodeList()" />
-        </div>
-        <div class="admin-code-list" id="adminCodeList">Wird geladen…</div>
-      </div>
+      </details>
     </section>
 
     <section id="adminPaneTest" class="admin-pane" hidden>

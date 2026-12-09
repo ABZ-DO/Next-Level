@@ -1,15 +1,20 @@
 <!-- ABZEICHEN-EDITOR (Admin) -->
 <div id="badgeEditorModal" class="modal-overlay hidden" data-modal="badgeeditor">
-  <div class="admin-detail-modal">
+  <div class="admin-detail-modal badge-editor">
     <div class="admin-detail-header">
       <h3>⚙️ Abzeichen-Einstellungen</h3>
       <button class="admin-close-btn" onclick="closeModal('badgeEditorModal')">✕ Schließen</button>
     </div>
-    <div class="admin-detail-content">
-      <div class="admin-subnav" id="badgeEditorNav" style="margin-bottom:12px"></div>
-      <div id="badgeEditorBody">
-        <p class="hint">Wähle oben ein Abzeichen zum Bearbeiten.</p>
-      </div>
+    <div class="be-layout">
+      <aside class="be-side">
+        <button type="button" class="btn btn-gold btn-sm btn-wide" onclick="nlNewBadge()">+ Neues Abzeichen</button>
+        <input class="field-input" id="beSearch" type="search" placeholder="Abzeichen suchen" oninput="nlRenderBadgeList()" />
+        <p class="hint be-legend"><span class="be-eye"><svg class="eye-off" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg></span> geheimes Abzeichen</p>
+        <div id="beList" class="be-list"></div>
+      </aside>
+      <section id="beForm" class="be-form">
+        <p class="hint">Wähle links ein Abzeichen oder lege ein neues an.</p>
+      </section>
     </div>
   </div>
 </div>

@@ -1,6 +1,8 @@
 <!-- Tab: Bestenliste -->
 <div class="tab-panel" id="tab-leaderboard">
-  <div class="tile-title"><span class="icon">📊</span> Live-Bestenliste</div>
+  <div class="tile-title"><span class="icon">📊</span> Live-Bestenliste
+    <button type="button" class="gear-btn challenge-gear" id="lbGear" onclick="nlAdminJump('users')" hidden aria-label="Benutzer verwalten" title="Benutzer verwalten">⚙️</button>
+  </div>
   <div id="lbConsent" class="lb-consent">
     <p>In der Bestenliste werden deine Fortschritte mit denen der anderen Teilnehmer*innen geranked. Du kannst die Teilnahme an der Bestenliste jederzeit widerrufen, siehst dann aber auch nicht den Fortschritt der anderen Spieler*innen.</p>
     <button type="button" class="btn btn-gold" onclick="acceptLeaderboard()">Zustimmen &amp; weiter zur Bestenliste</button>

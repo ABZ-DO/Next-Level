@@ -4,29 +4,49 @@
     <span class="logo-icon" id="logoIcon">🚀</span>
     <div><h1>Next Level</h1><small>Dein Begleiter im Ausbildungszentrum.</small></div>
   </div>
+  <!-- Immer sichtbar: Avatar, Name, Rang, Kohle (führt zum Kiosk). Im Adminmodus dazu das Auge für die Azubi-Ansicht. Alles Weitere liegt im Menü. -->
   <div class="header-right">
-    <div class="profile-pic-wrap" style="display:inline-flex;align-items:center;gap:6px">
-      <span id="adminModePill" title="Admin-Modus aktiviert – klicken zum Beenden" onclick="closeAdminPanel()" style="cursor:pointer">Admin-Modus</span>
-      <div id="profilePicCircle">👤</div>
-    </div>
-    <div class="header-user">
-      <div class="username-wrap">
-        <div class="header-title-pill" id="headerTitlePill" style="display:none"></div>
-        <div class="username" id="headerName">–</div>
+    <button type="button" id="adminModePill" onclick="toggleUserMenu(event)" title="Admin-Modus ist an. Klicken öffnet das Menü.">Admin-Modus</button>
+    <button type="button" class="header-eye" id="adminViewToggle" onclick="toggleAdminPreview()" hidden aria-pressed="false" aria-label="Azubi-Ansicht ein- oder ausschalten" title="So sehen Azubis die Seite">👁</button>
+    <button type="button" class="kohle-chip" onclick="openKioskFromHeader()" title="Deine Kohle. Klicken öffnet den Kiosk." aria-label="Kohle, zum Kiosk">
+      <img class="kohle-icon kohle-chip-icon" src="assets/icons/cole_icon-128.png" alt="" aria-hidden="true" />
+      <span class="kohle-chip-text">
+        <span class="kohle-chip-label">Kohle</span>
+        <strong id="kohleDisplay">0</strong>
+      </span>
+    </button>
+    <div class="user-menu-wrap" id="userMenuWrap">
+      <button type="button" class="user-menu-btn" id="userMenuBtn" onclick="toggleUserMenu(event)" aria-haspopup="true" aria-expanded="false" aria-controls="userMenu" title="Menü öffnen">
+        <span id="profilePicCircle">👤</span>
+        <span class="header-user">
+          <span class="username-wrap">
+            <span class="header-title-pill" id="headerTitlePill" style="display:none"></span>
+            <span class="username" id="headerName">–</span>
+          </span>
+          <span class="rank-badge" id="headerRank">🌱 Praktikantin</span>
+        </span>
+        <span class="user-menu-caret" aria-hidden="true">▾</span>
+      </button>
+      <div class="user-menu" id="userMenu" hidden>
+        <div class="user-menu-info">
+          <div class="user-menu-row">
+            <span class="user-menu-badge"><span class="plb plb-0" id="prestigeLvlBadge" data-tip="Prestige Level: 0 – Standard">–</span></span>
+            <span><small>Prestige</small><strong id="prestigeMenuText">Level 0 – Standard</strong></span>
+          </div>
+          <div class="user-menu-row">
+            <span class="user-menu-badge"><span class="mlb" id="moduleBadge" data-tip="Kein Modul">–</span></span>
+            <span><small>Modul</small><strong id="moduleMenuText">Kein Modul ausgewählt</strong></span>
+          </div>
+        </div>
+        <button type="button" class="user-menu-item" onclick="openHeaderPin()"><span aria-hidden="true">🔢</span> PIN festlegen oder ändern</button>
+        <button type="button" class="user-menu-item" onclick="openSettings()"><span aria-hidden="true">⚙️</span> Einstellungen</button>
+        <div class="user-menu-group" id="userMenuAdmin" hidden>
+          <div class="user-menu-label">Admin</div>
+          <button type="button" class="user-menu-item" onclick="nlAdminJump('home')"><span aria-hidden="true">🛡️</span> Admin-Konsole</button>
+          <button type="button" class="user-menu-item danger" onclick="closeAdminPanel()"><span aria-hidden="true">⏻</span> Admin-Modus beenden</button>
+        </div>
       </div>
-      <span class="rank-badge" id="headerRank">🌱 Praktikantin</span>
     </div>
-    <div class="kohle-chip">
-      <span class="kohle-chip-label">🪨 Kohle</span>
-      <strong id="kohleDisplay">0</strong>
-      <button type="button" id="kohleKioskLink" class="kohle-kiosk-link" hidden onclick="openKioskFromHeader()">Zum Kiosk</button>
-    </div>
-    <div class="plb plb-0" id="prestigeLvlBadge" data-tip="Prestige Level: 0 – Standard">–</div>
-    <div class="mlb" id="moduleBadge" data-tip="Kein Modul">–</div>
-    <span class="header-tip" data-tip="PIN festlegen oder ändern">
-      <button type="button" class="gear-btn" onclick="openHeaderPin()" aria-label="PIN festlegen oder ändern">🔢</button>
-    </span>
-    <button class="gear-btn" onclick="openSettings()" title="Einstellungen">⚙️</button>
   </div>
 </header>
 <nav class="app-nav" aria-label="Bereiche"><div class="app-nav-inner">
@@ -38,6 +58,8 @@
   <button class="tab-btn" onclick="switchTab('social',this)">💬 Social</button>
   <button class="tab-btn" onclick="switchTab('leaderboard',this)">📊 Bestenliste</button>
   <button class="tab-btn" onclick="switchTab('events',this)">📅 Events</button>
+  <button class="tab-btn" id="endspurtTabBtn" onclick="switchTab('endspurt',this)" style="display:none">🏁 Endspurt</button>
+  <button class="tab-btn" id="statsTabBtn" onclick="switchTab('stats',this)">📈 Statistik<span id="statsTabLock"></span></button>
   <button class="tab-btn" id="userMgmtTabBtn" onclick="switchTab('usermgmt',this)" style="display:none">👥 Benutzerverwaltung</button>
   <button class="tab-btn" id="timelineTabBtn" onclick="switchTab('timeline',this)" style="display:none">📡 Timeline</button>
   <button class="tab-btn" id="umfrageTabBtn" onclick="switchTab('umfrage',this)" style="display:none">📋 Umfrage</button>

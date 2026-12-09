@@ -1,20 +1,35 @@
 <!-- TAB: Social -->
 <div class="tab-panel" id="tab-social">
-  <div class="social-grid">
-    <section class="social-col">
-      <div class="tile-title">
-        <span class="icon">📰</span> Newsfeed
-        <button type="button" class="gear-btn challenge-gear" id="newsGear" onclick="openNewsEditor()" hidden aria-label="News schreiben">⚙️</button>
+  <div class="social-layout">
+    <section class="social-main" aria-label="Feed">
+      <div class="social-composer">
+        <div class="social-face social-face-lg" id="socialMeFace"></div>
+        <div class="social-composer-body">
+          <div class="social-composer-lead" id="socialComposerLead">Was gibt’s Neues bei dir?</div>
+          <div class="social-share-row">
+            <button type="button" class="share-chip" id="shareStreakBtn" onclick="shareMyStreak()"></button>
+            <button type="button" class="share-chip" id="shareXpBtn" onclick="shareMyXp()"></button>
+            <button type="button" class="share-chip" id="sharePrestigeBtn" onclick="shareMyPrestige()"></button>
+          </div>
+          <div class="social-composer-note">Ein Klick teilt deinen Stand mit allen. Jeder Knopf geht einmal am Tag.</div>
+        </div>
       </div>
-      <div id="newsEditor" hidden>
-        <input class="field-input" id="newsInput" maxlength="280" placeholder="Kurze Nachricht an alle" />
-        <button type="button" class="btn btn-gold btn-sm" onclick="postNews()">Veröffentlichen</button>
+
+      <div class="social-bar">
+        <div class="social-filters" role="group" aria-label="Feed filtern">
+          <button type="button" class="social-filter active" data-feed="all" onclick="nlSetFeedFilter('all')">Alles</button>
+          <button type="button" class="social-filter" data-feed="news" onclick="nlSetFeedFilter('news')">📣 News</button>
+          <button type="button" class="social-filter" data-feed="posts" onclick="nlSetFeedFilter('posts')">💬 Community</button>
+          <button type="button" class="social-filter" data-feed="mine" onclick="nlSetFeedFilter('mine')">Meine</button>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="newsGear" onclick="openNewsEditor()" hidden>📣 News schreiben</button>
       </div>
-      <div id="newsFeed" class="social-feed"></div>
+
+      <div id="socialFeed" class="social-feed" aria-live="polite"></div>
     </section>
-    <section class="social-col">
-      <div class="tile-title"><span class="icon">💬</span> Social</div>
-      <div class="abzbox-card">
+
+    <aside class="social-rail" aria-label="Rund um den Feed">
+      <div class="abzbox-card" id="abzBoxCard">
         <div class="abzbox-head">
           <span class="abzbox-emoji">📦</span>
           <div>
@@ -25,12 +40,21 @@
         <button type="button" id="abzBoxBtn" class="btn btn-gold btn-wide" onclick="sendAbzBox()">📦 ABZ-Box verschenken</button>
         <div id="abzBoxInfo" class="hint" style="margin-top:6px"></div>
       </div>
-      <div class="admin-test-row" style="margin:12px 0 10px">
-        <button type="button" class="btn btn-ghost btn-sm" onclick="shareMyStreak()">Streak teilen</button>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="shareMyXp()">Gesamt-XP teilen</button>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="shareMyPrestige()">Prestige teilen</button>
+
+      <div class="social-panel">
+        <h3 class="social-panel-title">Heute im Feed</h3>
+        <div class="social-pulse" id="socialPulse"></div>
       </div>
-      <div id="socialFeed" class="social-feed"></div>
-    </section>
+
+      <div class="social-panel" id="socialTopPanel" hidden>
+        <h3 class="social-panel-title">Am meisten gefeiert</h3>
+        <div id="socialTop"></div>
+      </div>
+
+      <div class="social-panel">
+        <h3 class="social-panel-title">Zuletzt dabei</h3>
+        <div class="social-people" id="socialPeople"></div>
+      </div>
+    </aside>
   </div>
 </div>

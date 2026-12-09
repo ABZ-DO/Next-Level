@@ -37,14 +37,18 @@ function offerOf(item, nowMs) {
   const discount = item.discount || null;
   const active = item.isCore ? false : discountIsActive(discount, nowMs);
   const percent = active ? discount.percent : 0;
+  let price = item.isCore ? 0 : finalPrice(item.basePrice, percent);
+  // Ein Rabatt unter 100 % macht ein Teil nie kostenlos, auch nicht durch Rundung bei kleinen Preisen.
+  if (!item.isCore && item.basePrice > 0 && percent > 0 && percent < 100) price = Math.max(1, price);
   return {
     id: item.id,
     category: item.category,
     slot: item.slot,
     name: item.name,
     description: item.description,
+    icon: item.icon || '',
     basePrice: item.basePrice,
-    price: item.isCore ? 0 : finalPrice(item.basePrice, percent),
+    price,
     isCore: item.isCore,
     isVisible: item.isVisible,
     hex: item.hex,
@@ -108,6 +112,10 @@ function ensureAvatar(account, nowMs) {
     account.avatar = migrateAvatar(current);
     account.avatar.updatedAt = nowMs;
     account.avatarVersion = Math.max(1, account.avatarVersion || 1);
+  }
+  // Später ergänzte Slots (Schmuck, Kostüm, Rahmen, Titel) bei bestehenden Avataren auffüllen.
+  for (const slot of Object.keys(DEFAULT_AVATAR)) {
+    if (account.avatar[slot] === undefined) account.avatar[slot] = DEFAULT_AVATAR[slot];
   }
   if (!/^nl-[a-f0-9]{16}$/.test(account.avatar.seed || '')) {
     account.avatar.seed = 'nl-' + randomBytes(8).toString('hex');
@@ -184,14 +192,128 @@ function publicAccount(account, nowMs) {
   };
 }
 
-function catalogPayload(account, nowMs) {
+/* ---------- Kiosk-Verwaltung: Einstellungen je Cosmetic, gelten für alle Konten ---------- */
+
+const CONFIG_TTL_MS = 15000;
+const PRICE_MAX = 100000;
+
+function cleanText(value, max) {
+  return String(value === undefined || value === null ? '' : value)
+    .replace(/[\u0000-\u001F\u007F<>]/g, '')
+    .trim()
+    .slice(0, max);
+}
+
+/** Kurzes Emoji als Icon. Alles, was nach Markup aussieht, fällt weg. */
+function cleanIcon(value) {
+  const icon = String(value === undefined || value === null ? '' : value).trim();
+  if (!icon || icon.length > 8 || /[<>&"'`\u0000-\u001F\u007F]/.test(icon)) return '';
+  return icon;
+}
+
+function cleanDiscount(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const percent = Math.trunc(Number(raw.percent));
+  if (!(percent >= 1 && percent <= 99)) return null;
+  if (raw.permanent) return { percent, permanent: true };
+  const start = Date.parse(raw.startsAt);
+  const end = Date.parse(raw.endsAt);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return null;
+  return { percent, permanent: false, startsAt: new Date(start).toISOString(), endsAt: new Date(end).toISOString() };
+}
+
+/** Preis und Rabatt gibt es nur für Teile, die im Auslieferungsstand etwas kosten. */
+function isPriced(item) {
+  return !item.isCore && item.basePrice > 0;
+}
+
+/**
+ * Gespeicherte Einstellung auf das Erlaubte kürzen. Läuft auch beim Lesen aus der Datenbank,
+ * damit ein fremder Eintrag dort weder Preise unter 1 noch Markup in den Kiosk bringt.
+ */
+function cleanOverride(item, raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const next = { rev: Math.max(0, Math.min(1000000000, Math.trunc(Number(raw.rev) || 0))) };
+  const name = cleanText(raw.name, 60);
+  if (name) next.name = name;
+  if (typeof raw.description === 'string') next.description = cleanText(raw.description, 160);
+  const icon = cleanIcon(raw.icon);
+  if (icon) next.icon = icon;
+  if (!item.isCore && raw.isVisible === false) next.isVisible = false;
+  if (isPriced(item)) {
+    const price = Math.trunc(Number(raw.basePrice));
+    if (price >= 1 && price <= PRICE_MAX) next.basePrice = price;
+    const discount = cleanDiscount(raw.discount);
+    if (discount) next.discount = discount;
+  }
+  const updatedAt = Math.trunc(Number(raw.updatedAt) || 0);
+  if (updatedAt > 0) next.updatedAt = updatedAt;
+  return next;
+}
+
+function cleanConfig(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const id of Object.keys(raw)) {
+    const item = BY_ID[id];
+    if (!item) continue;
+    const entry = cleanOverride(item, raw[id]);
+    if (entry) out[id] = entry;
+  }
+  return out;
+}
+
+/** Katalogeintrag mit den Einstellungen aus der Verwaltung. Jede Änderung zählt die Version hoch. */
+function effectiveItem(item, config) {
+  const set = config && config[item.id];
+  if (!set) return item;
+  const next = { ...item, version: item.version + (set.rev || 0) };
+  if (set.name) next.name = set.name;
+  if (set.description !== undefined) next.description = set.description;
+  if (set.icon) next.icon = set.icon;
+  if (set.isVisible === false) next.isVisible = false;
+  if (set.basePrice) next.basePrice = set.basePrice;
+  if (set.discount) next.discount = set.discount;
+  return next;
+}
+
+function catalogPayload(account, nowMs, config) {
   const discounts = account.discounts || {};
+  const avatar = account.avatar || {};
   return {
     serverTime: nowMs,
     categories: CATEGORIES,
-    items: ITEMS.map((entry) => offerOf({ ...entry, discount: discounts[entry.id] || null }, nowMs)).filter(
-      (entry) => entry.isVisible || owns(account, entry.id)
+    items: ITEMS.map((entry) => {
+      const item = effectiveItem(entry, config);
+      return offerOf({ ...item, discount: discounts[entry.id] || item.discount || null }, nowMs);
+    }).filter(
+      // Ausgeblendetes sieht nur, wer es gekauft hat oder gerade trägt. Sonst ließe sich der Avatar nicht mehr speichern.
+      (entry) => entry.isVisible || entry.isCore || !!account.owned[entry.id] || avatar[entry.slot] === entry.id
     )
+  };
+}
+
+function adminItem(entry, config, nowMs) {
+  const set = (config && config[entry.id]) || null;
+  const item = effectiveItem(entry, config);
+  const offer = offerOf({ ...item, discount: item.discount || null }, nowMs);
+  return {
+    id: entry.id,
+    category: entry.category,
+    slot: entry.slot,
+    isCore: entry.isCore,
+    priced: isPriced(entry),
+    name: item.name,
+    description: item.description,
+    icon: item.icon || '',
+    basePrice: item.basePrice,
+    isVisible: item.isVisible,
+    discount: item.discount || null,
+    discountActive: offer.percent > 0,
+    price: offer.price,
+    version: item.version,
+    changed: !!set && Object.keys(set).some((key) => key !== 'rev' && key !== 'updatedAt'),
+    defaults: { name: entry.name, description: entry.description, basePrice: entry.basePrice }
   };
 }
 
@@ -225,6 +347,52 @@ function createKioskService(store, options) {
     account.updatedAt = now();
     await store.put(account.name, account);
     return account;
+  }
+
+  // Einstellungen aus der Kiosk-Verwaltung. Kurz zwischengespeichert, damit nicht jeder Aufruf doppelt liest.
+  let config = {};
+  let configAt = 0;
+  let configLoading = null;
+  let configQueue = Promise.resolve();
+
+  async function loadConfig(force) {
+    if (typeof store.getConfig !== 'function') return config;
+    if (!force && configAt && Date.now() - configAt < CONFIG_TTL_MS) return config;
+    if (!configLoading) {
+      configLoading = store
+        .getConfig()
+        .then(
+          (raw) => {
+            config = cleanConfig(raw);
+            configAt = Date.now();
+          },
+          () => {
+            // Datenbank gerade nicht lesbar: der letzte Stand gilt weiter, in ein paar Sekunden folgt ein neuer Versuch.
+            configAt = Date.now() - CONFIG_TTL_MS + 3000;
+          }
+        )
+        .finally(() => {
+          configLoading = null;
+        });
+    }
+    await configLoading;
+    return config;
+  }
+
+  function writeOverride(id, next) {
+    const run = configQueue.then(async () => {
+      const current = await loadConfig(true);
+      const entry = { ...next, rev: ((current[id] && current[id].rev) || 0) + 1, updatedAt: now() };
+      if (typeof store.putConfigItem === 'function') await store.putConfigItem(id, entry);
+      config = { ...current, [id]: entry };
+      configAt = Date.now();
+      return adminItem(BY_ID[id], config, now());
+    });
+    configQueue = run.then(
+      () => undefined,
+      () => undefined
+    );
+    return run;
   }
 
   return {
@@ -280,7 +448,7 @@ function createKioskService(store, options) {
           created,
           pinSet: !!account.pinHash,
           ...publicAccount(account, now()),
-          catalog: catalogPayload(account, now())
+          catalog: catalogPayload(account, now(), await loadConfig())
         };
       });
     },
@@ -289,7 +457,7 @@ function createKioskService(store, options) {
       return withName(name, async () => {
         const account = await load(name);
         if (!account.kohleMigrated && !account.avatar) throw fail(404, 'NO_ACCOUNT');
-        return { ...publicAccount(account, now()), catalog: catalogPayload(account, now()) };
+        return { ...publicAccount(account, now()), catalog: catalogPayload(account, now(), await loadConfig()) };
       });
     },
 
@@ -307,8 +475,10 @@ function createKioskService(store, options) {
       return withName(name, async () => {
         const account = await load(name);
         if (!eligible(account)) throw fail(403, 'LOCKED');
-        const item = BY_ID[body && body.cosmeticId];
-        if (!item) throw fail(404, 'UNKNOWN');
+        const listed = BY_ID[body && body.cosmeticId];
+        if (!listed) throw fail(404, 'UNKNOWN');
+        // Name, Preis, Sichtbarkeit und Rabatt kommen aus der Kiosk-Verwaltung.
+        const item = effectiveItem(listed, await loadConfig());
         const key = String((body && body.idempotencyKey) || '').slice(0, 80);
         if (!/^[A-Za-z0-9_-]{8,80}$/.test(key)) throw fail(400, 'IDEMPOTENCY');
         const previous = account.purchases[key];
@@ -322,7 +492,7 @@ function createKioskService(store, options) {
           return { alreadyOwned: true, account: publicAccount(account, now()) };
         }
         if (!item.isVisible) throw fail(403, 'HIDDEN');
-        const offer = offerOf({ ...item, discount: account.discounts[item.id] || null }, now());
+        const offer = offerOf({ ...item, discount: account.discounts[item.id] || item.discount || null }, now());
         if (offer.version !== Math.trunc(Number(body.catalogVersion))) {
           throw fail(409, 'PRICE_CHANGED', { offer });
         }
@@ -422,7 +592,12 @@ function createKioskService(store, options) {
           const delta = Math.max(-5000000, Math.min(5000000, Math.trunc(Number(body.xpDelta) || 0)));
           account.xp = Math.max(0, Math.min(5000000, (account.xp || 0) + delta));
         }
-        account.adminRevision = (account.adminRevision || 0) + 1;
+        if (body && body.unlockKiosk) {
+          // Nur die Freischaltung: Der Spielstand am Gerät bleibt maßgeblich, daher keine neue Revision.
+          if (!account.kioskUnlockedAt) account.kioskUnlockedAt = now();
+        } else {
+          account.adminRevision = (account.adminRevision || 0) + 1;
+        }
         let pin = '';
         if (body && body.resetPin) {
           pin = String(1000 + Math.floor(Math.random() * 9000));
@@ -487,6 +662,52 @@ function createKioskService(store, options) {
         await save(account);
         return offerOf({ ...item, discount }, now());
       });
+    },
+
+    /** Kiosk-Verwaltung: alle Cosmetics mit Auslieferungsstand und aktueller Einstellung. */
+    async adminCatalog() {
+      const current = await loadConfig(true);
+      return {
+        serverTime: now(),
+        categories: CATEGORIES,
+        items: ITEMS.map((entry) => adminItem(entry, current, now()))
+      };
+    },
+
+    /** Kiosk-Verwaltung: Name, Beschreibung, Icon, Preis, Sichtbarkeit und Sonderangebot eines Cosmetics. */
+    async adminSaveItem(id, body) {
+      const item = BY_ID[id];
+      if (!item) throw fail(404, 'UNKNOWN');
+      const input = body && typeof body === 'object' ? body : {};
+      const name = cleanText(input.name, 60);
+      if (!name) throw fail(400, 'NAME');
+      const description = cleanText(input.description, 160);
+      const iconRaw = String(input.icon === undefined || input.icon === null ? '' : input.icon).trim();
+      const icon = cleanIcon(iconRaw);
+      if (iconRaw && !icon) throw fail(400, 'ICON');
+      // Gespeichert wird nur, was vom Auslieferungsstand abweicht.
+      const next = {};
+      if (name !== item.name) next.name = name;
+      if (description !== item.description) next.description = description;
+      if (icon) next.icon = icon;
+      if (!item.isCore && input.isVisible === false) next.isVisible = false;
+      if (isPriced(item)) {
+        const price = Math.trunc(Number(input.basePrice));
+        if (!(price >= 1 && price <= PRICE_MAX)) throw fail(400, 'PRICE');
+        if (price !== item.basePrice) next.basePrice = price;
+        if (input.discount) {
+          const discount = cleanDiscount(input.discount);
+          if (!discount) throw fail(400, 'DISCOUNT');
+          next.discount = discount;
+        }
+      }
+      return writeOverride(id, next);
+    },
+
+    /** Kiosk-Verwaltung: zurück auf den Auslieferungsstand. */
+    async adminResetItem(id) {
+      if (!BY_ID[id]) throw fail(404, 'UNKNOWN');
+      return writeOverride(id, {});
     }
   };
 }

@@ -40,10 +40,11 @@
 
     <div class="ob-step" id="obStepPin">
       <div class="onboard-section-label">🔢 PIN</div>
-      <p class="ob-lead">Für diesen Nickname ist ein PIN hinterlegt.</p>
-      <input type="password" class="field-input" id="obPinInput" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="PIN" />
+      <p class="ob-lead" id="obPinLead">Für diesen Nickname ist ein PIN hinterlegt.</p>
+      <input type="password" class="field-input" id="obPinInput" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="PIN" onkeydown="if(event.key==='Enter') obSubmitPin()" />
       <div class="onboard-required-err" id="obPinErr">Der PIN stimmt nicht.</div>
       <button type="button" class="btn btn-gold btn-wide" onclick="obSubmitPin()">Weiter</button>
+      <button type="button" class="btn btn-ghost btn-wide" onclick="obShowStep('welcome')" style="margin-top:8px">Anderen Nickname verwenden</button>
     </div>
 
     <div class="ob-step" id="obStepAlt">
@@ -124,9 +125,11 @@
 <div id="pinGate" class="modal-overlay hidden" data-modal="pingate">
   <div class="info-modal" role="dialog" aria-modal="true" aria-labelledby="pinGateTitle">
     <h3 id="pinGateTitle">PIN</h3>
+    <p class="ob-suggestion" id="pinGateName"></p>
     <p id="pinGateText">Für diesen Nickname ist ein PIN hinterlegt.</p>
-    <input type="password" class="field-input" id="pinGateInput" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="PIN" />
+    <input type="password" class="field-input" id="pinGateInput" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="PIN" onkeydown="if(event.key==='Enter') submitAccountPin()" />
     <div class="kiosk-unlock-actions">
+      <button type="button" class="btn btn-ghost" onclick="switchLocalNickname()">Anderen Nickname verwenden</button>
       <button type="button" class="btn btn-gold" onclick="submitAccountPin()">Weiter</button>
     </div>
   </div>

@@ -41,6 +41,20 @@ function rtdbStore(databaseUrl) {
     },
     async remove(name) {
       await request(name, 'DELETE');
+    },
+    /** Kiosk-Einstellungen aus der Verwaltung: kioskCatalog/{Cosmetic-ID}. */
+    async getConfig() {
+      const response = await fetch(root + '/kioskCatalog.json');
+      if (!response.ok) throw Object.assign(new Error('RTDB'), { status: 502, code: 'RTDB' });
+      return (await response.json()) || {};
+    },
+    async putConfigItem(id, value) {
+      const response = await fetch(root + '/kioskCatalog/' + encodeURIComponent(id) + '.json', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(value)
+      });
+      if (!response.ok) throw Object.assign(new Error('RTDB'), { status: 502, code: 'RTDB' });
     }
   };
 }

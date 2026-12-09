@@ -22,10 +22,34 @@ function defaultAvatar() {
     headwearColor: 'headwear-color-navy',
     clothes: 'top-tee',
     clothesColor: 'top-color-white',
+    clothesGraphic: 'graphic-none',
     glasses: 'glasses-none',
+    jewelry: 'jewelry-none',
+    costume: 'costume-none',
+    frame: 'frame-none',
+    title: 'title-none',
     backgroundColor: 'bg-gray'
   };
 }
+
+/**
+ * Eigene Zusätze über der Avataaars-Grafik (Zeichenfläche 280 × 280).
+ * Avataaars selbst kennt weder Ohrringe noch Piercings oder Hasenohren.
+ */
+const NL_AVATAR_OVERLAYS = {
+  bunny:
+    '<g><ellipse cx="108" cy="40" rx="15" ry="42" fill="#f4f1ea" transform="rotate(-10 108 40)"/>' +
+    '<ellipse cx="108" cy="42" rx="7" ry="30" fill="#f6b6c8" transform="rotate(-10 108 42)"/>' +
+    '<ellipse cx="172" cy="40" rx="15" ry="42" fill="#f4f1ea" transform="rotate(10 172 40)"/>' +
+    '<ellipse cx="172" cy="42" rx="7" ry="30" fill="#f6b6c8" transform="rotate(10 172 42)"/></g>',
+  earring: '<circle cx="194" cy="147" r="4.5" fill="#e8b93c" stroke="#9a7416" stroke-width="1"/>',
+  hoops:
+    '<g fill="none" stroke="#e8b93c" stroke-width="3"><circle cx="86" cy="153" r="8"/><circle cx="194" cy="153" r="8"/></g>',
+  nose: '<circle cx="147" cy="139" r="4" fill="none" stroke="#f2f5f8" stroke-width="2.4"/>',
+  brow:
+    '<g><line x1="171" y1="107" x2="179" y2="95" stroke="#f2f5f8" stroke-width="3" stroke-linecap="round"/>' +
+    '<circle cx="171" cy="107" r="3" fill="#f2f5f8"/><circle cx="179" cy="95" r="3" fill="#f2f5f8"/></g>'
+};
 
 function renderSpec(id) {
   return (typeof NL_AVATAR_RENDER !== 'undefined' && NL_AVATAR_RENDER[id]) || null;
@@ -57,6 +81,7 @@ function avatarOptions(avatar) {
     'beardColor',
     'clothes',
     'clothesColor',
+    'clothesGraphic',
     'glasses',
     'backgroundColor',
     'headwearColor'
@@ -69,15 +94,38 @@ function avatarOptions(avatar) {
   const hair = renderSpec(look.hairStyle);
   if (hat && hat.topVariant) Object.assign(options, hat);
   else if (hair) Object.assign(options, hair);
+  // Das Kostüm kommt zuletzt und überschreibt Bart, Kleidung oder Kopfbedeckung.
+  const costume = renderSpec(look.costume);
+  if (costume) {
+    Object.keys(costume).forEach((key) => {
+      if (key !== 'overlay' && key !== 'frame') options[key] = costume[key];
+    });
+  }
   return options;
+}
+
+/** Zusätze, die nicht aus DiceBear kommen: SVG-Auflagen und der Rahmen. */
+function avatarExtras(avatar) {
+  const look = avatar || {};
+  const overlays = [];
+  ['costume', 'jewelry'].forEach((slot) => {
+    const spec = renderSpec(look[slot]);
+    if (spec && spec.overlay && NL_AVATAR_OVERLAYS[spec.overlay]) overlays.push(NL_AVATAR_OVERLAYS[spec.overlay]);
+  });
+  const frame = renderSpec(look.frame);
+  return { overlays, frame: frame && frame.frame ? frame.frame : '' };
 }
 
 function renderAvatar(el, avatar) {
   if (!el || !globalThis.NLDicebear) return;
   try {
-    const svg = NLDicebear.render(avatarOptions(avatar));
+    let svg = NLDicebear.render(avatarOptions(avatar));
     if (/<script|foreignObject|\son[a-z]+\s*=/i.test(svg)) return;
+    const extras = avatarExtras(avatar);
+    if (extras.overlays.length) svg = svg.replace(/<\/svg>\s*$/, extras.overlays.join('') + '</svg>');
     el.innerHTML = svg;
+    if (extras.frame) el.dataset.frame = extras.frame;
+    else delete el.dataset.frame;
   } catch (error) {
     el.textContent = '';
   }

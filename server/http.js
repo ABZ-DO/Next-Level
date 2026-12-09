@@ -4,6 +4,7 @@
 const { randomBytes } = require('crypto');
 const { cleanAccountName } = require('./catalog');
 const { createKioskService } = require('./kiosk-service');
+const { readKeepHashes, proofMatches } = require('./admin-proof');
 
 function readBody(req) {
   return new Promise((resolve, reject) => {
@@ -43,6 +44,19 @@ function createApp(options) {
   const sessions = new Map();
   const service = createKioskService(options.store, options);
   const adminToken = options.adminToken || '';
+  const adminKeep = Array.isArray(options.adminKeep) ? options.adminKeep : readKeepHashes();
+
+  /**
+   * Kiosk-Verwaltung: Der Browser weist den eingegebenen Admin-Code über seinen Sitzungsmerker nach.
+   * Ein gesetztes KIOSK_ADMIN_TOKEN gilt weiterhin, ist dafür aber nicht mehr nötig.
+   */
+  function requireAdmin(req) {
+    const byProof = proofMatches(req.headers['x-nl-admin-proof'], adminKeep);
+    const byToken = !!adminToken && req.headers['x-kiosk-admin'] === adminToken;
+    if (req.headers['x-nl-request'] !== '1' || !(byProof || byToken)) {
+      throw Object.assign(new Error('ADMIN'), { status: 403, code: 'ADMIN' });
+    }
+  }
 
   function sessionName(req) {
     const token = cookieName(req);
@@ -153,6 +167,16 @@ function createApp(options) {
         const cosmeticId = decodeURIComponent(url.pathname.split('/')[4]);
         const name = requireSession(req);
         return send(res, 200, await service.setDiscount(name, cosmeticId, await readBody(req), true));
+      }
+      if (url.pathname === '/api/admin/kiosk' && req.method === 'GET') {
+        requireAdmin(req);
+        return send(res, 200, await service.adminCatalog());
+      }
+      if (url.pathname.startsWith('/api/admin/kiosk/') && (req.method === 'PUT' || req.method === 'DELETE')) {
+        requireAdmin(req);
+        const cosmeticId = decodeURIComponent(url.pathname.slice('/api/admin/kiosk/'.length));
+        if (req.method === 'DELETE') return send(res, 200, await service.adminResetItem(cosmeticId));
+        return send(res, 200, await service.adminSaveItem(cosmeticId, await readBody(req)));
       }
       send(res, 404, { code: 'NOT_FOUND' });
     } catch (error) {
