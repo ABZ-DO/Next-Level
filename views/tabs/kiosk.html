@@ -1,12 +1,14 @@
 <!-- TAB: Kiosk -->
 <div class="tab-panel" id="tab-kiosk">
   <div class="kiosk-head">
-    <div>
-      <div class="tile-title"><span class="icon">🏪</span> Kiosk</div>
-      <p class="kiosk-lead">Gib Kohle für Cosmetics aus und gestalte deinen Avatar.</p>
+    <div class="kiosk-brand">
+      <span class="kiosk-brand-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v10h16V10M3 9l2-5h14l2 5c0 2-3 3-4.5 1-1 2-3.5 2-4.5 0-1 2-3.5 2-4.5 0C6 12 3 11 3 9Z"/><path d="M10 20v-6h4v6"/></svg>
+      </span>
+      <div><p class="kiosk-kicker">Next Level</p><h2>Avatar-Shop</h2></div>
     </div>
     <div class="kiosk-head-actions">
-      <div class="kiosk-wallet" title="Deine Kohle"><img class="kohle-icon" src="assets/icons/cole_icon-128.png" alt="Kohle" /> <strong id="kioskKohle">0</strong></div>
+      <div class="kiosk-wallet"><img class="kohle-icon" src="assets/icons/cole_icon-128.png" alt="" /><div><small>Deine Kohle</small><strong id="kioskKohle">0</strong></div></div>
       <button type="button" class="kiosk-gear" id="kioskGearBtn" onclick="openKioskAdmin()" title="Kiosk verwalten" aria-label="Kiosk verwalten" hidden>⚙️</button>
     </div>
   </div>
@@ -31,12 +33,17 @@
   <div id="kioskOpen" hidden>
     <div class="kiosk-workspace">
       <aside class="kiosk-preview-col" id="kioskPreviewCol">
-        <div class="kiosk-preview-top"><h2>Dein Avatar</h2><span class="kiosk-status" id="kioskPreviewStatus">Gespeichert</span></div>
+        <div class="kiosk-preview-top"><h2>Dein Avatar</h2><span class="kiosk-status" id="kioskPreviewStatus" role="status">Gespeichert</span></div>
         <div class="kiosk-stage-wrap">
           <div class="kiosk-stage-preview" id="kioskStagePreview"></div>
         </div>
         <div class="kiosk-preview-body">
           <div class="kiosk-stage-title" id="kioskStageTitle"></div>
+          <div class="avatar-basic-hair" id="kioskBasicHair" role="group" aria-label="Basisfrisur anprobieren">
+            <span>Basisfrisur</span>
+            <button type="button" data-basic-hair="hair-short" aria-pressed="false" onclick="tryBasicAvatarHair('hair-short')">Kurz</button>
+            <button type="button" data-basic-hair="hair-long" aria-pressed="false" onclick="tryBasicAvatarHair('hair-long')">Lang</button>
+          </div>
           <p class="kiosk-stage-note" id="kioskStageNote">Anprobieren ändert nur die Vorschau. Gekaufte Teile behältst du für immer.</p>
           <div id="kioskPending" class="kiosk-pending"></div>
           <div class="kiosk-preview-actions">
@@ -45,15 +52,20 @@
           </div>
         </div>
       </aside>
-      <section aria-label="Cosmetics">
-        <div class="kiosk-filters" id="kioskFilters"></div>
-        <div class="kiosk-catalog-title">
-          <h2 id="kioskCategoryTitle">Haut</h2>
-          <label class="kiosk-owned-only"><input id="kioskOwnedOnly" type="checkbox" onchange="setKioskOwnedOnly(this.checked)"> Mein Besitz</label>
+      <section class="kiosk-catalog" id="kioskCatalog" aria-label="Cosmetics" tabindex="-1">
+        <div class="kiosk-shopbar">
+          <div class="kiosk-shopbar-title"><h3>Sortiment</h3><span id="kioskResultCount" role="status"></span></div>
+          <div class="kiosk-catalog-toggles" role="group" aria-label="Sortiment filtern">
+            <button type="button" class="kiosk-quick-filter kiosk-quick-offers" id="kioskOffersOnly" aria-pressed="false" onclick="setKioskOffersOnly(!kioskOffersOnly)"><span aria-hidden="true">%</span> Angebote</button>
+            <button type="button" class="kiosk-quick-filter" id="kioskOwnedOnly" aria-pressed="false" onclick="setKioskOwnedOnly(!kioskOwnedOnly)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="7" width="16" height="13" rx="2"/><path d="M9 7V5a3 3 0 0 1 6 0v2"/></svg> Mein Besitz</button>
+          </div>
         </div>
-        <p class="kiosk-stage-note" id="kioskCategoryHint"></p>
-        <div class="kiosk-filters" id="kioskSubfilters"></div>
+        <div class="kiosk-catalog-toolbar">
+          <div class="kiosk-filters" id="kioskFilters" role="group" aria-label="Kategorien"></div>
+          <div class="kiosk-filters kiosk-subfilters" id="kioskSubfilters" role="group" aria-label="Unterkategorien" hidden></div>
+        </div>
         <div class="kiosk-grid" id="kioskGrid"></div>
+        <nav class="kiosk-pages report-pages" id="kioskPages" aria-label="Katalogseiten" hidden></nav>
       </section>
     </div>
   </div>

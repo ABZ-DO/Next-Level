@@ -2,10 +2,17 @@
   "rules": {
     ".read": false,
     ".write": false,
+    "accountSessions": {
+      ".read": false,
+      ".write": false,
+      ".indexOn": ["name", "expiresAt"]
+    },
     "leaderboard": {
-      ".read": "auth != null",
+      ".read": "auth != null && (auth.token.admin == true || auth.token.super == true || (auth.token.nlBoardKey != null && root.child('accounts').child(auth.token.nlAccountKey).child('leaderboardConsent').val() != false && root.child('leaderboard').child(auth.token.nlBoardKey).child('name').val() == auth.token.nlName))",
       "$id": {
-        ".write": false
+        ".read": "auth != null && auth.token.nlBoardKey == $id && (!data.exists() || data.child('name').val() == auth.token.nlName)",
+        ".write": "auth != null && (auth.token.admin == true || auth.token.super == true || (auth.token.nlBoardKey == $id && (!data.exists() || data.child('name').val() == auth.token.nlName) && (!newData.exists() || (newData.child('name').val() == auth.token.nlName && root.child('accounts').child(auth.token.nlAccountKey).child('leaderboardConsent').val() != false && !root.child('archiv').child($id).exists()))))",
+        ".validate": "newData.child('name').isString() && newData.child('name').val().length <= 80 && newData.child('xp').isNumber() && newData.child('xp').val() >= 0 && newData.child('xp').val() <= 5000000 && newData.child('totalXP').isNumber() && newData.child('totalXP').val() >= 0 && newData.child('totalXP').val() <= 5000000"
       }
     },
     "users": {
@@ -17,29 +24,113 @@
       }
     },
     "archiv": {
-      ".read": "auth != null && auth.token.admin == true",
+      ".read": "auth != null && (auth.token.admin == true || auth.token.super == true || (auth.token.nlBoardKey != null && root.child('accounts').child(auth.token.nlAccountKey).child('leaderboardConsent').val() != false && root.child('leaderboard').child(auth.token.nlBoardKey).child('name').val() == auth.token.nlName))",
       "$id": {
-        ".write": "auth != null && auth.token.admin == true && (!newData.exists() || (newData.child('name').isString() && newData.child('name').val().length <= 80))"
+        ".read": "auth != null && auth.token.nlBoardKey == $id && (!data.exists() || data.child('name').val() == auth.token.nlName)",
+        ".write": "auth != null && (auth.token.admin == true || auth.token.super == true) && (!newData.exists() || (newData.child('name').isString() && newData.child('name').val().length <= 80))"
       }
     },
     "umfrage": {
+      ".read": "auth != null && (auth.token.admin == true || auth.token.super == true)",
       "$uid": {
-        ".read": "auth != null && (auth.uid == $uid || auth.token.admin == true)",
-        ".write": "auth != null && auth.uid == $uid && newData.child('name').isString() && newData.child('name').val().length <= 40 && newData.child('ts').isNumber()"
+        ".read": "auth != null && auth.token.nlBoardKey == $uid && (!data.exists() || data.child('name').val() == auth.token.nlName)",
+        ".write": "auth != null && (auth.token.admin == true || auth.token.super == true || (auth.token.nlBoardKey == $uid && (!data.exists() || data.child('name').val() == auth.token.nlName) && (!newData.exists() || newData.child('name').val() == auth.token.nlName)))",
+        ".validate": "newData.child('name').isString() && newData.child('name').val().length <= 80 && newData.child('ts').isNumber()"
       }
     },
     "timeline": {
-      ".read": "auth != null && auth.token.super == true",
-      ".indexOn": ["ts"],
+      ".read": "auth != null && (auth.token.admin == true || auth.token.super == true)",
+      ".indexOn": ["ts", "name"],
       "$id": {
-        ".write": false
+        ".write": "auth != null && !data.exists() && (auth.token.admin == true || auth.token.super == true || (auth.token.nlName != null && newData.child('name').val() == auth.token.nlName))",
+        ".validate": "newData.child('name').isString() && newData.child('name').val().length <= 80 && newData.child('title').isString() && newData.child('title').val().length <= 160 && newData.child('ts').isNumber()"
       }
     },
+    "news": {
+      ".read": true,
+      "$id": {
+        ".write": "auth != null && (auth.token.admin == true || auth.token.super == true)",
+        ".validate": "($id == '_pinned' && newData.child('key').isString() && newData.child('key').val().matches(/^[A-Za-z0-9_-]{1,40}$/) && newData.child('key').val() != '_pinned') || ($id != '_pinned' && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 500 && newData.child('ts').isNumber())"
+      }
+    },
+    "social": {
+      ".read": "auth != null",
+      ".indexOn": ["ts"],
+      "$id": {
+        ".write": "auth != null && ((auth.token.admin == true || auth.token.super == true) || (!data.exists() && auth.token.nlName != null && newData.child('name').val() == auth.token.nlName && (!newData.child('uid').exists() || newData.child('uid').val() == auth.uid)) || (data.exists() && ((data.child('uid').val() == auth.uid) || (!data.child('uid').exists() && data.child('name').val() == auth.token.nlName)) && ((!data.child('day').exists() && !newData.exists()) || (data.child('day').exists() && newData.child('deleted').val() == true && !newData.child('text').exists() && !newData.child('reactions').exists() && !newData.child('hearts').exists() && newData.child('day').val() == data.child('day').val() && newData.child('kind').val() == data.child('kind').val() && newData.child('ts').val() == data.child('ts').val() && newData.child('uid').val() == data.child('uid').val() && newData.child('name').val() == data.child('name').val()))))",
+        ".validate": "newData.child('name').isString() && newData.child('name').val().length <= 80 && newData.child('ts').isNumber() && newData.child('kind').isString() && newData.child('kind').val().length <= 32 && (newData.child('deleted').val() == true || (newData.child('text').isString() && newData.child('text').val().length <= 160)) && ((newData.child('kind').val() != 'streak' && newData.child('kind').val() != 'xp' && newData.child('kind').val() != 'prestige') || (!newData.child('day').exists() && data.exists()) || (newData.child('day').isString() && newData.child('day').val().matches(/^\\d{4}-\\d{2}-\\d{2}$/) && newData.child('uid').isString() && $id == 'd_' + newData.child('uid').val() + '_' + newData.child('day').val() + '_' + newData.child('kind').val()))",
+        "reactions": {
+          "$key": {
+            ".write": "auth != null && auth.token.nlBoardKey == $key && root.child('social').child($id).exists() && root.child('social').child($id).child('deleted').val() != true",
+            ".validate": "newData.isString() && newData.val().length <= 12"
+          }
+        },
+        "hearts": {
+          "$key": {
+            ".write": "auth != null && auth.token.nlBoardKey == $key && !newData.exists()"
+          }
+        }
+      }
+    },
+    "stats": {
+      ".read": "auth != null && (auth.token.admin == true || auth.token.super == true || (auth.token.nlAccountKey != null && (root.child('accounts').child(auth.token.nlAccountKey).child('xp').val() >= 790 || root.child('accounts').child(auth.token.nlAccountKey).child('prestige').val() >= 1)))",
+      "$key": {
+        ".read": "auth != null && auth.token.nlStatsKey == $key",
+        ".write": "auth != null && auth.token.nlStatsKey == $key",
+        ".validate": "newData.child('updated').isNumber()"
+      }
+    },
+    "config": {
+      "boost": {
+        ".read": true,
+        ".write": "auth != null && (auth.token.admin == true || auth.token.super == true)",
+        ".validate": "newData.child('xp').isNumber() && newData.child('xp').val() >= 0.1 && newData.child('xp').val() <= 10 && newData.child('kohle').isNumber() && newData.child('kohle').val() >= 0.1 && newData.child('kohle').val() <= 10 && (!newData.child('label').exists() || (newData.child('label').isString() && newData.child('label').val().length <= 60))"
+      }
+    },
+    "badgeSettings": {
+      ".read": true,
+      "$id": {
+        ".write": "auth != null && (auth.token.admin == true || auth.token.super == true)"
+      }
+    },
+    "badgeAdmin": {
+      ".read": "auth != null && (auth.token.admin == true || auth.token.super == true)",
+      ".write": "auth != null && (auth.token.admin == true || auth.token.super == true)"
+    },
+    "endspurt": {
+      "items": {
+        ".read": true,
+        ".write": "auth != null && (auth.token.admin == true || auth.token.super == true)"
+      }
+    },
+    "accounts": { ".read": false, ".write": false },
+    "kioskCatalog": { ".read": false, ".write": false },
+    "gameState": { ".read": false, ".write": false },
+    "rewardCodes": { ".read": false, ".write": false },
+    "rewardAdmin": { ".read": false, ".write": false },
     "kiosk": {
       "items": {
         ".read": "auth != null",
         "$id": {
           ".write": "auth != null && auth.token.admin == true && newData.child('id').val() == $id && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 40 && newData.child('price').isNumber() && newData.child('price').val() >= 0 && newData.child('price').val() <= 100000 && newData.child('discountPercent').isNumber() && newData.child('discountPercent').val() >= 0 && newData.child('discountPercent').val() <= 90 && newData.child('visible').isBoolean()"
+        }
+      }
+    },
+    "challengePool": {
+      ".read": true,
+      ".write": "auth != null && (auth.token.admin == true || auth.token.super == true)",
+      "$id": {
+        ".validate": "newData.child('title').isString() && newData.child('title').val().length > 0 && newData.child('title').val().length <= 160 && newData.child('desc').isString() && newData.child('desc').val().length <= 800 && newData.child('xp').isNumber() && newData.child('xp').val() >= 0 && newData.child('xp').val() <= 5000 && (newData.child('kind').val() == 'task' || newData.child('kind').val() == 'quiz') && newData.child('active').isBoolean() && (newData.child('category').val() == 'personal-daily' || newData.child('category').val() == 'personal-weekly' || newData.child('category').val() == 'modul-daily' || newData.child('category').val() == 'modul-weekly')"
+      }
+    },
+    "challengeLive": {
+      ".read": true,
+      "$period": {
+        "$slot": {
+          "$name": {
+            ".write": true,
+            ".validate": "newData.isString() && newData.val().length <= 40"
+          }
         }
       }
     }

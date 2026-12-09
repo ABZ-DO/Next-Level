@@ -2,18 +2,21 @@
 <div id="settingsModal" class="modal-overlay hidden" data-modal="settings">
   <div class="settings-modal" id="settingsModalInner">
     <div class="settings-head">
-      <div id="settingsProfilePic"></div>
       <h2>⚙️ Einstellungen</h2>
+      <div class="settings-avatar-row">
+        <div id="settingsProfilePic" role="img" aria-label="Dein Avatar"></div>
+      </div>
     </div>
 
     <div class="settings-section">
-      <div class="settings-section-title">👤 Nickname</div>
+      <label class="settings-section-title" for="settingsNameInput">👤 Nickname</label>
       <input
         type="text"
         class="field-input"
         id="settingsNameInput"
         placeholder="Nickname"
         maxlength="32"
+        disabled
         style="margin-bottom: 8px"
       />
     </div>
@@ -30,19 +33,23 @@
       </select>
     </div>
 
-    <!-- Anrede — ohne "(Standard)" -->
     <div class="settings-section">
-      <div class="settings-section-title">🪪 Anrede (für Titel &amp; Ränge)</div>
-      <div class="gender-options">
-        <label class="gender-option selected" id="genderOptF" onclick="selectGender('female')">
-          <input type="radio" name="gender" value="female" checked />
+      <div class="settings-section-title" id="settingsGenderLabel">🪪 Anrede (für Titel &amp; Ränge)</div>
+      <div class="gender-options" role="radiogroup" aria-labelledby="settingsGenderLabel">
+        <label class="gender-option selected" id="genderOptF">
+          <input type="radio" name="gender" value="female" checked onchange="selectGender(this.value)" />
           <div class="gender-option-radio"></div>
           <div class="gender-option-text">Weiblich</div>
         </label>
-        <label class="gender-option" id="genderOptM" onclick="selectGender('male')">
-          <input type="radio" name="gender" value="male" />
+        <label class="gender-option" id="genderOptM">
+          <input type="radio" name="gender" value="male" onchange="selectGender(this.value)" />
           <div class="gender-option-radio"></div>
           <div class="gender-option-text">Männlich</div>
+        </label>
+        <label class="gender-option" id="genderOptD">
+          <input type="radio" name="gender" value="divers" onchange="selectGender(this.value)" />
+          <div class="gender-option-radio"></div>
+          <div class="gender-option-text">Divers</div>
         </label>
       </div>
     </div>

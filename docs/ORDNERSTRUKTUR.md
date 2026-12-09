@@ -1,10 +1,10 @@
 # Ordnerstruktur
 
-Eine statische Seite. Der Browser lädt `index.html` und zieht CSS und JavaScript in fester Reihenfolge nach. `js/views-bundle.js` wird mit `python tools/build-views.py` aus `views/` erzeugt, damit die Seite auch per Doppelklick öffnet.
+Die Seite besteht aus HTML, CSS und JavaScript. Für Anmeldung, Konto und gemeinsame Funktionen läuft zusätzlich der Node-Server. Wie man ihn startet, steht in [Weiterarbeit](WEITERARBEIT.md).
 
 ```text
 Next-Level/
-├── index.html                 Shell, etwa 30 Zeilen
+├── index.html                 Hülle und Ladereihenfolge
 ├── README.md
 ├── css/
 │   ├── README.md
@@ -28,7 +28,10 @@ Next-Level/
 │   ├── views-bundle.js         Markup, gebaut aus views/
 │   ├── firebase-config.js
 │   ├── firebase-api.js
-│   └── app.js
+│   ├── auth.js                Firebase-Sitzung des Kontos
+│   ├── app.js                 Spielablauf und Oberfläche
+│   ├── extras.js              Social, Admin-Werkzeuge und Statistik
+│   └── kiosk.js               Avatar und Shop
 ├── views/
 │   ├── README.md
 │   ├── manifest.json          Reihenfolge der Bausteine
@@ -42,12 +45,16 @@ Next-Level/
 │   └── modals/                ein Dialog pro Datei
 ├── tools/
 │   └── build-views.py         schreibt js/views-bundle.js neu
+├── server/                    Kontoserver, Shop, ABZ-Box und Bonuscodes
+├── tests/                     Laufbar mit npm test, ohne Firebase-Zugang
+├── database.rules.json       Zugriffsregeln für die Realtime Database
 ├── data/
 │   ├── README.md
-│   └── challenges.csv
+│   └── challenges.csv         Vorlage für Modul-Challenges
 └── docs/
-    ├── ORDNERSTRUKTUR.md
-    └── ARCHITEKTUR.md
+    ├── WEITERARBEIT.md         Einstieg, Tests und offene Inhalte
+    ├── KIOSK-PRUEFUNG.md       Funktionsübersicht aus Nutzerperspektive
+    └── ARCHITEKTUR.md          Anmeldung, Daten und Spiellogik
 ```
 
 ## Was woher kommt
@@ -59,12 +66,10 @@ Next-Level/
 | `js/firebase-api.js` | zweites Inline-Skript (Bestenliste, Archiv, Umfrage, Timeline) |
 | `index.html` | Dokumenthülle: Kopf, Bibliotheken, zwei Skripte |
 | `views/` | das frühere Body-Markup, aufgeteilt nach Bereich |
-| `js/views-bundle.js` | dieselben Bausteine als Skript, damit die Seite auch per Doppelklick lädt |
+| `js/views-bundle.js` | dieselben Bausteine als generiertes Skript; Änderungen gehören nach `views/` |
 | `tools/build-views.py` | schreibt `js/views-bundle.js` neu, nachdem eine Datei unter `views/` geändert wurde |
 | `js/app.js` | das große Skript, das früher hinter `</html>` stand |
 | `data/challenges.csv` | `challenges.csv` im Projektroot |
-
-Der Hinweis „JavaScript folgt in Teil 2A und 2B“ steht als HTML-Kommentar direkt über `<script src="js/app.js">`.
 
 ## Ladereihenfolge
 
@@ -72,11 +77,11 @@ Die Reihenfolge in `index.html` ist verbindlich:
 
 1. Schriftarten und Canvas-Confetti
 2. die CSS-Dateien unter `css/`, in der Reihenfolge aus `index.html`
-3. Firebase App und Realtime Database (CDN)
+3. Firebase App, Authentication und Realtime Database (CDN)
 4. `js/firebase-config.js` legt `firebaseConfig` und `_db` an
-5. `js/firebase-api.js` hängt die Funktionen an `window` (`firebaseUploadScore`, `firebaseSubscribeLeaderboard`, …)
+5. `js/security.js`, `js/auth.js` und `js/firebase-api.js` kümmern sich um Nutzeridentität und Datenzugriffe
 6. `js/views-bundle.js` schreibt die Bausteine aus `views/` an den Anfang von `<body>`
-7. `js/app.js`
+7. `js/app.js` und die Fachskripte für Avatar, Kiosk, Challenges, Bestenliste und Extras
 
 Die Skripte sind klassische Skripte, keine Module. `const` und `function` bleiben dadurch global, und die `onclick`-Handler im HTML finden ihre Funktionen. `defer` oder `type="module"` würde diese Kette brechen.
 
@@ -84,6 +89,6 @@ Die Skripte sind klassische Skripte, keine Module. `const` und `function` bleibe
 
 ## Daten
 
-Laufende Challenges kommen aus vier veröffentlichten Google-Sheets-Tabs. Die Adressen stehen in `js/app.js` bei `CSV_PERSONAL_DAILY`, `CSV_PERSONAL_WEEKLY`, `CSV_MODUL_DAILY` und `CSV_MODUL_WEEKLY`.
+Laufende Challenges kommen aus dem gemeinsamen Challenge-Pool in Firebase. Die alten Google-Sheets-Konstanten stehen noch in `js/app.js`, sind aber nicht die Quelle der neuen Challenge-Karten.
 
-`data/challenges.csv` ist die lokale Tabelle im Projekt. Die App ruft diese Datei nicht auf. Sie wurde nur verschoben, Inhalt unverändert.
+`data/challenges.csv` ist die Vorlage für die Modulaufgaben. `server/catalog.js` enthält die Teile, die man beim Avatar anprobieren und im Kiosk kaufen kann.

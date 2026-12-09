@@ -57,13 +57,9 @@
 @media (max-width: 900px) {
   .admin-gen-row, .admin-test-grid { grid-template-columns:1fr; }
 }
-body.admin-preview #adminTabBtn,
-body.admin-preview #userMgmtTabBtn,
-body.admin-preview #timelineTabBtn,
-body.admin-preview #umfrageTabBtn,
 body.admin-preview #challengeGear { display: none !important; }
 .admin-header-row { display:flex;align-items:center;justify-content:space-between;margin-bottom:12px; }
-.admin-title { font-family:'Playfair Display',serif;font-size:0.92rem;color:#c9a84c; }
+.admin-title { font:800 0.92rem/1.3 var(--font-heading);color:#c9a84c; }
 .admin-close-btn { background:rgba(224,85,85,0.12);border:1.5px solid var(--error);border-radius:7px;color:var(--error);font-size:0.76rem;font-weight:700;padding:4px 10px;cursor:pointer;font-family:var(--font-main);text-transform:uppercase;transition:all .2s; }
 .admin-close-btn:hover { background:rgba(224,85,85,0.25); }
 .admin-gen-row { display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap; }
@@ -93,7 +89,7 @@ body.admin-preview #challengeGear { display: none !important; }
   margin-bottom: 20px;
 }
 .admin-detail-header h3 {
-  font-family: 'Playfair Display', serif;
+  font-family: var(--font-heading);
   font-size: 1.25rem; color: #c9a84c;
 }
 .admin-detail-content { display: flex; flex-direction: column; gap: 8px; }

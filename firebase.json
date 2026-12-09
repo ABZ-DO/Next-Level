@@ -2,9 +2,20 @@
   "database": {
     "rules": "database.rules.json"
   },
+  "functions": {
+    "source": ".",
+    "runtime": "nodejs22",
+    "ignore": [".git", ".agents", ".cursor", ".firebase", "node_modules", "firebase-debug.log",
+      "firebase-debug.*.log", "assets", "css", "docs", "functions", "tests", "tools", "views", "js/vendor"]
+  },
   "hosting": {
     "public": ".",
-    "ignore": ["functions/**", "tests/**", "docs/**", ".*"],
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**", "functions/**", "server/**",
+      "tools/**", "tests/**", "docs/**", "views/**", "package*.json", "database.rules.json",
+      "firebase-debug*.log", "*-debug.log"],
+    "rewrites": [
+      { "source": "/api/**", "function": { "functionId": "nextLevelApi", "region": "europe-west1" } }
+    ],
     "headers": [
       {
         "source": "**",

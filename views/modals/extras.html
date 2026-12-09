@@ -21,11 +21,15 @@
   <div class="info-modal extras-modal" role="dialog" aria-modal="true" aria-labelledby="newsEditorTitle">
     <h3 id="newsEditorTitle">Neue News</h3>
     <textarea class="field-input" id="newsText" maxlength="500" rows="5" placeholder="Nachricht an alle"></textarea>
+    <label class="news-pin-option">
+      <input type="checkbox" id="newsPinned" aria-describedby="newsPinHint" />
+      <span><strong>Im Feed anpinnen</strong><small id="newsPinHint">Ein neuer Pin ersetzt den bisherigen.</small></span>
+    </label>
     <div class="extras-actions">
       <button type="button" class="btn btn-danger btn-sm" id="newsDeleteBtn" onclick="deleteNews()" hidden>Löschen</button>
       <span class="extras-spacer"></span>
       <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('newsEditorModal')">Abbrechen</button>
-      <button type="button" class="btn btn-gold btn-sm" onclick="saveNews()">Veröffentlichen</button>
+      <button type="button" class="btn btn-gold btn-sm" id="newsSaveBtn" onclick="saveNews()">Veröffentlichen</button>
     </div>
   </div>
 </div>
@@ -33,8 +37,9 @@
 <!-- ENDSPURT-KACHEL (Admin) -->
 <div id="endspurtEditorModal" class="modal-overlay hidden" data-modal="endspurteditor">
   <div class="info-modal extras-modal" role="dialog" aria-modal="true" aria-labelledby="endspurtEditorTitle">
-    <h3 id="endspurtEditorTitle">Kachel bearbeiten</h3>
-    <label class="be-field"><span>Titel</span><input class="field-input" id="esTitle" maxlength="80" /></label>
+    <h3 id="endspurtEditorTitle">Checklistenpunkt bearbeiten</h3>
+    <p class="hint">Übernimm hier einen tatsächlichen Punkt aus der Abschiedsmail.</p>
+    <label class="be-field"><span>Titel</span><input class="field-input" id="esTitle" maxlength="80" required /></label>
     <label class="be-field"><span>Beschreibung</span><textarea class="field-input" id="esDesc" maxlength="300" rows="3"></textarea></label>
     <div class="be-grid">
       <label class="be-field"><span>XP</span><input class="field-input" id="esXp" type="number" min="0" max="1000" /></label>
@@ -44,7 +49,7 @@
       <button type="button" class="btn btn-danger btn-sm" id="esDeleteBtn" onclick="deleteEndspurtItem()" hidden>Löschen</button>
       <span class="extras-spacer"></span>
       <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('endspurtEditorModal')">Abbrechen</button>
-      <button type="button" class="btn btn-gold btn-sm" onclick="saveEndspurtItem()">Speichern</button>
+      <button type="button" class="btn btn-gold btn-sm" id="esSaveBtn" onclick="saveEndspurtItem()">Speichern</button>
     </div>
   </div>
 </div>

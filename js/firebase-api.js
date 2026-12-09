@@ -15,10 +15,37 @@ function _adminOk() {
   return !!(window.NLSecurity && NLSecurity.isAdmin());
 }
 
-/** Öffentliche Bestenlistenfelder des eigenen Spielstands schreiben. */
-window.firebaseUploadScore = async function (st) {
-  if (!st.name || st.lbOptOut) return;
-  try {
+function _directLeaderboard() {
+  return typeof nlUsesDirectFirebase === 'function' && nlUsesDirectFirebase();
+}
+
+function _fbDeadline(work) {
+  return typeof nlNetworkDeadline === 'function' ? nlNetworkDeadline(work) : work;
+}
+
+/**
+ * Legacy browser access, as on GitHub Pages. Firebase still decides what may
+ * be read or written; this does not authenticate a local nickname.
+ */
+window.firebaseStaticNameTaken = async function (name) {
+  const key = _fbKey(name);
+  const [active, archived] = await _fbDeadline(Promise.all([
+    _db.ref('leaderboard/' + key).once('value'),
+    _db.ref('archiv/' + key).once('value')
+  ]));
+  return !!(active.val()?.name || archived.val()?.name);
+};
+
+window.firebaseLeaveLeaderboard = async function (name) {
+  const result = await _fbDeadline(_db.ref('leaderboard/' + _fbKey(name)).transaction(
+    (current) => current == null || current.name === name ? null : undefined,
+    undefined, false
+  ));
+  if (!result.committed) throw Object.assign(new Error('BOARD_NAME'), { code: 'BOARD_NAME' });
+};
+
+/** Öffentliche Bestenlistenfelder – keine Kontodaten oder Admin-Felder. */
+function leaderboardScorePayload(st) {
     const rankName = typeof getCurrentRank === 'function' ? getCurrentRank().name : '';
     const modAbbr =
       typeof getModuleAbbr === 'function' ? getModuleAbbr(st.module) : st.module || '–';
@@ -32,16 +59,10 @@ window.firebaseUploadScore = async function (st) {
       .filter(Boolean);
 
     const achObj = typeof getAchById === 'function' ? getAchById(st.activeTitle) : null;
-    const activeTitleText = achObj?.title
-      ? st.gender === 'male'
-        ? achObj.title.male
-        : achObj.title.female
-      : '';
+    const activeTitleText = achObj?.title ? getTitleText(achObj.title, st.gender) : '';
 
-    const safeName = window.NLSecurity ? NLSecurity.clip(st.name, 80) : st.name;
-    if (!safeName) return;
-    await _db.ref('leaderboard/' + _fbKey(safeName)).update({
-      name: safeName,
+    return {
+      name: window.NLSecurity ? NLSecurity.clip(st.name, 80) : st.name,
       xp: window.NLSecurity ? NLSecurity.num(st.xp, 0, 5000000, 0) : st.xp || 0,
       totalXP: window.NLSecurity
         ? NLSecurity.num(st.totalXP || st.xp, 0, 5000000, 0)
@@ -53,7 +74,7 @@ window.firebaseUploadScore = async function (st) {
       moduleFull: window.NLSecurity ? NLSecurity.clip(st.module || '', 80) : st.module || '',
       badges: (st.unlockedBadges || []).length,
       achievements: (st.unlockedAchievements || []).length,
-      gender: st.gender === 'male' ? 'male' : 'female',
+      gender: ['male', 'divers'].includes(st.gender) ? st.gender : 'female',
       profilePic: window.NLSecurity ? NLSecurity.safePicValue(st.profilePic) : st.profilePic || '',
       avatar:
         window.NLSecurity && NLSecurity.sanitizeAvatar
@@ -71,27 +92,93 @@ window.firebaseUploadScore = async function (st) {
       weeklyCount: Object.keys(st.weeklyDone || {}).length,
       officeMapStreak: st.officeMapStreak || 0,
       officeMapTotal: st.officeMapTotal || 0
-    });
+    };
+}
+
+window.firebaseUploadScore = async function (st) {
+  if (!st.name || !st.lbConsent || st.lbOptOut) return false;
+  const owner = st.name;
+  if (typeof nlSyncFirebaseSession === 'function' && !(await nlSyncFirebaseSession())) return false;
+  if (st.name !== owner || !st.lbConsent || st.lbOptOut ||
+      (typeof leaderboardLeavePending === 'function' && leaderboardLeavePending())) return false;
+  try {
+    const profile = leaderboardScorePayload(st);
+    if (!profile.name) return false;
+    const ref = _db.ref('leaderboard/' + _fbKey(profile.name));
+    if (_directLeaderboard()) {
+      const current = await _fbDeadline(ref.once('value'));
+      if (current.val()?.name && current.val().name !== profile.name) return false;
+      const result = await _fbDeadline(ref.transaction((row) =>
+        !row || row.name === profile.name ? { ...row, ...profile } : undefined,
+      undefined, false));
+      if (!result.committed) return false;
+    } else await _fbDeadline(ref.update(profile));
+    connectLeaderboard();
+    return true;
   } catch (e) {
     console.warn('Firebase Upload Fehler:', e);
+    return false;
   }
 };
 
-/** Live-Listener — Null-Filterung, alle User inkl. Test-User */
+let boardCallback = null;
+let boardListener = null;
+function disconnectLeaderboard() {
+  if (boardListener) _db.ref('leaderboard').off('value', boardListener);
+  boardListener = null;
+}
+
+async function fetchLeaderboardSnapshot(callback, archive = false) {
+  if (_directLeaderboard()) throw new Error('FIREBASE_RULES');
+  if (typeof kioskApi !== 'function') throw new Error('BOARD_UNAVAILABLE');
+  const { rows } = await kioskApi('/api/me/leaderboard' + (archive ? '?archive=1' : ''), 'GET');
+  if (!Array.isArray(rows)) throw new Error('BOARD_UNAVAILABLE');
+  if (!callback) return rows;
+  if (boardCallback === callback && !boardListener) callback(rows);
+  return rows;
+}
+
+function connectLeaderboard() {
+  if (!boardCallback || boardListener || (!_directLeaderboard() && !firebase.auth().currentUser)) return;
+  if (typeof canViewLeaderboardProfiles === 'function' && !canViewLeaderboardProfiles()) return;
+  const ref = _db.ref('leaderboard');
+  const listener = (snap) => {
+    const entries = [];
+    snap.forEach((child) => {
+      const v = child.val();
+      if (v && v.name) entries.push(v);
+    });
+    entries.sort((a, b) => (b.totalXP || b.xp || 0) - (a.totalXP || a.xp || 0));
+    boardCallback(entries);
+  };
+  boardListener = listener;
+  ref.on('value', listener, (error) => {
+    if (boardListener !== listener) return;
+    disconnectLeaderboard();
+    const callback = boardCallback;
+    fetchLeaderboardSnapshot(callback).catch(() => { if (boardCallback === callback) callback([]); });
+    console.warn('Firebase Bestenliste:', error);
+  });
+}
+
 window.firebaseSubscribeLeaderboard = function (callback) {
-  _db.ref('leaderboard').on(
-    'value',
-    (snap) => {
-      const entries = [];
-      snap.forEach((child) => {
-        const v = child.val();
-        if (v && v.name) entries.push(v);
-      });
-      entries.sort((a, b) => (b.totalXP || b.xp || 0) - (a.totalXP || a.xp || 0));
-      callback(entries);
-    },
-    (err) => console.warn('Firebase Listener Fehler:', err)
-  );
+  boardCallback = callback;
+  if (_directLeaderboard()) connectLeaderboard();
+  else if (typeof nlSyncFirebaseSession === 'function') {
+    nlSyncFirebaseSession().then((connected) => {
+      if (boardCallback !== callback) return;
+      if (connected) connectLeaderboard();
+      else fetchLeaderboardSnapshot(callback).catch(() => { if (boardCallback === callback) callback([]); });
+    });
+  } else connectLeaderboard();
+};
+window.firebaseDisconnectLeaderboard = () => {
+  boardCallback = null;
+  disconnectLeaderboard();
+};
+window.firebaseReconnectLeaderboard = () => {
+  disconnectLeaderboard();
+  connectLeaderboard();
 };
 
 /** Admin: Alle User aus RTDB */
@@ -151,12 +238,23 @@ window.firebaseGetArchivUsers = async function () {
   return users;
 };
 
+window.firebaseIsArchived = async function (name) {
+  if (typeof nlSyncFirebaseSession === 'function' && !(await nlSyncFirebaseSession())) return false;
+  if (state.name !== name) return false;
+  const snap = await _db.ref('archiv/' + _fbKey(name)).once('value');
+  return snap.val()?.name === name;
+};
+
 /** Ewigkeits-Ranking: Alle User aus leaderboard + archiv laden */
 window.firebaseGetAllUsersIncludeArchiv = async function () {
-  const [snapLb, snapAr] = await Promise.all([
-    _db.ref('leaderboard').once('value'),
-    _db.ref('archiv').once('value')
-  ]);
+  let snapLb, snapAr;
+  try {
+    if (typeof nlSyncFirebaseSession === 'function' && !(await nlSyncFirebaseSession())) throw new Error('FIREBASE_AUTH');
+    [snapLb, snapAr] = await Promise.all([_db.ref('leaderboard').once('value'), _db.ref('archiv').once('value')]);
+  } catch (error) {
+    if (_directLeaderboard()) throw error;
+    return fetchLeaderboardSnapshot(null, true);
+  }
   const users = [];
   snapLb.forEach((child) => {
     const v = child.val();
@@ -172,45 +270,40 @@ window.firebaseGetAllUsersIncludeArchiv = async function () {
 /** Umfrage: Antwort eines Nutzers speichern */
 window.firebaseSaveUmfrage = async function (name, answers) {
   try {
+    if (typeof nlSyncFirebaseSession === 'function' && !(await nlSyncFirebaseSession())) return false;
     const safeName = window.NLSecurity
       ? NLSecurity.clip(name, 80)
       : String(name || '').slice(0, 80);
-    if (!safeName) return;
+    if (!safeName) return false;
     const safeAnswers = window.NLSecurity ? NLSecurity.sanitizeAnswers(answers) : answers || {};
     await _db.ref('umfrage/' + _fbKey(safeName)).set({
       name: safeName,
       answers: safeAnswers,
       ts: Date.now()
     });
+    return true;
   } catch (e) {
     console.warn('Umfrage speichern:', e);
+    return false;
   }
 };
 
 /** Umfrage: Einzelne Antwort löschen */
 window.firebaseDeleteUmfrage = async function (name) {
-  if (!_adminOk()) return;
-  try {
-    await _db.ref('umfrage/' + _fbKey(name)).remove();
-  } catch (e) {
-    console.warn('Umfrage löschen:', e);
-  }
+  if (!_adminOk()) throw new Error('Keine Berechtigung');
+  await _db.ref('umfrage/' + _fbKey(name)).remove();
 };
 
 /** Umfrage: Alle Antworten laden (für Admin-Tab) */
 window.firebaseGetUmfrage = async function () {
-  if (!_adminOk()) return [];
-  try {
-    const snap = await _db.ref('umfrage').once('value');
-    const results = [];
-    snap.forEach((child) => {
-      const v = child.val();
-      if (v) results.push(v);
-    });
-    return results.sort((a, b) => (b.ts || 0) - (a.ts || 0));
-  } catch (e) {
-    return [];
-  }
+  if (!_adminOk()) throw new Error('Keine Berechtigung');
+  const snap = await _db.ref('umfrage').once('value');
+  const results = [];
+  snap.forEach((child) => {
+    const v = child.val();
+    if (v && typeof v === 'object') results.push(v);
+  });
+  return results.sort((a, b) => (b.ts || 0) - (a.ts || 0));
 };
 
 /** Timeline: XP-Ereignis global loggen */
@@ -219,6 +312,7 @@ window.firebaseLogTimeline = async function (entry) {
   try {
     const safe = window.NLSecurity ? NLSecurity.sanitizeTimelineItem(entry) : null;
     if (!safe) return;
+    if (typeof nlSyncFirebaseSession === 'function' && !(await nlSyncFirebaseSession())) return;
     await _db.ref('timeline').push({ ...safe, ts: Date.now() });
   } catch (e) {
     console.error(
@@ -249,21 +343,43 @@ window.firebaseTestTimelineWrite = async function () {
 };
 
 /** Timeline: Letzte N Ereignisse laden */
-window.firebaseGetTimeline = async function (limit = 300) {
-  try {
-    const cap = Math.min(200, Math.max(1, Number(limit) || 50));
-    const snap = await _db.ref('timeline').orderByChild('ts').limitToLast(cap).once('value');
-    const data = snap.val();
-    if (!data) return [];
-    const items = Object.values(data)
-      .map((v) => (window.NLSecurity ? NLSecurity.sanitizeTimelineItem(v) : v))
-      .filter((v) => v && v.ts);
-    items.sort((a, b) => (b.ts || 0) - (a.ts || 0));
-    return items.slice(0, limit);
-  } catch (e) {
-    console.error('[Timeline] REST-Fehler:', e.message);
-    return [];
-  }
+window.firebaseGetTimeline = async function ({ limit = 200, from = 1, to, cursor } = {}) {
+  if (!window.NLSecurity?.isSuper()) throw new Error('Keine Berechtigung');
+  const cap = Math.min(200, Math.max(1, Math.trunc(Number(limit)) || 50));
+  // The key disambiguates events with the same timestamp. endAt includes the anchor.
+  let query = _db.ref('timeline').orderByChild('ts').startAt(from);
+  if (cursor) query = query.endAt(cursor.ts, cursor.key);
+  else if (to !== undefined) query = query.endAt(to);
+  else query = query.endAt(Number.MAX_SAFE_INTEGER);
+  const snap = await query.limitToLast(cap + 1 + Number(!!cursor)).once('value');
+  const rows = [];
+  snap.forEach((child) => {
+    if (!cursor || child.key !== cursor.key) rows.push({ key: child.key, value: child.val() });
+  });
+  rows.reverse();
+  const page = rows.slice(0, cap);
+  const last = page[page.length - 1];
+  return {
+    items: page.map(({ value }) => NLSecurity.sanitizeTimelineItem(value)).filter((item) => item?.ts),
+    cursor: rows.length > cap ? { key: last.key, ts: last.value.ts } : null
+  };
+};
+
+/** Bereits protokollierte Freischaltungen, nur für die erweiterte Admin-Ansicht. */
+window.firebaseGetProfileUnlocks = async function (name) {
+  if (!window.NLSecurity?.isSuper()) throw new Error('Keine Berechtigung');
+  const nick = NLSecurity.clip(name, 40);
+  if (!nick) return { badges: [], achievements: [] };
+  const snap = await _db.ref('timeline').orderByChild('name').equalTo(nick).limitToLast(300).once('value');
+  const badges = new Set();
+  const achievements = new Set();
+  snap.forEach((child) => {
+    const item = NLSecurity.sanitizeTimelineItem(child.val());
+    if (item?.name !== nick || !item.title) return;
+    if (item.type === 'badge') badges.add(item.title);
+    if (item.type === 'achievement') achievements.add(item.title);
+  });
+  return { badges: [...badges], achievements: [...achievements] };
 };
 
 /** Kiosk-Angebot lesen. Eingebaute Einträge bleiben die erlaubte Liste. */
@@ -280,76 +396,6 @@ window.firebaseSaveKioskItem = async function (item) {
   if (!_adminOk()) throw new Error('Keine Berechtigung');
   if (!item || !/^[a-z0-9-]{1,32}$/.test(item.id)) throw new Error('Ungültig');
   await _db.ref('kiosk/items/' + item.id).set(item);
-};
-
-/** ABZ-Box: Datum als yyyy-mm-dd im lokalen Kalender. */
-function _abzBoxDateKey() {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return y + '-' + m + '-' + day;
-}
-
-/** ABZ-Box: Verschenken an alle heute aktiven Teilnehmer. */
-window.firebaseSendAbzBox = async function (senderName) {
-  const safeName = window.NLSecurity ? NLSecurity.clip(senderName, 80) : String(senderName || '').slice(0, 80);
-  if (!safeName) throw new Error('Kein Name');
-  const dateKey = _abzBoxDateKey();
-  const senderKey = _fbKey(safeName);
-  // Doppelte Sendung am selben Tag blockieren
-  const sentSnap = await _db.ref('abzbox/' + dateKey + '/senders/' + senderKey).once('value');
-  if (sentSnap.exists()) throw new Error('Heute bereits verschenkt');
-  // Empfänger bestimmen: alle Leaderboard-Einträge, die heute aktualisiert wurden
-  const lbSnap = await _db.ref('leaderboard').once('value');
-  const todayStart = new Date();
-  todayStart.setHours(0, 0, 0, 0);
-  const cutoff = todayStart.getTime();
-  const recipients = [];
-  lbSnap.forEach((child) => {
-    const v = child.val();
-    if (!v || !v.name) return;
-    if (v.name === safeName) return;
-    if (!v.updated || v.updated < cutoff) return;
-    recipients.push(v.name);
-  });
-  const updates = {};
-  updates['abzbox/' + dateKey + '/senders/' + senderKey] = {
-    name: safeName,
-    ts: Date.now(),
-    recipients: recipients.length
-  };
-  // Zähler je Empfänger inkrementieren (Transaktionen in parallel)
-  await _db.ref().update(updates);
-  const incs = recipients.map((r) =>
-    _db.ref('abzbox/' + dateKey + '/gifts/' + _fbKey(r)).transaction((v) => (v || 0) + 1)
-  );
-  await Promise.all(incs);
-  return { count: recipients.length };
-};
-
-/** ABZ-Box: Status (Anzahl Geschenke heute, ob Sender bereits verschenkt hat). */
-window.firebaseAbzBoxStatus = async function (name) {
-  const safeName = window.NLSecurity ? NLSecurity.clip(name, 80) : String(name || '').slice(0, 80);
-  if (!safeName) return { date: '', gifts: 0, sentToday: false };
-  const dateKey = _abzBoxDateKey();
-  const key = _fbKey(safeName);
-  const [giftsSnap, sentSnap] = await Promise.all([
-    _db.ref('abzbox/' + dateKey + '/gifts/' + key).once('value'),
-    _db.ref('abzbox/' + dateKey + '/senders/' + key).once('value')
-  ]);
-  return { date: dateKey, gifts: Number(giftsSnap.val() || 0), sentToday: sentSnap.exists() };
-};
-
-/** ABZ-Box: Live-Listener auf eigene Geschenke-Anzahl heute. */
-window.firebaseSubscribeAbzBoxGifts = function (name, callback) {
-  const safeName = window.NLSecurity ? NLSecurity.clip(name, 80) : String(name || '').slice(0, 80);
-  if (!safeName) return () => {};
-  const dateKey = _abzBoxDateKey();
-  const ref = _db.ref('abzbox/' + dateKey + '/gifts/' + _fbKey(safeName));
-  const handler = (snap) => callback(dateKey, Number(snap.val() || 0));
-  ref.on('value', handler);
-  return () => ref.off('value', handler);
 };
 
 /** Badge-Einstellungen (Overrides + Codes) komplett laden. */
@@ -427,4 +473,123 @@ window.firebaseCreateTestUser = async function (data) {
     firstLogin: data.firstLogin || Date.now(),
     isTestUser: true
   });
+};
+
+const _abzDirectCalendar = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Europe/Berlin',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit'
+});
+
+function _abzDirectName(name) {
+  if (typeof name !== 'string') return '';
+  const clipped = name.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 80);
+  return clipped.trim() ? clipped : '';
+}
+
+function _abzDirectEntry(entries, key) {
+  return entries && Object.hasOwn(entries, key) ? entries[key] : undefined;
+}
+
+function _abzDirectCount(value) {
+  return Number.isSafeInteger(value) && value >= 0 ? value : 0;
+}
+
+function _abzDirectDenied(error) {
+  return String(error?.code || '').toUpperCase() === 'PERMISSION_DENIED';
+}
+
+function _abzDirectRecipients(board, presence, senderKey) {
+  const active = new Map(board);
+  for (const [key, value] of Object.entries(presence || {})) {
+    const name = _abzDirectName(value);
+    if (name && _fbKey(name) === key && !active.has(key)) active.set(key, name);
+  }
+  // Distinct nicknames can map to the same legacy RTDB key.
+  active.delete(senderKey);
+  return active;
+}
+
+/**
+ * Legacy browser transport. Only the day under `abzbox` can be written here;
+ * local progression and any account-backed gameplay are handled elsewhere.
+ */
+window.firebaseDirectAbzBox = async function (name, date, method) {
+  if (typeof nlUsesDirectFirebase !== 'function' || !nlUsesDirectFirebase()) throw new Error('ABZ_MODE');
+  if (method !== 'GET' && method !== 'POST') throw new Error('ABZ_METHOD');
+  const now = Date.now();
+  if (date !== _abzDirectCalendar.format(now)) throw new Error('ABZ_DATE');
+  const sender = _abzDirectName(name);
+  if (!sender) throw new Error('ABZ_NAME');
+  const senderKey = _fbKey(sender);
+  const path = 'abzbox/' + date;
+  const dayRef = _db.ref(path);
+  const boardRead = _db.ref('leaderboard').once('value').catch((error) => {
+    // Board access may be restricted independently of the legacy ABZ-Box.
+    if (!_abzDirectDenied(error)) throw error;
+    return null;
+  });
+  const [boardSnap, daySnap] = await Promise.all([
+    boardRead, method === 'GET' ? dayRef.once('value') : null
+  ]);
+  const board = new Map();
+  boardSnap?.forEach((child) => {
+    const row = child.val();
+    const activeName = _abzDirectName(row?.name);
+    // A Berlin calendar day can be 25 hours long at the end of DST.
+    if (activeName && Number.isFinite(row.updated) && Math.abs(row.updated - now) <= 25 * 60 * 60 * 1000 &&
+        _abzDirectCalendar.format(row.updated) === date) {
+      board.set(_fbKey(activeName), activeName);
+    }
+  });
+
+  const sameDay = () => _abzDirectCalendar.format(Date.now()) === date;
+  const visible = () => typeof document !== 'undefined' && document.visibilityState === 'visible';
+  if (!sameDay()) throw new Error('ABZ_DATE');
+
+  let day = daySnap?.val();
+  let sent = false;
+  if (method === 'POST') {
+    const result = await dayRef.transaction((current) => {
+      sent = false;
+      if (!sameDay() || _abzDirectEntry(current?.senders, senderKey) != null) return undefined;
+      const recipients = _abzDirectRecipients(board, current?.presence, senderKey);
+      // The SDK may initially supply null before it has seen the server value.
+      // A no-op lets it check the server and retry without consuming the send.
+      if (!recipients.size) return current;
+      const gifts = new Map(Object.entries(current?.gifts || {}));
+      for (const key of recipients.keys()) {
+        gifts.set(key, Math.min(Number.MAX_SAFE_INTEGER, _abzDirectCount(gifts.get(key)) + 1));
+      }
+      sent = true;
+      return {
+        ...current,
+        senders: { ...current?.senders, [senderKey]: { name: sender, ts: Date.now(), recipients: recipients.size } },
+        gifts: Object.fromEntries(gifts)
+      };
+    }, undefined, false);
+    sent = result.committed && sent;
+    if (!result.committed && !sameDay()) throw new Error('ABZ_DATE');
+    day = result.snapshot.val();
+  } else if (visible() && !board.has(senderKey) && _abzDirectEntry(day?.presence, senderKey) == null) {
+    // One nickname-only marker per day, for players without a fresh board row.
+    // Do not touch the leaderboard or overwrite a colliding nickname's marker.
+    await _db.ref(path + '/presence/' + senderKey).transaction(
+      (current) => visible() && sameDay() && current == null ? sender : undefined,
+      undefined, false
+    ).catch((error) => {
+      if (!_abzDirectDenied(error)) throw error;
+    });
+  }
+
+  const send = _abzDirectEntry(day?.senders, senderKey);
+  return {
+    date,
+    sentToday: send != null,
+    sent,
+    gifts: _abzDirectCount(_abzDirectEntry(day?.gifts, senderKey)),
+    activeNames: [..._abzDirectRecipients(board, day?.presence, senderKey).values()].sort((a, b) => a.localeCompare(b, 'de')),
+    count: _abzDirectCount(send?.recipients)
+  };
 };

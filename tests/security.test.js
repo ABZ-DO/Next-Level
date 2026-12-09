@@ -21,6 +21,18 @@ assert.strictEqual(ok.ok, true);
 assert.strictEqual(ok.value.kohle, 10);
 assert.strictEqual(ok.value.uid, undefined);
 
+const modern = Date.parse('2026-01-15T12:34:56Z');
+const dates = S.sanitizeLeaderEntry({
+  name: 'Ada', updated: modern, firstLogin: 1e12, lastCodeTs: modern / 1000,
+  lastLoginAt: '2026-01-15T12:34:56Z', createdAt: 'kein Datum', badges: 0
+});
+assert.strictEqual(dates.updated, modern);
+assert.strictEqual(dates.lastCodeTs, modern);
+assert.strictEqual(dates.lastLoginAt, modern);
+assert.strictEqual(dates.firstLogin, undefined);
+assert.strictEqual(dates.createdAt, undefined);
+assert.strictEqual(dates.badges, 0);
+
 assert.strictEqual(keyForName('A.B'), keyForName('A_B'));
 assert.strictEqual(keyForName('A#B'), keyForName('A_B'));
 const clashes = collidingNames(['A.B', 'A_B', 'Klar']);

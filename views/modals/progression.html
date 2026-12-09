@@ -1,26 +1,31 @@
 <!-- LEVEL-UP MODAL -->
-<div id="levelUpModal" class="modal-overlay hidden" data-modal="levelup" tabindex="-1">
-  <div class="levelup-modal">
-    <div style="font-size:3.6rem;margin-bottom:8px">🎉</div>
-    <div class="levelup-headline" id="levelupHeadline">RANG AUFGESTIEGEN!</div>
+<div id="levelUpModal" class="modal-overlay hidden" data-modal="levelup" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="levelupHeadline">
+  <div class="levelup-modal progress-celebration">
+    <span class="progress-celebration-medal" id="levelupMedal" aria-hidden="true">🏆</span>
+    <p class="progress-celebration-kicker">Meilenstein erreicht</p>
+    <h2 class="levelup-headline" id="levelupHeadline">Rang aufgestiegen!</h2>
     <div class="levelup-sub"      id="levelupSub">Du hast einen neuen Rang erreicht!</div>
     <div class="levelup-ranks"    id="levelupRanks"></div>
-    <button class="btn btn-wide" onclick="closeLevelUpModal()"
-      style="background:linear-gradient(135deg,var(--prestige-color),color-mix(in srgb,var(--prestige-color) 70%,#fff 30%));color:var(--navy);font-weight:800;justify-content:center">
-      🚀 Weiter!
-    </button>
-    <button class="btn btn-ghost btn-wide" id="levelupShareBtn" onclick="shareLevelUp()" style="margin-top:8px;justify-content:center">💬 Aufstieg teilen</button>
+    <div class="progress-celebration-actions">
+      <button type="button" class="btn progress-share-btn" id="levelupShareBtn" onclick="shareLevelUp()"><span aria-hidden="true">↗</span> Aufstieg im Feed teilen</button>
+      <button type="button" class="btn btn-ghost progress-continue-btn" onclick="closeLevelUpModal()">Weiter</button>
+    </div>
+    <p class="progress-share-status" id="levelupShareBtnStatus" role="status"></p>
   </div>
 </div>
 
 <!-- PRESTIGE MODAL -->
-<div id="prestigeModal" class="modal-overlay hidden" data-modal="prestige">
-  <div class="prestige-modal">
-    <span class="prestige-big-icon" id="prestigeBigIcon">✦</span>
-    <div class="prestige-headline"   id="prestigeHeadline">PRESTIGE LEVEL UP!</div>
+<div id="prestigeModal" class="modal-overlay hidden" data-modal="prestige" role="dialog" aria-modal="true" aria-labelledby="prestigeHeadline">
+  <div class="prestige-modal progress-celebration">
+    <span class="progress-celebration-medal" id="prestigeBigIcon" aria-hidden="true">✦</span>
+    <p class="progress-celebration-kicker">Alle Ränge gemeistert</p>
+    <h2 class="prestige-headline" id="prestigeHeadline">Prestige erreicht!</h2>
     <div class="prestige-description" id="prestigeDesc"></div>
-    <button class="btn btn-wide" id="prestigeCloseBtn" onclick="closePrestigeModal()">✨ Weiter geht's!</button>
-    <button class="btn btn-ghost btn-wide" id="prestigeShareBtn" onclick="sharePrestigeUp()" style="margin-top:8px;justify-content:center">💬 Aufstieg teilen</button>
+    <div class="progress-celebration-actions">
+      <button type="button" class="btn progress-share-btn" id="prestigeShareBtn" onclick="sharePrestigeUp()"><span aria-hidden="true">↗</span> Aufstieg im Feed teilen</button>
+      <button type="button" class="btn btn-ghost progress-continue-btn" onclick="closePrestigeModal()">Weiter</button>
+    </div>
+    <p class="progress-share-status" id="prestigeShareBtnStatus" role="status"></p>
   </div>
 </div>
 
@@ -30,7 +35,7 @@
     <h3 id="prestigeConfTitle">🌟 Prestige-Aufstieg?</h3>
     <p  id="prestigeConfText"></p>
     <div class="flex-row" style="justify-content:center;gap:10px">
-      <button class="btn btn-gold btn-sm"  onclick="doPrestige()">✨ Ja, aufsteigen!</button>
+      <button type="button" class="btn btn-gold btn-sm" id="prestigeConfirmBtn" onclick="doPrestige()">✨ Ja, aufsteigen!</button>
       <button class="btn btn-ghost btn-sm" onclick="closeModal('prestigeConfirmModal')">Abbrechen</button>
     </div>
   </div>
@@ -66,6 +71,7 @@
 <!-- MODUL-CHALLENGE: Code beim Ausbilder holen -->
 <div id="modulChallengeCodeInfoModal" class="modal-overlay hidden" data-modal="modulcodeinfo">
   <div class="challenge-confirm-modal">
+    <img class="challenge-code-handoff" src="assets/icons/challenge-code-handoff.png" width="623" height="400" alt="" decoding="async" fetchpriority="low" />
     <h3>🌐 Modul-Challenge erledigt?</h3>
     <p>Super! Hol dir jetzt den <strong>Bestätigungscode</strong> bei deinen Ausbilder*innen ab und gib ihn im Codes-Tab ein.</p>
     <div class="flex-row" style="justify-content:center;gap:10px;margin-top:14px">
@@ -88,12 +94,15 @@
 
 <!-- ACHIEVEMENT MODAL -->
 <div id="achievementModal" class="modal-overlay hidden" data-modal="achievement" tabindex="-1">
-  <div class="achievement-modal">
+  <div class="achievement-modal" role="dialog" aria-modal="true" aria-labelledby="achModalTitle">
     <span class="ach-modal-icon" id="achModalIcon">⭐</span>
     <h3 id="achModalTitle">Achievement freigeschaltet!</h3>
     <p  id="achModalDesc"></p>
-    <button class="btn btn-gold btn-wide" onclick="closeAchievementModal()">🏆 Super!</button>
-    <button class="btn btn-ghost btn-wide" onclick="shareModalProgress()" style="margin-top:8px">💬 Teilen</button>
+    <div class="progress-celebration-actions">
+      <button type="button" class="btn progress-share-btn" id="achievementShareBtn" onclick="shareModalProgress()"><span aria-hidden="true">↗</span> Achievement im Feed teilen</button>
+      <button type="button" class="btn btn-ghost progress-continue-btn" onclick="closeAchievementModal()">Weiter</button>
+    </div>
+    <p class="progress-share-status" id="achievementShareBtnStatus" role="status"></p>
   </div>
 </div>
 

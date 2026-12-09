@@ -1,14 +1,36 @@
 /* 13. TABS — erweitert um Logbuch */
 
-.app-nav { position:sticky; top:0; z-index:40; background:rgba(12,22,46,0.96); border-bottom:1px solid var(--card-border); backdrop-filter:blur(10px); }
+.app-nav { position:sticky; top:0; z-index:40; background:var(--navy); border-bottom:1px solid var(--card-border); }
 .app-nav-inner { display:flex; justify-content:center; flex-wrap:wrap; gap:4px; max-width:1440px; margin:0 auto; padding:8px 22px; }
 @media (max-width: 1100px) { .app-nav-inner { padding: 8px 14px; } }
 .app-nav .tab-btn { flex:0 0 auto; }
-.tab-btn { padding:7px 13px;border-radius:8px;border:none;font-family:var(--font-main);font-size:0.76rem;font-weight:700;cursor:pointer;transition:all .2s;text-transform:uppercase;letter-spacing:0.04em;background:rgba(255,255,255,0.05);color:var(--text-muted); }
+.app-nav:has(.app-nav-admin:not([hidden])) > .app-nav-inner { max-width:1280px; justify-content:flex-start; }
+.app-nav-admin { align-items:center; gap:12px; padding-top:0; padding-bottom:0; }
+.app-nav-admin[hidden] { display:none; }
+.app-nav-admin-label { padding-right:12px; border-right:1px solid var(--card-border); color:var(--text-muted); font:700 .72rem var(--font-main); }
+.app-nav-admin-tabs { display:flex; flex-wrap:wrap; gap:3px; }
+.app-nav-admin .tab-btn { position:relative; padding:9px 10px 10px; border-radius:7px 7px 0 0; background:none; text-transform:none; letter-spacing:0; }
+.app-nav-admin .tab-btn.active { color:var(--title-color); background:color-mix(in srgb,var(--title-color) 9%,transparent); }
+.app-nav-admin .tab-btn.active::after { content:''; position:absolute; inset:auto 8px 0; height:2px; border-radius:2px 2px 0 0; background:currentColor; }
+.app-nav-admin .tab-btn:hover:not(.active) { background:color-mix(in srgb,var(--cream) 8%,transparent); }
+.app-nav-more { position:relative; }
+.app-nav-more summary { display:block; list-style:none; user-select:none; }
+.app-nav-more summary::-webkit-details-marker { display:none; }
+.app-nav-more-list { position:absolute; z-index:1; top:calc(100% + 6px); right:0; display:grid; gap:4px; min-width:155px; padding:6px; border:1px solid var(--slate); border-radius:11px; background:var(--navy-light); box-shadow:0 8px 25px rgba(0,0,0,.24); }
+.app-nav-more:not([open]) .app-nav-more-list { display:none; }
+.app-nav-more-list .tab-btn { text-align:left; white-space:nowrap; }
+.tab-btn { padding:7px 13px;border-radius:8px;border:none;font-family:var(--font-main);font-size:0.76rem;font-weight:700;cursor:pointer;transition:background-color .18s,color .18s;text-transform:uppercase;letter-spacing:0.04em;background:rgba(255,255,255,0.05);color:var(--text-muted); }
 .tab-btn.active { background:linear-gradient(135deg,rgba(90,106,138,0.6),var(--prestige-color));color:var(--navy); }
 .tab-btn:hover:not(.active) { background:rgba(255,255,255,0.1);color:var(--cream); }
+.tab-btn:focus-visible { outline:2px solid var(--prestige-color);outline-offset:1px; }
+@media (max-width: 520px) {
+  .app-nav-inner { padding-inline:8px; }
+  .app-nav .tab-btn { padding-inline:8px; }
+  .app-nav-more { position:static; }
+  .app-nav-more-list { right:8px; }
+}
 .tab-panel { display:none; }
-.tab-panel.active { display:block;animation:fadeIn .25s ease; }
+.tab-panel.active { display:block; }
 @keyframes fadeIn { from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)} }
 
 /* 14. CODE-EINGABE */

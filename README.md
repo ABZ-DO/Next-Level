@@ -2,11 +2,11 @@
 
 Web-App für das Ausbildungszentrum. Onboarding, Challenges, Ränge, Abzeichen, Bestenliste und Admin laufen in einer Seite.
 
-Der Code lag vorher komplett in `index.html`. Jetzt ist er nach Aufgabe getrennt. Verhalten, Texte und Funktionen sind dieselben.
-
 ## Start
 
-`index.html` im Browser öffnen. Das Markup kommt aus `js/views-bundle.js` und braucht dafür keinen Webserver.
+Mit Node.js ab Version 22: `npm ci`, `npm test` und `npm start`. Dann `http://127.0.0.1:8780` öffnen. Für Anmeldung, Kiosk und gemeinsame Daten braucht der Kontoserver eine konfigurierte Firebase-Umgebung. Die Tests laufen ohne Zugangsdaten.
+
+Für GitHub Pages genügt ein Push: Social, Bestenliste und die browserbasierte ABZ-Box nutzen direkt Firebase. Lokal startet dieser Modus ohne Firebase-Admin-Zugang automatisch. PIN-Konten und Kiosk-Käufe benötigen den optionalen Kontoserver. Mehr unter [Bereitstellung](docs/WEITERARBEIT.md#bereitstellung).
 
 Nach Änderungen unter `views/` das Bundle neu erzeugen:
 
@@ -28,4 +28,4 @@ python tools/build-views.py
 | `data/challenges.csv` | Lokale Challenge-Tabelle, wird zur Laufzeit nicht geladen |
 | `docs/` | Erklärung dieser Struktur |
 
-Details stehen in [docs/ORDNERSTRUKTUR.md](docs/ORDNERSTRUKTUR.md) und [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md).
+Einstieg und nächste Schritte: [docs/WEITERARBEIT.md](docs/WEITERARBEIT.md). Wie die Funktionen im Alltag bedient werden, steht in [docs/KIOSK-PRUEFUNG.md](docs/KIOSK-PRUEFUNG.md).

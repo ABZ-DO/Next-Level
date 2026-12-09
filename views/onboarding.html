@@ -74,10 +74,11 @@
           <div class="ob-avatar-preview" id="obAvatarPreview"></div>
         </div>
         <div>
-          <div class="onboard-section-label">🪪 Wie möchtest du angesprochen werden?</div>
-          <div class="onboard-gender-options">
-            <button type="button" class="onboard-gender-btn selected" id="obGenderM" onclick="obSelectGender('male')">👨 Männlich</button>
-            <button type="button" class="onboard-gender-btn" id="obGenderF" onclick="obSelectGender('female')">👩 Weiblich</button>
+          <div class="onboard-section-label" id="obGenderLabel">🪪 Wie möchtest du angesprochen werden?</div>
+          <div class="onboard-gender-options" role="group" aria-labelledby="obGenderLabel">
+            <button type="button" class="onboard-gender-btn selected" id="obGenderM" aria-pressed="true" onclick="obSelectGender('male')">Männlich</button>
+            <button type="button" class="onboard-gender-btn" id="obGenderF" aria-pressed="false" onclick="obSelectGender('female')">Weiblich</button>
+            <button type="button" class="onboard-gender-btn" id="obGenderD" aria-pressed="false" onclick="obSelectGender('divers')">Divers</button>
           </div>
           <div class="onboard-required-err" id="genderErr">⚠️ Bitte wähle eine Anrede aus.</div>
           <div id="obAvatarPicks"></div>
@@ -96,14 +97,34 @@
       <button type="button" class="btn btn-gold btn-wide" onclick="obSaveWizardPin()">Weiter</button>
     </div>
 
-    <div class="ob-step" id="obStepCode">
-      <span class="intro-emoji-big">🤝</span>
-      <div class="onboard-section-label">Dein erstes Versprechen</div>
-      <p class="ob-lead">Codes erhältst du durch echten Einsatz. Gib deinen allerersten Code ein, um fortzufahren.</p>
-      <p class="ob-suggestion ob-code">IchWerdeMeineCodesNiemalsWeitergeben</p>
-      <input type="text" class="field-input" id="obCodeInput" placeholder="Code hier eingeben..." onkeydown="if(event.key==='Enter') obRedeemStarter()" />
-      <div class="onboard-required-err" id="obCodeErr">⚠️ Bitte gib den Code exakt so ein wie angegeben.</div>
-      <button type="button" class="btn btn-gold btn-wide" onclick="obRedeemStarter()">Code einlösen</button>
+    <div class="ob-step ob-promise" id="obStepCode">
+      <div class="ob-promise-hero">
+        <div class="ob-promise-emblem" aria-hidden="true"><span>🤝</span></div>
+        <p class="ob-promise-kicker">Letzter Schritt · Erster Code</p>
+        <h2>Dein erstes Versprechen</h2>
+        <p class="ob-lead">Deine Codes hast du dir verdient. Sie gehören dir – und bleiben bei dir.</p>
+      </div>
+      <div id="obPromiseEntry">
+        <div class="ob-promise-ticket">
+          <span class="ob-promise-ticket-label">Dein Versprechen als Code</span>
+          <code id="obPromiseToken" class="ob-promise-token" ondblclick="obRevealPromiseCopy()"><span>IchWerde</span><wbr><span>MeineCodes</span><wbr><span>Niemals</span><wbr><span>Weitergeben</span></code>
+          <button type="button" class="ob-promise-copy" id="obPromiseCopyBtn" onclick="obCopyPromise()" hidden>Code kopieren</button>
+        </div>
+        <p class="ob-promise-status" id="obPromiseStatus" role="status"></p>
+        <form class="ob-promise-form" onsubmit="event.preventDefault(); obRedeemStarter()">
+          <label for="obCodeInput">Versprechen bestätigen</label>
+          <input type="text" class="field-input" id="obCodeInput" autocapitalize="off" autocomplete="off" spellcheck="false"
+            placeholder="Deinen Code eingeben" onpaste="obPastePromise(event)" oninput="obPromiseTyped()" aria-describedby="obCodeErr" />
+          <div class="onboard-required-err" id="obCodeErr" role="alert"></div>
+          <button type="submit" class="btn btn-gold btn-wide" id="obPromiseSubmit">Versprechen einlösen <span aria-hidden="true">→</span></button>
+        </form>
+      </div>
+      <div class="ob-promise-result" id="obPromiseResult" hidden>
+        <span aria-hidden="true">✦</span><strong>Versprechen besiegelt!</strong>
+        <p>„Ehrensache!“ freigeschaltet. Willkommen bei Next Level!</p>
+        <p class="ob-promise-countdown" aria-hidden="true">In <b id="obPromiseSeconds">5</b> <span id="obPromiseSecondsLabel">Sekunden</span> wirst du weitergeleitet.</p>
+      </div>
+      <p class="ob-promise-announcement" id="obPromiseSuccess" role="status"></p>
     </div>
   </div>
 </div>

@@ -1,13 +1,15 @@
 <!-- Kopfzeile -->
 <header>
-  <div class="header-brand" onclick="onLogoClick()" title="Next Level">
-    <span class="logo-icon" id="logoIcon">🚀</span>
-    <div><h1>Next Level</h1><small>Dein Begleiter im Ausbildungszentrum.</small></div>
-  </div>
+  <button type="button" class="header-brand" onclick="onLogoClick()" aria-label="Next Level – zu Codes" title="Zu Codes">
+    <span class="logo-icon" id="logoIcon" aria-hidden="true">🚀</span>
+    <span><span class="header-brand-name">Next Level</span><small>Dein Begleiter im Ausbildungszentrum.</small></span>
+  </button>
   <!-- Immer sichtbar: Avatar, Name, Rang, Kohle (führt zum Kiosk). Im Adminmodus dazu das Auge für die Azubi-Ansicht. Alles Weitere liegt im Menü. -->
   <div class="header-right">
-    <button type="button" id="adminModePill" onclick="toggleUserMenu(event)" title="Admin-Modus ist an. Klicken öffnet das Menü.">Admin-Modus</button>
-    <button type="button" class="header-eye" id="adminViewToggle" onclick="toggleAdminPreview()" hidden aria-pressed="false" aria-label="Azubi-Ansicht ein- oder ausschalten" title="So sehen Azubis die Seite">👁</button>
+    <button type="button" id="adminModePill" onclick="toggleUserMenu(event)" hidden title="Admin-Modus ist an. Klicken öffnet das Menü.">Admin-Modus</button>
+    <button type="button" class="header-eye" id="adminViewToggle" onclick="toggleAdminPreview()" hidden aria-pressed="false" aria-label="Azubi-Ansicht" title="Azubi-Ansicht einschalten">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg>
+    </button>
     <button type="button" class="kohle-chip" onclick="openKioskFromHeader()" title="Deine Kohle. Klicken öffnet den Kiosk." aria-label="Kohle, zum Kiosk">
       <img class="kohle-icon kohle-chip-icon" src="assets/icons/cole_icon-128.png" alt="" aria-hidden="true" />
       <span class="kohle-chip-text">
@@ -40,6 +42,7 @@
         </div>
         <button type="button" class="user-menu-item" onclick="openHeaderPin()"><span aria-hidden="true">🔢</span> PIN festlegen oder ändern</button>
         <button type="button" class="user-menu-item" onclick="openSettings()"><span aria-hidden="true">⚙️</span> Einstellungen</button>
+        <button type="button" class="user-menu-item" onclick="signOutAccount()"><span aria-hidden="true">↪</span> Abmelden</button>
         <div class="user-menu-group" id="userMenuAdmin" hidden>
           <div class="user-menu-label">Admin</div>
           <button type="button" class="user-menu-item" onclick="nlAdminJump('home')"><span aria-hidden="true">🛡️</span> Admin-Konsole</button>
@@ -49,8 +52,9 @@
     </div>
   </div>
 </header>
-<nav class="app-nav" aria-label="Bereiche"><div class="app-nav-inner">
-  <button class="tab-btn active" onclick="switchTab('code',this)">🔑 Codes</button>
+<nav class="app-nav" aria-label="Bereiche">
+<div class="app-nav-inner">
+  <button class="tab-btn active" id="codesTabBtn" aria-current="page" onclick="switchTab('code',this)">🔑 Codes</button>
   <button class="tab-btn" onclick="switchTab('badges',this)">🏅 <span style="text-transform:none;letter-spacing:0.04em">ABZ<span style="text-transform:lowercase">eichen</span></span></button>
   <button class="tab-btn" onclick="switchTab('challenges',this)">🎯 Challenges</button>
   <button class="tab-btn" onclick="switchTab('achievements',this)">🏆 Achievements</button>
@@ -59,14 +63,24 @@
   <button class="tab-btn" onclick="switchTab('leaderboard',this)">📊 Bestenliste</button>
   <button class="tab-btn" onclick="switchTab('events',this)">📅 Events</button>
   <button class="tab-btn" id="endspurtTabBtn" onclick="switchTab('endspurt',this)" style="display:none">🏁 Endspurt</button>
-  <button class="tab-btn" id="statsTabBtn" onclick="switchTab('stats',this)">📈 Statistik<span id="statsTabLock"></span></button>
-  <button class="tab-btn" id="userMgmtTabBtn" onclick="switchTab('usermgmt',this)" style="display:none">👥 Benutzerverwaltung</button>
-  <button class="tab-btn" id="timelineTabBtn" onclick="switchTab('timeline',this)" style="display:none">📡 Timeline</button>
-  <button class="tab-btn" id="umfrageTabBtn" onclick="switchTab('umfrage',this)" style="display:none">📋 Umfrage</button>
-  <button class="tab-btn" onclick="switchTab('backup',this)">💾 Backup</button>
-  <button class="tab-btn" onclick="switchTab('logbuch',this)">📖 Logbuch</button>
-  <button class="tab-btn" onclick="switchTab('devlog',this)">📋 Dev-Log</button>
-  <button class="tab-btn" id="adminTabBtn" onclick="switchTab('admin',this)" style="display:none">🛡️ Admin</button>
-</div></nav>
+  <details class="app-nav-more" id="appNavMore">
+    <summary class="tab-btn">Mehr <span aria-hidden="true">▾</span></summary>
+    <div class="app-nav-more-list">
+      <button class="tab-btn" id="statsTabBtn" onclick="switchTab('stats',this)">📈 Statistik<span id="statsTabLock"></span></button>
+      <button class="tab-btn" onclick="switchTab('logbuch',this)">📖 Logbuch</button>
+      <button class="tab-btn" onclick="switchTab('devlog',this)">📋 Dev-Log</button>
+    </div>
+  </details>
+</div>
+<div class="app-nav-inner app-nav-admin" id="adminNavRow" role="group" aria-label="Admin-Bereiche" hidden>
+  <span class="app-nav-admin-label">Verwaltung</span>
+  <div class="app-nav-admin-tabs">
+    <button class="tab-btn" id="adminTabBtn" onclick="switchTab('admin',this)">Konsole</button>
+    <button class="tab-btn" id="timelineTabBtn" onclick="switchTab('timeline',this)" hidden>Timeline</button>
+    <button class="tab-btn" id="umfrageTabBtn" onclick="switchTab('umfrage',this)">Umfrage</button>
+    <button class="tab-btn" onclick="switchTab('backup',this)">Backup</button>
+  </div>
+</div>
+</nav>
 
 

@@ -1,20 +1,12 @@
 # Architektur
 
-Eine Seite. Zustand liegt in `state` in `js/app.js`, wird im Browser gespeichert und bei jedem Speichern zusätzlich nach Firebase geschrieben.
+Next Level ist eine Seite mit einem kleinen Kontoserver. Nicht alles wird am selben Ort gespeichert:
 
-```text
-index.html
-  css/                     Aussehen, eine Datei pro Bereich
-  js/firebase-config.js    Verbindung
-  js/firebase-api.js       Lesen und Schreiben in der Realtime Database
-  js/views-bundle.js       Markup aus views/
-  js/app.js                Regeln, Oberfläche, Admin
-        │
-        ├── Google Sheets   Challenge-Texte (vier CSV-Tabs)
-        └── Firebase RTDB   Bestenliste, Archiv, Umfrage, Timeline
-```
+- **Browser:** `state` in `js/app.js` enthält den lokalen Spielstand sowie Einstellungen wie Theme und Tab-Ansicht.
+- **Kontoserver:** `server/http.js` prüft die Anmeldung. `server/kiosk-service.js` verarbeitet XP, Kohle, Besitz und Avatar. Der Server speichert Konten, Gutschriften und Shop-Daten in der Realtime Database, ohne diese Datenbankpfade für den Browser freizugeben.
+- **Gemeinsame Ansichten:** Bestenliste, News, Socials, Abzeichen-Einstellungen und Statistik nutzen die Firebase-Verbindung im Browser. Der PIN-Kontoserver gibt dafür ein Firebase-Token aus. `database.rules.json` legt fest, was diese Sitzung lesen und schreiben darf.
 
-`data/challenges.csv` hängt nicht an diesem Ablauf.
+Challenges kommen aus dem freigegebenen Challenge-Pool in Firebase. `data/challenges.csv` dient als Vorlage für die Modulaufgaben; die Seite zieht ihre aktuellen Zuteilungen nicht aus einer Google-Tabelle.
 
 ## Oberfläche
 
@@ -33,17 +25,14 @@ Buttons rufen weiter Funktionen aus `js/app.js` per `onclick` auf. Die Verwaltun
 
 Dieselben Regeln wie früher, nur auf Dateien verteilt. Die Reihenfolge in `index.html` ist die Kaskade. Die Zuordnung steht in [css/README.md](../css/README.md).
 
-## Firebase
+## Eine Änderung finden
 
-`js/firebase-config.js` initialisiert die App und setzt `_db`.
-
-`js/firebase-api.js` stellt diese Funktionen bereit:
-
-- `firebaseUploadScore`, `firebaseSubscribeLeaderboard`, `firebaseGetAllUsers`, `firebaseDeleteUser`
-- `firebaseSetInactive`, `firebaseReactivateUser`, `firebaseGetArchivUsers`, `firebaseGetAllUsersIncludeArchiv`
-- `firebaseSaveUmfrage`, `firebaseDeleteUmfrage`, `firebaseGetUmfrage`
-- `firebaseLogTimeline`, `firebaseTestTimelineWrite`, `firebaseGetTimeline`
-- `firebaseCreateTestUser`
+- **Avatar, Kiosk, Saison:** `js/kiosk.js`, `server/catalog.js`, `server/kiosk-service.js`.
+- **Social, News, ABZeichen, Endspurt, Boost, Statistik:** `js/extras.js`.
+- **ABZ-Box:** Anzeige in `views/tabs/social.html`, Client in `js/app.js`, Tageslogik in `server/abz-box.js`.
+- **Bonuscode:** Formular in der Admin-Konsole, Einlösung in `js/extras.js`, Prüfung und Vergabe in `server/bonus-codes.js`. Reservierung und Kontogutschrift lassen sich bei Fehlern mit denselben Kennungen erneut versuchen.
+- **Bestenliste und Admin-Profile:** `js/firebase-api.js`, `js/leaderboard.js`, `js/app.js`. Beim Widerruf entfernt der Kontoserver den Eintrag und speichert die Entscheidung am Konto.
+- **Anmeldung:** `server/http.js`, `js/auth.js`, `js/security.js`. Die zwei bisherigen Admin-Zugänge werden beim Prüfen noch akzeptiert, haben aber dieselbe Rolle.
 
 ## Spiellogik (`js/app.js`)
 

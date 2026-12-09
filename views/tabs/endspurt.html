@@ -1,15 +1,21 @@
 <!-- TAB: Endspurt -->
 <div class="tab-panel" id="tab-endspurt">
   <div class="tile-title">
-    <span class="icon">🏁</span> Endspurt
-    <button type="button" class="gear-btn challenge-gear" id="endspurtGear" onclick="openEndspurtEditor('')" hidden aria-label="Kachel hinzufügen" title="Kachel hinzufügen">⚙️</button>
+    <span class="icon" aria-hidden="true">🏁</span> Endspurt
+    <button type="button" class="gear-btn challenge-gear" id="endspurtGear" onclick="openEndspurtEditor('')" hidden aria-label="Checklistenpunkt hinzufügen" title="Checklistenpunkt hinzufügen">＋</button>
   </div>
   <p class="hint" id="endspurtNote" hidden></p>
-  <p class="endspurt-lead">Die letzten Punkte vor dem Abschied. Hake jeden Punkt ab, wenn er erledigt ist.</p>
-  <div class="endspurt-progress">
-    <span id="endspurtProgress"></span>
-    <span id="endspurtGoal"></span>
+  <div class="endspurt-finale-layout">
+    <div class="endspurt-progress">
+      <span id="endspurtProgress" role="status" aria-atomic="true"></span>
+      <span id="endspurtGoal"></span>
+    </div>
+    <progress class="endspurt-track" id="endspurtFill" max="1" value="0" aria-label="Fortschritt im Endspurt" hidden></progress>
+    <div class="endspurt-stage" id="endspurtGrid"></div>
+    <details class="endspurt-admin" id="endspurtAdmin" hidden>
+      <summary>Checkliste verwalten</summary>
+      <div id="endspurtAdminList"></div>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="openEndspurtEditor('')">Punkt hinzufügen</button>
+    </details>
   </div>
-  <div class="badge-progress-wrap"><div class="badge-progress-fill" id="endspurtFill" style="width:0%"></div></div>
-  <div class="endspurt-grid" id="endspurtGrid"></div>
 </div>

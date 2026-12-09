@@ -8,11 +8,12 @@ const STYLE_VERSION = '11.2.0';
 
 const CATEGORIES = [
   { id: 'skin', label: 'Haut', hint: 'Natürliche Hauttöne gehören dir. Von Anfang an.', groups: [{ slot: 'skinColor', label: 'Hautton' }] },
+  { id: 'body', label: 'Körper', hint: 'Der Torso bleibt sichtbar. Hier wählst du, was die Figur am Oberkörper trägt.', groups: [{ slot: 'clothes', label: 'Schnitt' }] },
   { id: 'face', label: 'Gesicht', hint: 'Avataaars kennt Augenform, Brauen und Mund, keine Irisfarbe.', groups: [{ slot: 'eyes', label: 'Augenform' }, { slot: 'eyebrows', label: 'Augenbrauen' }, { slot: 'mouth', label: 'Mund' }] },
   { id: 'hair', label: 'Frisuren', hint: 'Frisur und Haarfarbe. Eine Kopfbedeckung ersetzt die Frisur nur in der Ansicht.', groups: [{ slot: 'hairStyle', label: 'Frisur' }, { slot: 'hairColor', label: 'Haarfarbe' }] },
   { id: 'beard', label: 'Bärte', hint: 'Bartform und Bartfarbe.', groups: [{ slot: 'beardStyle', label: 'Bartform' }, { slot: 'beardColor', label: 'Bartfarbe' }] },
   { id: 'headwear', label: 'Kopfbedeckung', hint: 'Hut, Hijab und Mützen sind Frisur-Varianten. Die gewählte Frisur bleibt gespeichert.', groups: [{ slot: 'headwearStyle', label: 'Art' }, { slot: 'headwearColor', label: 'Farbe' }] },
-  { id: 'top', label: 'Oberteil', hint: 'Kleidung aus Avataaars. Die Körperform ist dort fest. Motive sitzen auf dem „Shirt mit Motiv“ und sind weiß, auf einem weißen Shirt sieht man sie nicht.', groups: [{ slot: 'clothes', label: 'Oberteil' }, { slot: 'clothesColor', label: 'Farbe' }, { slot: 'clothesGraphic', label: 'Motiv' }] },
+  { id: 'top', label: 'Oberteil', hint: 'Farbe und Motiv. Der Schnitt sitzt unter Körper. Motive sind weiß, auf einem weißen Shirt sieht man sie nicht.', groups: [{ slot: 'clothesColor', label: 'Farbe' }, { slot: 'clothesGraphic', label: 'Motiv' }] },
   { id: 'accessory', label: 'Accessoires', hint: 'Brillen, Ohrringe und Piercings. Kappen und Mützen findest du unter Kopfbedeckung.', groups: [{ slot: 'glasses', label: 'Brille' }, { slot: 'jewelry', label: 'Schmuck' }] },
   { id: 'costume', label: 'Kostüme', hint: 'Saisonale Kostüme. Ein Kostüm liegt über Bart, Kleidung oder Kopfbedeckung, die Auswahl darunter bleibt gespeichert. Die einzelne Weihnachtsmütze gibt es unter Kopfbedeckung.', groups: [{ slot: 'costume', label: 'Kostüm' }] },
   { id: 'frame', label: 'Rahmen', hint: 'Rahmen um deinen Avatar: Jahreszeiten, Gold und Glow.', groups: [{ slot: 'frame', label: 'Rahmen' }] },
@@ -195,7 +196,7 @@ const ITEMS = [
   item({ id: 'headwear-color-red', category: 'headwear', slot: 'headwearColor', name: 'Weihnachtsrot', description: 'Festlicher Farbton für die Weihnachtsmütze.', isCore: true, render: { hatColor: 'c4302b' } }),
 
   ...CLOTHES.map(([id, variant, name, description, price, core]) => item({
-    id, category: 'top', slot: 'clothes', name, description, basePrice: price, isCore: core, render: { clothesVariant: variant, clothesProbability: 100 }
+    id, category: 'body', slot: 'clothes', name, description, basePrice: price, isCore: core, render: { clothesVariant: variant, clothesProbability: 100 }
   })),
   item({ id: 'top-color-white', category: 'top', slot: 'clothesColor', name: 'Weiß', description: 'Farbe fürs Oberteil.', isCore: true, render: { clothesColor: 'ffffff' } }),
   item({ id: 'top-color-navy', category: 'top', slot: 'clothesColor', name: 'Marine', description: 'Farbe fürs Oberteil.', isCore: true, render: { clothesColor: '1e3a6e' } }),
@@ -257,6 +258,61 @@ const ITEMS = [
   item({ id: 'bg-sand', category: 'background', slot: 'backgroundColor', name: 'Sand', description: 'Warmes Beige.', isCore: true, render: { backgroundColor: 'f8e8b4' } })
 ];
 
+// Die Startauswahl ist etwas größer als die dauerhafte Basisausstattung. Nicht jeder
+// Startartikel muss dadurch auch anderen Konten kostenlos zur Verfügung stehen.
+const STARTER_AVATAR_CHOICES = {
+  skinColor: SKIN.map(([index]) => 'skin-natural-' + index),
+  hairStyle: [
+    'hair-none', 'hair-short', 'hair-thecaesar', 'hair-shortwaved', 'hair-shortround',
+    'hair-bob', 'hair-long', 'hair-curls', 'hair-straight02'
+  ],
+  hairColor: ['hair-black', 'hair-dark', 'hair-brown', 'hair-blonde', 'hair-red'],
+  mouth: ['mouth-smile', 'mouth-default', 'mouth-serious'],
+  beardStyle: ['beard-none', 'beard-stubble', 'beard-full', 'beard-moustache'],
+  beardColor: ['beard-black', 'beard-dark', 'beard-red']
+};
+const FREE_IDS = new Set([
+  'hair-none', 'hair-short', 'hair-long', 'hair-shortround', 'hair-straight02',
+  'hair-black', 'hair-dark', 'hair-red',
+  'eyes-default', 'brows-default', 'mouth-smile',
+  'beard-none', 'beard-stubble', 'beard-moustache', 'beard-black', 'beard-dark', 'beard-red',
+  'headwear-none', 'headwear-color-navy',
+  'top-tee', 'top-color-white', 'graphic-none',
+  'glasses-none', 'jewelry-none', 'costume-none', 'frame-none', 'title-none',
+  'bg-gray'
+]);
+for (let tone = 1; tone <= 10; tone += 1) FREE_IDS.add('skin-natural-' + String(tone).padStart(2, '0'));
+const PRICE_BY_SLOT = {
+  skinColor: 120,
+  hairStyle: 45,
+  hairColor: 30,
+  eyes: 20,
+  eyebrows: 20,
+  mouth: 20,
+  beardStyle: 40,
+  beardColor: 25,
+  headwearStyle: 90,
+  headwearColor: 20,
+  clothes: 80,
+  clothesColor: 20,
+  clothesGraphic: 35,
+  glasses: 50,
+  jewelry: 120,
+  costume: 250,
+  frame: 200,
+  title: 400,
+  backgroundColor: 30
+};
+ITEMS.forEach((entry) => {
+  if (FREE_IDS.has(entry.id)) {
+    entry.basePrice = 0;
+    entry.isCore = true;
+    return;
+  }
+  entry.isCore = false;
+  if (!(entry.basePrice > 0)) entry.basePrice = PRICE_BY_SLOT[entry.slot] || 40;
+});
+
 const BY_ID = Object.fromEntries(ITEMS.map((entry) => [entry.id, entry]));
 
 const DEFAULT_AVATAR = {
@@ -305,7 +361,9 @@ function cleanAccountName(name) {
 }
 
 function accountKey(name) {
-  return encodeURIComponent(cleanAccountName(name));
+  const clean = cleanAccountName(name);
+  if (!/[.#$[\]/\u0000-\u001f\u007f]/.test(clean) && !clean.startsWith('nl~')) return clean;
+  return 'nl~' + require('node:crypto').createHash('sha256').update(clean).digest('hex');
 }
 
 function migrateAvatar(avatar) {
@@ -343,6 +401,7 @@ module.exports = {
   ITEMS,
   BY_ID,
   DEFAULT_AVATAR,
+  STARTER_AVATAR_CHOICES,
   LEGACY_EQUIPPED,
   cleanAccountName,
   accountKey,
