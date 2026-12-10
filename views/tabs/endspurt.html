@@ -10,7 +10,7 @@
         </g>
       </svg>
     </div>
-    <button type="button" class="gear-btn challenge-gear" id="endspurtGear" onclick="openEndspurtEditor('')" hidden aria-label="Kachel hinzufügen" title="Kachel hinzufügen">⚙️</button>
+    <button type="button" class="gear-btn challenge-gear" id="endspurtGear" onclick="openEndspurtEditor('')" hidden aria-label="Checklistenpunkt hinzufügen" title="Checklistenpunkt hinzufügen">＋</button>
     <div class="endspurt-hero-copy">
       <p class="endspurt-kicker" id="endspurtKicker">Das Finale</p>
       <h2 id="endspurtTitle">Dein Endspurt</h2>
@@ -35,4 +35,9 @@
   <p class="endspurt-goal" id="endspurtGoal" hidden>
     <span aria-hidden="true">🏆</span> <span id="endspurtGoalText"></span>
   </p>
+  <details class="endspurt-admin" id="endspurtAdmin" hidden>
+    <summary>Checkliste verwalten</summary>
+    <div id="endspurtAdminList"></div>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="openEndspurtEditor('')">Punkt hinzufügen</button>
+  </details>
 </div>

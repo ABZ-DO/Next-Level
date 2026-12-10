@@ -5,7 +5,7 @@ Neu im Projekt? Die [Funktionsübersicht](KIOSK-PRUEFUNG.md) erklärt, was Azubi
 ## Lokal anfangen
 
 1. Node.js ab Version 22 verwenden. Im Projektordner `npm ci` und dann `npm test` ausführen. Die Tests brauchen keine Zugangsdaten und schreiben nicht in die laufende Datenbank.
-2. `npm start` starten und `http://127.0.0.1:8780` öffnen. Ohne Firebase-Admin-Zugang startet automatisch derselbe Browsermodus wie auf GitHub Pages; `?firebase=direct` erzwingt diesen Modus auch mit vorhandenem Zugang. Der Kiosk verwendet den vorhandenen Browser-Spielstand für Guthaben, Käufe und Avatar. Der Katalog wird aus Firebase gelesen; wenn die Verbindung fehlt, erscheint das mitgelieferte Standardsortiment. PIN-Konten, Kiosk-Verwaltung und Bonuscodes brauchen den Kontoserver.
+2. `npm start` starten und `http://127.0.0.1:8780` öffnen. Ohne Firebase-Admin-Zugang startet automatisch derselbe Browsermodus wie auf GitHub Pages; `?firebase=direct` erzwingt diesen Modus auch mit vorhandenem Zugang. Der Kiosk verwendet den vorhandenen Browser-Spielstand für Guthaben, Käufe und Avatar. Der Katalog kommt aus Firebase; ohne Verbindung erscheint das mitgelieferte Standardsortiment. In der Adminansicht speichert das Zahnrad direkt unter `kioskCatalog`, wenn die eingesetzten Realtime-Database-Regeln das erlauben. Die UI-Adminrolle blendet die Verwaltung ein; die Datenbankregeln entscheiden unabhängig davon über den Schreibzugriff. PIN-Konten und Bonuscodes brauchen den Kontoserver.
 3. Für einen Test mit echten Anmeldungen eine **separate Firebase-Testumgebung** nehmen. Server (`GCLOUD_PROJECT`, `KIOSK_DATABASE_URL`), Browser-Konfiguration (`js/firebase-config.js`) und Datenbankregeln müssen auf dieselbe Umgebung zeigen. Der Server braucht Firebase-Admin-Zugang über Application Default Credentials. Wenn ein Dienstkontoschlüssel verwendet wird, liegt die Datei außerhalb des Projekts; `GOOGLE_APPLICATION_CREDENTIALS` verweist darauf. Ohne Schlüssel braucht die laufende Serveridentität die Berechtigung, Firebase-Token zu signieren.
 4. HTML in `views/` bearbeiten. Danach `python tools/build-views.py` ausführen, damit die Änderungen im Browser ankommen. Bei Änderungen am Avatar-Katalog zusätzlich `npm run build:avatar`.
 
@@ -28,7 +28,7 @@ Neu im Projekt? Die [Funktionsübersicht](KIOSK-PRUEFUNG.md) erklärt, was Azubi
 
 ## Bereitstellung
 
-Für **GitHub Pages** reicht ein Push auf den dort veröffentlichten Branch. Social, Bestenliste, der lesende Kiosk-Katalog und die ABZ-Box nutzen die direkte Firebase-Verbindung. Der Spielstand samt Kiosk-Käufen, die Gutschriften der ABZ-Box, die Bestenlisten-Zustimmung und der Undercover-Zähler bleiben im jeweiligen Browser. Käufe werden nicht in PIN-Konten übernommen. Die Datenbankregeln müssen den bisherigen Browserzugriff erlauben; für GitHub Pages werden keine Regeln geändert oder veröffentlicht. In beiden Modi zeigt die Box die anderen heute aktiven Personen an. Ohne Empfänger wird der Tagesversand nicht verbraucht.
+Für **GitHub Pages** reicht ein Push auf den dort veröffentlichten Branch. Social, Bestenliste, Kiosk-Katalog samt Verwaltung, die ABZ-Box und die PIN-Anmeldung nutzen die direkte Firebase-Verbindung. Der laufende Spielstand und die Kiosk-Käufe bleiben im jeweiligen Browser. Die Datenbankregeln müssen den Browserzugriff erlauben; für GitHub Pages werden keine Regeln geändert oder veröffentlicht. In beiden Modi zeigt die Box die anderen heute aktiven Personen an. Ohne Empfänger wird der Tagesversand nicht verbraucht.
 
 ### Optional: Version mit Kontoserver
 

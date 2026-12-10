@@ -670,7 +670,7 @@ function toggleChallengeDays() {
   });
 }
 
-function saveChallengeDraft(event) {
+async function saveChallengeDraft(event) {
   event.preventDefault();
   if (!(window.NLSecurity && NLSecurity.isAdmin())) return false;
   const kind = document.getElementById('chEditKind').value;
@@ -715,6 +715,18 @@ function saveChallengeDraft(event) {
   ) {
     document.getElementById('chEditMobile')?.focus();
     return false;
+  }
+  if (draft.category.startsWith('modul') && draft.code && typeof nlHasCustomRewardCode === 'function') {
+    try {
+      if (await nlHasCustomRewardCode(nlDb(), draft.code)) {
+        showToast('Diesen Code gibt es bereits als Belohnungscode.');
+        return false;
+      }
+    } catch {
+      showToast('Der Code konnte gerade nicht auf Duplikate geprüft werden.');
+      return false;
+    }
+    if (!NLSecurity.isAdmin()) return false;
   }
   const index = challengePool.findIndex((entry) => entry.id === draft.id);
   if (index >= 0) challengePool[index] = draft;

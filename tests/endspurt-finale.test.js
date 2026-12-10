@@ -11,19 +11,14 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
 const noop = () => {};
 
 function setup({ admin = false, reduced = false, database = false } = {}) {
-  const saves = [], grants = [], timers = [], leaving = new Set(), clicks = {};
-  let confirmations = 0, fireworks = 0, focusCount = 0, remote = null;
-  const button = { setAttribute: (name, value) => { clicks[name] = value; } };
-  const grid = {
-    innerHTML: '',
-    contains: (element) => element === button,
-    querySelector: (selector) => grid.innerHTML.includes(selector.slice(1)) ? grid.firstElementChild : null,
-    firstElementChild: { classList: { add: (value) => leaving.add(value) }, querySelector: () => button }
-  };
+  const saves = [], grants = [], timers = [], focuses = [];
+  let fireworks = 0, remote = null;
+  const grid = { innerHTML: '' };
   const fields = {
     endspurtGrid: grid, endspurtProgress: {}, endspurtFill: {}, endspurtGoal: {}, endspurtGear: {},
     endspurtAdmin: { hidden: true }, endspurtAdminList: {}, endspurtNote: {},
-    endspurtSceneTitle: { focus: () => { focusCount++; } },
+    endspurtHero: { dataset: {} }, endspurtTitle: {}, endspurtLaunch: {}, endspurtBoard: {},
+    endspurtTasks: { focus: () => focuses.push('tasks') },
     'tab-endspurt': { classList: { contains: () => true } },
     endspurtEditorTitle: {}, esTitle: { focus: noop }, esDesc: {}, esXp: {}, esOrder: {}, esDeleteBtn: {}
   };
@@ -31,7 +26,7 @@ function setup({ admin = false, reduced = false, database = false } = {}) {
     crypto: webcrypto,
     document: { addEventListener: noop, getElementById: (id) => fields[id], activeElement: null },
     matchMedia: () => ({ matches: reduced }),
-    confirm: () => { confirmations++; return true; },
+    confirm: () => true,
     CODES: [], SPECIAL_BADGES: [], ABZ_CODE_HASHES: [], STALKER_CODE_HASHES: [],
     state: { name: 'Test', unlockedBadges: [], unlockedAchievements: [], logbuch: [], x: { endspurt: { open: true, done: {} } } },
     NLSecurity: {
@@ -68,8 +63,8 @@ function setup({ admin = false, reduced = false, database = false } = {}) {
   run(readFileSync('js/endspurt-config.js', 'utf8'));
   run(source);
   return {
-    run, context, fields, grid, button, saves, grants, timers, clicks, leaving,
-    confirmations: () => confirmations, fireworks: () => fireworks, focuses: () => focusCount, remote: () => remote
+    run, context, fields, grid, saves, grants, timers, focuses,
+    fireworks: () => fireworks, remote: () => remote
   };
 }
 
@@ -97,19 +92,19 @@ test('the tab waits for the server and never replaces an intentional configurati
   run(`nlRenderEndspurt(); nlEndspurtDone('feedback')`);
   assert.match(grid.innerHTML, /wird geladen/);
   assert.deepEqual(context.state.x.endspurt.done, {});
-  run(`_nlEndspurtRemote = { only: { title: 'Unsere Liste & Termine', order: 1 }, e1: NL_ENDSPURT_DEFAULT.e1 }; nlRenderEndspurt()`);
+  run(`_nlEndspurtRemote = { only: { title: 'Unsere Liste & Termine', order: 1 }, e1: NL_ENDSPURT_DEFAULT.e1 }; nlStartEndspurt()`);
   assert.match(grid.innerHTML, /Unsere Liste &amp; Termine/);
   assert.doesNotMatch(grid.innerHTML, /Feedback|Platzhalter/);
   run('_nlEndspurtRemote = { _configured: true }; nlRenderEndspurt()');
   assert.match(grid.innerHTML, /Checkliste ist leer/);
-  assert.doesNotMatch(grid.innerHTML, /Endspurt gemeistert|data-endspurt-advance/);
+  assert.doesNotMatch(grid.innerHTML, /Endspurt gemeistert|endspurt-check/);
   run('_nlEndspurtRemote = null; nlRenderEndspurt()');
   assert.match(grid.innerHTML, /Feedback zur Abschlussrunde/);
 });
 
 test('the legacy Firebase placeholders show the farewell mail, and the account store accepts its rewards', async () => {
   const { run, grid, grants } = setup();
-  run('_nlEndspurtRemote = { ...NL_ENDSPURT_DEFAULT }; nlRenderEndspurt()');
+  run('_nlEndspurtRemote = { ...NL_ENDSPURT_DEFAULT }; nlStartEndspurt()');
   assert.match(grid.innerHTML, /Feedback zur Abschlussrunde/);
   await run("nlEndspurtDone('feedback')");
   assert.match(grid.innerHTML, /ZAK-Fußball/);
@@ -133,54 +128,48 @@ test('the legacy Firebase placeholders show the farewell mail, and the account s
   assert.equal(await store.getEndspurtItem('eigentum'), null);
 });
 
-test('only the current item can be acknowledged; progress persists before the exit and focus follows the next scene', async () => {
-  const { run, context, grid, button, fields, saves, grants, timers, clicks, leaving, confirmations, fireworks, focuses } = setup();
+test('the start is saved and all cards can be checked in either order without duplicate rewards', async () => {
+  const { run, context, grid, fields, saves, grants, timers, fireworks, focuses } = setup();
   run(`_nlEndspurtRemote = {
     invite: { title: 'Einladung', desc: 'Optionaler Hinweis', optional: true, order: 1 },
     task: { title: 'Aufgabe', desc: 'To-do', xp: 40, order: 2 }
   }; nlRenderEndspurt()`);
-  assert.match(grid.innerHTML, /Einladung.*Gelesen – weiter/s);
-  assert.doesNotMatch(grid.innerHTML, /Aufgabe|XP|Kohle/);
-  context.document.activeElement = button;
-  run(`nlEndspurtDone('task', true); nlEndspurtDone('invite', true); nlEndspurtDone('invite', true); nlRenderEndspurt()`);
-  assert.equal(confirmations(), 0);
+  assert.equal(fields.endspurtBoard.hidden, true);
+  assert.equal(fields.endspurtLaunch.hidden, false);
+  await run("nlEndspurtDone('task')");
+  assert.equal(saves.length, 0);
+  run('nlStartEndspurt(); nlStartEndspurt()');
   assert.equal(saves.length, 1);
-  assert.ok(saves[0].x.endspurt.done.invite > 0);
-  assert.equal(saves[0].x.endspurt.done.task, undefined);
-  assert.equal(clicks['aria-disabled'], 'true');
-  assert.ok(leaving.has('endspurt-leaving'));
-  assert.equal(timers.length, 1);
-  assert.match(grid.innerHTML, /Einladung/);
-  timers.shift().callback();
-  assert.match(grid.innerHTML, /Aufgabe/);
-  assert.doesNotMatch(grid.innerHTML, /Einladung/);
+  assert.ok(saves[0].x.endspurt.startedAt > 0);
+  assert.deepEqual(focuses, ['tasks']);
+  assert.equal(fields.endspurtLaunch.hidden, true);
+  assert.match(grid.innerHTML, /Einladung.*Gelesen.*Aufgabe.*Abhaken/s);
+  await Promise.all([run("nlEndspurtDone('task')"), run("nlEndspurtDone('task')")]);
+  assert.ok(context.state.x.endspurt.done.task > 0);
+  assert.equal(context.state.x.endspurt.done.invite, undefined);
   assert.equal(fields.endspurtProgress.textContent, '1 von 2 abgehakt');
-  assert.equal(focuses(), 1);
-
-  run('nlEndspurtReview(1)');
-  assert.match(grid.innerHTML, /Erledigt am.*Einladung.*Zum offenen Punkt/s);
-  assert.doesNotMatch(grid.innerHTML, /data-endspurt-advance/);
-  await run(`nlEndspurtReview(0); nlEndspurtDone('task', true)`);
-  assert.equal(fireworks(), 0);
+  assert.match(grid.innerHTML, /Einladung.*Erledigt.*Aufgabe/s);
+  await run("nlEndspurtDone('invite')");
+  assert.equal(timers.length, 1);
   timers.shift().callback();
-  assert.match(grid.innerHTML, /Ziellinie erreicht.*Endspurt gemeistert/s);
+  assert.equal(fields.endspurtHero.dataset.phase, 'finished');
+  assert.match(grid.innerHTML, /Einladung.*Aufgabe/s);
   assert.equal(fields.endspurtProgress.textContent, '2 von 2 abgehakt');
-  assert.equal(fireworks(), 1);
+  assert.equal(fireworks(), 2);
   assert.deepEqual(grants.map((grant) => grant.xp), [40, 150]);
 });
 
 test('reduced motion goes straight to the finale without a timer or fireworks and retains saved dates', async () => {
-  const { run, context, grid, timers, grants, fireworks } = setup({ reduced: true });
+  const { run, context, fields, grid, timers, grants, fireworks } = setup({ reduced: true });
   const original = Date.UTC(2025, 4, 17, 12);
   context.state.x.endspurt.done.first = original;
   run(`_nlEndspurtRemote = {
     first: { title: 'Schon erledigt', order: 1 },
     last: { title: 'Noch offen', order: 2, optional: true }
   }; nlRenderEndspurt()`);
-  assert.match(grid.innerHTML, /Noch offen/);
-  assert.doesNotMatch(grid.innerHTML, /Schon erledigt/);
-  await run(`nlEndspurtDone('last', true)`);
-  assert.match(grid.innerHTML, /Endspurt gemeistert/);
+  assert.match(grid.innerHTML, /Schon erledigt.*Noch offen/s);
+  await run(`nlEndspurtDone('last')`);
+  assert.equal(fields.endspurtTitle.textContent, 'Endspurt gemeistert!');
   assert.equal(context.state.x.endspurt.done.first, original);
   assert.equal(timers.length, 0);
   assert.equal(fireworks(), 0);
@@ -189,7 +178,7 @@ test('reduced motion goes straight to the finale without a timer or fireworks an
 
 test('a failed Endspurt reward leaves the same step available for retry', async () => {
   const { run, context, grid } = setup();
-  run(`_nlEndspurtRemote = { one: { title: 'Offener Punkt', xp: 750 } }; nlRenderEndspurt()`);
+  run(`_nlEndspurtRemote = { one: { title: 'Offener Punkt', xp: 750 } }; nlStartEndspurt()`);
   context.claimConfiguredReward = async () => null;
   await run(`nlEndspurtDone('one')`);
   assert.equal(context.state.x.endspurt.done.one, undefined);

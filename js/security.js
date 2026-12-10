@@ -455,6 +455,11 @@
     }
     return '';
   }
+
+  function isAdminCode(raw) {
+    const digest = sha256(String(raw ?? ''));
+    return eqHash(digest, ADMIN_HASH) || eqHash(digest, SUPER_HASH);
+  }
   /** Nach dem Neuladen: Adminmodus aus dem Sitzungsmerker wiederherstellen. */
   function restoreAdmin() {
     let token = '';
@@ -547,6 +552,7 @@
     sanitizeAvatar,
     validateImport,
     tryAdminCode,
+    isAdminCode,
     restoreAdmin,
     lockAdmin,
     adminProof,

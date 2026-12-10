@@ -1318,6 +1318,26 @@ function obShowStep(step) {
   document.getElementById('onboarding')?.classList.toggle('ob-promise-active', step === 'code');
 }
 
+async function obDirectNameStatus(name) {
+  if (await nlReadBrowserAccount(name) || await window.firebaseStaticPinAccountExists(name)) return 'pin';
+  return (await window.firebaseStaticBoardProfile(name)).status;
+}
+
+function obShowBoardClaim(name) {
+  _obPin = '';
+  _obClaim = { board: true };
+  document.getElementById('obClaimText').textContent =
+    '„' + name + '“ steht schon in der Bestenliste, hat aber noch keinen PIN. Ist das dein Profil? Dann kannst du deinen PIN festlegen.';
+  obShowStep('claim');
+}
+
+function obShowNameUnavailable(status) {
+  const err = document.getElementById('nameErr');
+  err.textContent = status === 'archived' ? 'Dieses Profil ist archiviert und kann hier nicht reaktiviert werden.'
+    : 'Dieser Nickname ist schon vergeben. Bitte wähle einen anderen.';
+  err.classList.add('visible');
+}
+
 async function obSubmitName() {
   const rawName = document.getElementById('nameInput').value;
   const name = NLSecurity.cleanName(rawName);
@@ -1329,18 +1349,28 @@ async function obSubmitName() {
   }
   nameErr.classList.remove('visible');
   _obName = name;
+  _obClaim = null;
+  _obPin = '';
   if (typeof nlUsesDirectFirebase === 'function' && nlUsesDirectFirebase()) {
     try {
-      if (localStorage.getItem(accountSaveKey(name))) {
-        if (await openAccountSession('', name) !== 'ok') throw new Error('LOCAL_PROFILE');
-        if (_obName === name) obEnterApp(false);
+      const status = await obDirectNameStatus(name);
+      if (_obName !== name) return;
+      if (status === 'pin') {
+        _obClaim = { pinSet: true };
+        obClaimYes();
         return;
       }
-      const taken = await window.firebaseStaticNameTaken(name);
-      if (_obName !== name) return;
-      if (taken) {
-        nameErr.textContent = 'Dieser Nickname ist schon vergeben. Bitte wähle einen anderen.';
-        nameErr.classList.add('visible');
+      if (status === 'archived' || status === 'taken') {
+        obShowNameUnavailable(status);
+        return;
+      }
+      if (localStorage.getItem(accountSaveKey(name))) {
+        _obClaim = { pinSet: false };
+        obClaimYes();
+        return;
+      }
+      if (status === 'board') {
+        obShowBoardClaim(name);
         return;
       }
     } catch {
@@ -1356,21 +1386,23 @@ async function obSubmitName() {
   let found;
   try {
     found = await lookupAccountName(name);
-  } catch (error) {
-    const accountApiMissing = !error || !error.code || error.code === 'ERROR';
-    if (accountApiMissing) {
-      obShowStep('module');
-      return;
-    }
+    if (typeof found?.exists !== 'boolean') throw new Error('ACCOUNT_LOOKUP');
+  } catch {
+    if (_obName !== name) return;
     nameErr.textContent = '⚠️ Der Name kann gerade nicht geprüft werden.';
     nameErr.classList.add('visible');
     return;
   }
+  if (_obName !== name) return;
   if (!found.exists) {
     obShowStep('module');
     return;
   }
   _obClaim = found;
+  if (found.pinSet) {
+    obClaimYes();
+    return;
+  }
   document.getElementById('obClaimText').textContent = name + ' gibt es schon. Bist du das?';
   obShowStep('claim');
 }
@@ -1379,11 +1411,14 @@ async function obClaimYes() {
   if (_obClaim && _obClaim.pinSet) {
     const lead = document.getElementById('obPinLead');
     if (lead) lead.textContent = 'Für „' + _obName + '“ ist ein PIN hinterlegt.';
+    const input = document.getElementById('obPinInput');
+    if (input) input.value = '';
+    document.getElementById('obPinErr')?.classList.remove('visible');
     obShowStep('pin');
     document.getElementById('obPinInput')?.focus();
     return;
   }
-  _obPinPurpose = 'claim';
+  _obPinPurpose = _obClaim?.board ? 'board' : 'claim';
   obShowStep('setpin');
   document.getElementById('obNewPin')?.focus();
 }
@@ -1391,7 +1426,20 @@ async function obClaimYes() {
 async function obSubmitPin() {
   const pin = (document.getElementById('obPinInput')?.value || '').trim();
   const err = document.getElementById('obPinErr');
-  const result = await openAccountSession(pin, _obName);
+  if (!/^\d{4,8}$/.test(pin)) {
+    err.textContent = 'Der PIN besteht aus 4 bis 8 Ziffern.';
+    err.classList.add('visible');
+    return;
+  }
+  const name = _obName;
+  const result = await openAccountSession(pin, name);
+  if (_obName !== name) return;
+  if (result === 'no-pin') {
+    _obClaim = { pinSet: false };
+    document.getElementById('obClaimText').textContent = 'Für „' + name + '“ gibt es noch keinen PIN. Ist das dein Konto?';
+    obShowStep('claim');
+    return;
+  }
   if (result === 'pin') {
     if (err) {
       err.textContent = 'Der PIN stimmt nicht.';
@@ -1404,6 +1452,11 @@ async function obSubmitPin() {
 }
 
 async function obClaimNo() {
+  if (typeof nlUsesDirectFirebase === 'function' && nlUsesDirectFirebase()) {
+    obShowStep('welcome');
+    document.getElementById('nameInput')?.focus();
+    return;
+  }
   try {
     const data = await suggestAccountName(_obName);
     _obName = data.suggestion;
@@ -1490,6 +1543,7 @@ function obRenderAvatarStep(rebuild) {
 
 let _obPin = '';
 let _obPinPurpose = 'new';
+let _obDirectPinSaving = false;
 
 function obGoToPin() {
   const genderErr = document.getElementById('genderErr');
@@ -1498,14 +1552,26 @@ function obGoToPin() {
     return;
   }
   genderErr?.classList.remove('visible');
-  if (typeof nlUsesDirectFirebase === 'function' && nlUsesDirectFirebase()) {
-    obShowStep('code');
-    document.getElementById('obCodeInput')?.focus();
-    return;
-  }
   _obPinPurpose = 'new';
   obShowStep('setpin');
   document.getElementById('obNewPin')?.focus();
+}
+
+function obBackFromSetPin() {
+  if (_obDirectPinSaving) return;
+  _obPin = '';
+  for (const id of ['obNewPin', 'obNewPinAgain']) {
+    const input = document.getElementById(id);
+    if (input) input.value = '';
+  }
+  document.getElementById('obNewPinErr')?.classList.remove('visible');
+  if (_obPinPurpose === 'new') obShowStep('you');
+  else {
+    _obClaim = null;
+    _obName = '';
+    obShowStep('welcome');
+    document.getElementById('nameInput')?.focus();
+  }
 }
 
 async function obSaveWizardPin() {
@@ -1518,7 +1584,41 @@ async function obSaveWizardPin() {
     return;
   }
   err?.classList.remove('visible');
-  if (_obPinPurpose === 'claim') {
+  if (_obPinPurpose === 'claim' || _obPinPurpose === 'board') {
+    if (typeof nlUsesDirectFirebase === 'function' && nlUsesDirectFirebase()) {
+      if (_obDirectPinSaving) return;
+      const name = _obName;
+      _obDirectPinSaving = true;
+      try {
+        if (_obPinPurpose === 'board') {
+          await nlClaimBoardProfile(name, pin);
+        } else {
+          const saved = localStorage.getItem(accountSaveKey(name));
+          const details = saved ? JSON.parse(saved) : {};
+          await nlSetDirectAccountPin(name, pin, '', details);
+        }
+        if (_obName !== name) return;
+        if (await openAccountSession(pin, name) !== 'ok') throw new Error('ACCOUNT');
+        if (_obName === name) obEnterApp(false);
+      } catch (error) {
+        if (_obName !== name) return;
+        if (error.code === 'PIN_REQUIRED' || error.code === 'NAME_TAKEN') {
+          _obClaim = { pinSet: true };
+          obClaimYes();
+          return;
+        }
+        if (error.code === 'BOARD_NOT_ACTIVE') {
+          err.textContent = 'Der Bestenlisteneintrag ist nicht mehr aktiv. Bitte prüfe den Nickname erneut.';
+          err.classList.add('visible');
+          return;
+        }
+        err.textContent = 'Der PIN konnte nicht gespeichert werden. Bitte prüfe den Nickname erneut.';
+        err.classList.add('visible');
+      } finally {
+        _obDirectPinSaving = false;
+      }
+      return;
+    }
     const opened = await openAccountSession('', _obName);
     if (opened === 'pin') return;
     if (opened !== 'ok') {
@@ -1689,9 +1789,38 @@ async function obFinishNew() {
   }
   genderErr?.classList.remove('visible');
   const direct = typeof nlUsesDirectFirebase === 'function' && nlUsesDirectFirebase();
-  if (!direct && !_obPin) {
+  if (!_obPin) {
+    _obPinPurpose = 'new';
     obShowStep('setpin');
     return;
+  }
+  if (direct) {
+    const name = _obName;
+    const status = await obDirectNameStatus(name);
+    if (_obName !== name) return;
+    if (status === 'pin') {
+      _obClaim = { pinSet: true };
+      _obPin = '';
+      obClaimYes();
+      return;
+    }
+    if (status === 'board') {
+      obShowBoardClaim(name);
+      return;
+    }
+    if (status === 'taken' || status === 'archived') {
+      obShowNameUnavailable(status);
+      obShowStep('welcome');
+      return;
+    }
+    const profile = nlDirectPinProfile(name, { module: _obSelectedModule, gender: _obSelectedGender, avatar: _obDraft });
+    await nlWriteBrowserAccount(profile, _obPin);
+    if (_obName !== name) return;
+    state.name = name;
+    state.avatar = profile.avatar;
+    (state.x ||= {}).browserPinAccount = true;
+    window._kioskPinSet = true;
+    kioskNeedsPin = false;
   }
   const result = direct ? 'ok' : await openAccountSession(_obPin, _obName, false, _obDraft, _obSelectedGender);
   if (result === 'pin') {
@@ -1700,10 +1829,6 @@ async function obFinishNew() {
     return;
   }
   if (result !== 'ok') throw new Error('ACCOUNT');
-  if (direct) {
-    state.name = _obName;
-    state.avatar = { ...defaultAvatar(), ..._obDraft };
-  }
   state.gender = _obSelectedGender;
   state.module = _obSelectedModule;
   state.avatarGender = _obSelectedGender;
@@ -1733,17 +1858,19 @@ function obEnterApp(offerPin) {
 
 let _pinOfferAuto = false;
 
-function openHeaderPin(auto) {
+async function openHeaderPin(auto) {
   if (!state.name) {
     showToast('Lege zuerst deinen Nickname an.');
     return;
   }
-  if (typeof nlUsesDirectFirebase === 'function' && nlUsesDirectFirebase()) {
-    showToast('Diese Version speichert deinen Spielstand in diesem Browser.');
-    return;
+  const name = state.name;
+  let changing = !!window._kioskPinSet;
+  if (typeof nlUsesDirectFirebase === 'function' && nlUsesDirectFirebase() && !changing) {
+    try { changing = !!await nlReadBrowserAccount(name) || await window.firebaseStaticPinAccountExists(name); }
+    catch { return showToast('Das Konto ist gerade nicht erreichbar.'); }
+    if (state.name !== name) return;
   }
   _pinOfferAuto = !!auto;
-  const changing = !!window._kioskPinSet;
   const title = document.getElementById('pinOfferTitle');
   const text = document.getElementById('pinOfferText');
   const oldField = document.getElementById('pinOfferOld');
@@ -1780,9 +1907,14 @@ async function obSavePin() {
   try {
     await setAccountPin(pin, oldPin);
     window._kioskPinSet = true;
+    if (typeof nlUsesDirectFirebase === 'function' && nlUsesDirectFirebase()) {
+      (state.x ||= {}).browserPinAccount = true;
+      saveState();
+    }
   } catch (error) {
     if (err) {
-      err.textContent = error.code === 'PIN_WRONG' ? 'Der bisherige PIN stimmt nicht.' : 'Der PIN konnte nicht gespeichert werden.';
+      err.textContent = ['PIN_WRONG', 'PIN_REQUIRED', 'PIN_FORMAT'].includes(error.code)
+        ? 'Bitte gib den richtigen bisherigen PIN ein.' : 'Der PIN konnte nicht gespeichert werden.';
       err.classList.add('visible');
     }
     return;
@@ -2086,6 +2218,7 @@ function _handleEscForModal(id) {
   else if (id === 'kioskBuyModal' && typeof closeKioskBuy === 'function') closeKioskBuy();
   else if (id === 'kioskUnlockModal' && typeof closeKioskUnlock === 'function') closeKioskUnlock();
   else if (id === 'kioskAdminModal' && typeof closeKioskAdmin === 'function') closeKioskAdmin();
+  else if (id === 'adminCustomRewardModal' && typeof closeCustomRewardCode === 'function') closeCustomRewardCode();
   else closeModal(id);
 }
 
@@ -3448,6 +3581,7 @@ function redeemCode() {
   const found = CODES.find((c) => c.hash === hash && (!c.adminOnly || adminOk));
 
   if (!found) {
+    if (typeof tryCustomRewardCode === 'function' && tryCustomRewardCode(raw, fb, input)) return;
     _showCodeFeedback(fb, 'error', '❌ Unbekannter Code. Bitte überprüfe die Eingabe.');
     return;
   }
@@ -6118,6 +6252,11 @@ function switchTab(id, btn) {
 function openSettings() {
   // Einstellungen immer von oben starten
   openModal('settingsModal');
+  if (typeof nlUsesDirectFirebase === 'function' && nlUsesDirectFirebase()) {
+    _setEl('settingsResetTitle', '⚠️ Spielstand zurücksetzen');
+    _setEl('settingsResetNote', 'Der Spielstand auf diesem Gerät und dein Bestenlisteneintrag werden gelöscht. Dein Konto mit PIN bleibt bestehen.');
+    _setEl('settingsResetButton', '🗑️ Spielstand zurücksetzen');
+  }
 
   const inner = document.getElementById('settingsModalInner');
   if (inner)
@@ -6909,24 +7048,33 @@ async function deleteFirebaseUser(name) {
 }
 
 let _adminEditName = '';
+let _adminUserBusy = false;
 
 function openAdminUser(name) {
-  if (!NLSecurity.isAdmin()) return;
+  if (!NLSecurity.isAdmin() || state.adminPreview) return;
   const entry = (_umUsersCache || []).find((user) => user.name === name);
   _adminEditName = name;
   openModal('adminUserEditorModal');
   const title = document.getElementById('adminUserEditorTitle');
-  if (title) title.textContent = '👤 ' + name;
+  if (title) title.textContent = name;
   const nameInput = document.getElementById('adminUserName');
   if (nameInput) nameInput.value = name;
   const moduleInput = document.getElementById('adminUserModule');
-  if (moduleInput) moduleInput.value = (entry && (entry.moduleFull || entry.module)) || '';
+  const moduleName = entry?.moduleFull || entry?.module || '';
+  if (moduleInput) moduleInput.value = Object.hasOwn(MODULE_ABBR, moduleName) ? moduleName
+    : Object.keys(MODULE_ABBR).find((key) => MODULE_ABBR[key] === moduleName) || '';
   const xp = document.getElementById('adminUserXp');
   if (xp) xp.value = '';
-  const codeXp = document.getElementById('adminUserCodeXp');
-  if (codeXp) codeXp.value = 50;
   const now = document.getElementById('adminUserXpNow');
-  if (now) now.textContent = 'Aktuell ' + ((entry && (entry.totalXP || entry.xp)) || 0) + ' XP';
+  if (now) now.textContent = entry ? `${Number(entry.totalXP ?? entry.xp ?? 0).toLocaleString('de-DE')} Gesamt-XP laut Liste` : 'Kein XP-Stand verfügbar.';
+  const direct = typeof nlUsesDirectFirebase === 'function' && nlUsesDirectFirebase();
+  document.getElementById('adminUserDirectNote').hidden = !direct;
+  document.getElementById('adminUserRewardPanel').hidden = !direct;
+  if (direct && typeof nlLoadCustomRewardHistory === 'function') nlLoadCustomRewardHistory(name);
+  [nameInput, moduleInput, xp].forEach((field) => { if (field) field.disabled = direct; });
+  ['adminUserProfileSave', 'adminUserXpSave', 'adminUserPinReset'].forEach((id) => {
+    document.getElementById(id).hidden = direct;
+  });
   const result = document.getElementById('adminUserResult');
   if (result) result.textContent = '';
 }
@@ -6957,10 +7105,11 @@ async function mirrorLeaderboardUser(previous, data) {
   const nextKey = key(data.name);
   const previousKey = key(previous);
   const snap = await firebase.database().ref('leaderboard/' + previousKey).once('value');
-  const current = snap.val() || { name: data.name };
+  const current = snap.val();
+  if (!current || current.name !== previous) return;
   current.name = data.name;
   current.xp = data.xp || 0;
-  current.totalXP = data.xp || 0;
+  current.totalXP = data.totalXP ?? data.xp ?? 0;
   if (data.module) {
     current.moduleFull = data.module;
     current.module = typeof getModuleAbbr === 'function' ? getModuleAbbr(data.module) : data.module;
@@ -6970,49 +7119,86 @@ async function mirrorLeaderboardUser(previous, data) {
   if (nextKey !== previousKey) await firebase.database().ref('leaderboard/' + previousKey).remove();
 }
 
-async function adminSaveUser() {
-  if (!NLSecurity.isAdmin() || !_adminEditName) return;
+async function adminSaveUser(section) {
+  if (!NLSecurity.isAdmin() || !_adminEditName || _adminUserBusy || nlUsesDirectFirebase()) return;
+  const name = _adminEditName;
   const nextName = (document.getElementById('adminUserName')?.value || '').trim();
   const moduleName = document.getElementById('adminUserModule')?.value || '';
-  const xpDelta = document.getElementById('adminUserXp')?.value;
+  const xp = document.getElementById('adminUserXp');
   const result = document.getElementById('adminUserResult');
+  const body = { name };
+  if (section === 'xp') {
+    const delta = Number(xp.value);
+    if (!xp.value || !Number.isInteger(delta) || !delta || !xp.validity.valid) {
+      result.textContent = 'Trage für eine Korrektur eine von null verschiedene ganze XP-Zahl ein.';
+      xp.focus();
+      return;
+    }
+    body.xpDelta = delta;
+  } else {
+    if (!nextName) {
+      result.textContent = 'Der Nickname darf nicht leer sein.';
+      return;
+    }
+    if (nextName !== name) body.nextName = nextName;
+    if (moduleName) body.module = moduleName;
+  }
+  _adminUserBusy = true;
   try {
-    const data = await adminUserRequest({
-      name: _adminEditName,
-      nextName: nextName && nextName !== _adminEditName ? nextName : '',
-      module: moduleName,
-      xpDelta: xpDelta === '' ? null : Number(xpDelta)
-    });
-    await mirrorLeaderboardUser(_adminEditName, data);
-    _adminEditName = data.name;
-    if (result) result.textContent = 'Gespeichert. ' + data.name + ' hat jetzt ' + data.xp + ' XP.';
+    const data = await adminUserRequest(body);
+    let mirrored = true;
+    try { await mirrorLeaderboardUser(name, data); } catch { mirrored = false; }
+    if (_adminEditName === name && NLSecurity.isAdmin()) {
+      _adminEditName = data.name;
+      document.getElementById('adminUserEditorTitle').textContent = data.name;
+      const total = data.totalXP ?? data.xp;
+      document.getElementById('adminUserXpNow').textContent = `${Number(total).toLocaleString('de-DE')} Gesamt-XP`;
+      if (section === 'xp') xp.value = '';
+      result.textContent = (section === 'xp' ? 'XP-Korrektur gespeichert.' : 'Profil gespeichert.') +
+        (mirrored ? '' : ' Die Bestenliste konnte nicht aktualisiert werden.');
+    }
     loadUserMgmtList();
     refreshAccountNames();
   } catch (error) {
-    if (result) result.textContent = error.code === 'NAME_TAKEN' ? 'Dieser Nickname ist schon ein Konto.' : 'Speichern fehlgeschlagen.';
+    if (_adminEditName === name) result.textContent = error.code === 'NAME_TAKEN' ? 'Dieser Nickname ist schon ein Konto.' : 'Speichern fehlgeschlagen.';
+  } finally {
+    _adminUserBusy = false;
   }
 }
 
 async function adminResetUserPin() {
-  if (!NLSecurity.isAdmin() || !_adminEditName) return;
+  if (!NLSecurity.isAdmin() || !_adminEditName || _adminUserBusy || nlUsesDirectFirebase()) return;
+  const name = _adminEditName;
+  if (!confirm(`PIN für „${name}“ wirklich ersetzen?`)) return;
   const result = document.getElementById('adminUserResult');
+  _adminUserBusy = true;
   try {
-    const data = await adminUserRequest({ name: _adminEditName, resetPin: true });
-    if (result) result.textContent = 'Neuer PIN für ' + data.name + ': ' + data.pin;
+    const data = await adminUserRequest({ name, resetPin: true });
+    if (_adminEditName === name && NLSecurity.isAdmin()) result.textContent = 'Neuer PIN für ' + data.name + ': ' + data.pin;
   } catch (error) {
-    if (result) result.textContent = 'Der PIN konnte nicht zurückgesetzt werden.';
+    if (_adminEditName === name) result.textContent = 'Der PIN konnte nicht zurückgesetzt werden.';
+  } finally {
+    _adminUserBusy = false;
   }
 }
 
 async function adminMakeUserCode() {
-  if (!NLSecurity.isAdmin() || !_adminEditName) return;
-  const result = document.getElementById('adminUserResult');
-  const codeXp = Number(document.getElementById('adminUserCodeXp')?.value || 50);
+  if (!NLSecurity.isAdmin() || !_adminEditName || _adminUserBusy || nlUsesDirectFirebase()) return;
+  const name = _adminEditName;
+  const result = document.getElementById('adminLegacyRewardResult');
+  const codeXp = Number(document.getElementById('adminUserCodeXp').value);
+  if (!Number.isInteger(codeXp) || codeXp < 1 || codeXp > 5000) {
+    result.textContent = 'Trage zwischen 1 und 5.000 XP ein.';
+    return;
+  }
+  _adminUserBusy = true;
   try {
-    const data = await adminUserRequest({ name: _adminEditName, makeCode: true, codeXp });
-    if (result) result.textContent = 'Code für ' + data.name + ': ' + data.code + ' (' + codeXp + ' XP). Nur dieses Konto kann ihn einlösen.';
+    const data = await adminUserRequest({ name, makeCode: true, codeXp });
+    if (_adminEditName === name && NLSecurity.isAdmin()) result.textContent = `Code für ${data.name}: ${data.code} (${codeXp} XP).`;
   } catch (error) {
-    if (result) result.textContent = 'Der Code konnte nicht erzeugt werden.';
+    if (_adminEditName === name) result.textContent = 'Der Code konnte nicht erzeugt werden.';
+  } finally {
+    _adminUserBusy = false;
   }
 }
 
@@ -7253,6 +7439,9 @@ function openConfirmModal() {
     if (window.confirm('Gesamten Fortschritt auf diesem Gerät löschen?')) confirmResetAll();
     return;
   }
+  if (typeof nlUsesDirectFirebase === 'function' && nlUsesDirectFirebase()) {
+    _setEl('resetConfirmNote', 'Der Spielstand auf diesem Gerät und dein Bestenlisteneintrag werden unwiderruflich gelöscht. Dein Konto mit PIN bleibt bestehen.');
+  }
   modal.classList.remove('hidden');
 }
 
@@ -7266,7 +7455,8 @@ async function confirmResetAll() {
   closeModal('confirmModal');
   showToast('Fortschritt wird gelöscht…');
   const name = state && state.name ? state.name : '';
-  await within(async () => {
+  const direct = typeof nlUsesDirectFirebase === 'function' && nlUsesDirectFirebase();
+  if (!direct) await within(async () => {
     await fetch('/api/me/account/delete', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-nl-request': '1' },
@@ -7274,13 +7464,20 @@ async function confirmResetAll() {
       body: '{}'
     });
   }, 4000);
-  if (name && typeof firebase !== 'undefined' && firebase.database) {
+  if (name && direct && typeof window.firebaseLeaveLeaderboard === 'function') {
+    try { await window.firebaseLeaveLeaderboard(name); }
+    catch {
+      _resetting = false;
+      return showToast('Der Bestenlisteneintrag konnte nicht entfernt werden. Der Spielstand wurde nicht gelöscht.');
+    }
+  } else if (name && typeof firebase !== 'undefined' && firebase.database) {
     const key = typeof _fbKey === 'function' ? _fbKey(name) : name;
     await within(() => firebase.database().ref('leaderboard/' + key).remove(), 4000);
   }
   localStorage.removeItem('nlv6');
   localStorage.removeItem('nlv5');
   if (name && typeof accountSaveKey === 'function') localStorage.removeItem(accountSaveKey(name));
+  if (direct && typeof KIOSK_SIGNED_OUT !== 'undefined') localStorage.removeItem(KIOSK_SIGNED_OUT);
   localStorage.removeItem('nlChallengePool');
   // Danach startet der Wizard für jemand Neues: Adminrechte nicht mitgeben.
   NLSecurity.lockAdmin();

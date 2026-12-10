@@ -26,7 +26,7 @@
       </div>
       <div class="admin-card admin-card-danger">
         <h3>Dieses Gerät</h3>
-        <p>Löscht Spielstand, Konto und Bestenlisteneintrag dieses Nicknames. Danach startet der Wizard neu.</p>
+        <p>Setzt den Fortschritt dieses Nicknames zurück. Die Bestätigung zeigt, welche Daten betroffen sind.</p>
         <button class="btn btn-danger" onclick="openConfirmModal()">Gesamten Fortschritt zurücksetzen</button>
       </div>
     </section>
@@ -97,6 +97,19 @@
     </section>
 
     <section id="adminPaneRewards" class="admin-pane" hidden>
+      <div class="admin-card" id="customRewardAdminCard" hidden>
+        <div class="admin-card-head">
+          <div>
+            <h3>Eigene Belohnungscodes</h3>
+            <p>Offene Einlösungen und Wirkung aus Firebase. Der lesbare Code bleibt in diesem Browser.</p>
+          </div>
+          <div class="admin-test-row">
+            <button type="button" class="btn btn-ghost btn-sm" onclick="nlLoadCustomRewardHistory()">Aktualisieren</button>
+            <button type="button" class="btn btn-gold btn-sm" onclick="openCustomRewardCode(false)">Eigenen Code erstellen …</button>
+          </div>
+        </div>
+        <div id="customRewardHistory" class="au-reward-history" aria-live="polite"></div>
+      </div>
       <div class="admin-card">
         <h3>Bonus-Code erzeugen</h3>
         <p>Jeder Code gilt einmal. Die Nachricht ist freiwillig, der Azubi sieht sie beim Einlösen.</p>

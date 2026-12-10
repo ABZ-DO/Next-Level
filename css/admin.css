@@ -93,6 +93,53 @@ body.admin-preview #challengeGear { display: none !important; }
   font-size: 1.25rem; color: #c9a84c;
 }
 .admin-detail-content { display: flex; flex-direction: column; gap: 8px; }
+.admin-user-workspace { padding:clamp(16px, 4vw, 28px); border-width:1px; border-radius:18px; }
+.admin-user-workspace .admin-detail-header { gap:12px; align-items:flex-start; margin-bottom:16px; }
+.admin-user-workspace .admin-detail-header h3 { color:var(--cream); overflow-wrap:anywhere; font-size:clamp(1.2rem, 3.2vw, 1.65rem); }
+.admin-user-workspace .btn { flex-shrink:0; text-transform:none; letter-spacing:0; }
+.au-kicker { color:var(--text-muted); font-size:.75rem; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
+.au-sections, .au-fields { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; }
+.au-section {
+  display:grid; align-content:start; gap:9px; min-width:0; padding:14px; border:1px solid var(--card-border);
+  border-radius:12px; background:var(--card-bg);
+}
+.au-section h4 { color:var(--cream); font-size:1rem; }
+.au-section p, .au-note { color:var(--text-light); font-size:.85rem; line-height:1.55; }
+.au-note { margin-bottom:14px; }
+.au-section label { display:grid; align-content:start; gap:5px; min-width:0; color:var(--cream); font-size:.82rem; font-weight:700; }
+.au-section label > span:not(.au-label) { color:var(--text-muted); font-size:.75rem; }
+.au-section .field-input { margin:0; min-height:42px; min-width:0; font-size:.92rem; padding:8px 11px; }
+.au-section .field-input:disabled { opacity:.62; }
+.au-select { color-scheme:dark; appearance:none; padding-inline-end:34px !important; cursor:pointer;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 6 5 5 5-5' fill='none' stroke='%238a9abf' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat; background-size:14px; background-position:right 11px center;
+}
+html.light-mode .au-select { color-scheme:light; }
+.au-select option { background:var(--navy); color:var(--cream); }
+.au-section > button { justify-self:start; }
+.au-result { color:var(--cream); font-size:.88rem; line-height:1.5; overflow-wrap:anywhere; }
+.au-result:empty { display:none; }
+.admin-user-workspace > .au-result:not(:empty) { margin-top:12px; }
+.admin-user-workspace [hidden] { display:none !important; }
+@media (max-width:640px) { .au-sections { grid-template-columns:minmax(0, 1fr); } }
+@media (max-width:380px) { .au-fields { grid-template-columns:minmax(0, 1fr); } }
+.au-select:focus-visible { outline:2px solid var(--prestige-color); outline-offset:2px; }
+.au-boost-fields, .au-reward-history, .au-reward-list { display:grid; gap:9px; }
+.au-reward-panel { margin-top:12px; }
+.au-reward-line { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 12px; }
+.au-reward-list { list-style:none; margin:0; padding:0; }
+.au-reward-list li { display:grid; gap:5px; padding:10px 12px; border:1px solid var(--card-border); border-radius:9px; background:var(--card-bg); min-width:0; }
+.au-reward-list li > button { justify-self:start; }
+.au-reward-reassign form { display:flex; flex-wrap:wrap; align-items:end; gap:8px; margin-top:8px; }
+.au-reward-reassign form[hidden] { display:none; }
+.au-reward-reassign label { flex:1 1 200px; min-width:0; color:var(--text-light); font-size:.8rem; }
+.au-reward-reassign .field-input { margin:4px 0 0; }
+.au-reward-reassign form p { width:100%; }
+.au-reward-reassign form p:empty { display:none; }
+.au-reward-list code, .au-reward-list strong { color:var(--cream); overflow-wrap:anywhere; }
+.au-reward-status { font-size:.75rem; font-weight:700; color:var(--text-light); }
+.au-reward-status.is-active { color:var(--success); }
+#customRewardAdminCard[hidden] { display:none; }
 .admin-detail-section {
   font-size: 0.68rem; font-weight: 800;
   color: var(--text-muted); text-transform: uppercase;

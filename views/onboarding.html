@@ -25,7 +25,7 @@
       </div>
       <div class="onboard-section-label">👤 Dein Nickname</div>
       <input type="text" class="field-input" id="nameInput" placeholder="Nickname" maxlength="40" style="margin-bottom:6px" autocomplete="off" />
-      <div class="onboard-required-err" id="nameErr">⚠️ Bitte gib einen Nickname ein.</div>
+      <div class="onboard-required-err" id="nameErr" role="alert">⚠️ Bitte gib einen Nickname ein.</div>
       <button type="button" class="btn btn-gold btn-wide" onclick="obSubmitName()">Weiter</button>
     </div>
 
@@ -95,6 +95,7 @@
       <input type="password" class="field-input" id="obNewPinAgain" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="PIN wiederholen" style="margin-top:8px" />
       <div class="onboard-required-err" id="obNewPinErr">Der PIN besteht aus 4 bis 8 Ziffern und muss zweimal gleich sein.</div>
       <button type="button" class="btn btn-gold btn-wide" onclick="obSaveWizardPin()">Weiter</button>
+      <button type="button" class="btn btn-ghost btn-wide" onclick="obBackFromSetPin()" style="margin-top:8px">Zurück</button>
     </div>
 
     <div class="ob-step ob-promise" id="obStepCode">

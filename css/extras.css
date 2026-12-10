@@ -23,6 +23,9 @@
 .extras-modal h3 { margin:0 0 12px; }
 .extras-modal textarea.field-input { width:100%; resize:vertical; }
 .extras-actions { display:flex; gap:8px; align-items:center; margin-top:14px; flex-wrap:wrap; }
+.news-pin-option { display:flex; align-items:flex-start; gap:9px; padding:10px 12px; border:1px solid var(--card-border); border-radius:10px; text-align:left; font-size:.8rem; cursor:pointer; }
+.news-pin-option input { margin-top:3px; accent-color:var(--prestige-color); }
+.news-pin-option small { display:block; margin-top:3px; color:var(--text-muted); }
 .extras-spacer { flex:1; }
 
 /* Abzeichen-Editor */
@@ -70,135 +73,161 @@
 }
 
 /* Social und News */
-/* Im Tab Social fallen „Dein Fortschritt“ links und die Rang-Übersicht rechts weg, die Mitte bekommt die Breite. */
-body.social-open .main-grid { grid-template-columns:minmax(0, 1fr); max-width:1280px; }
+body.social-open .main-grid { grid-template-columns:minmax(0, 1fr); max-width:1120px; }
 body.social-open .side-column { display:none !important; }
 body.social-open .content-column { min-width:0; }
-/* Ohne Kachel drumherum: Die Beiträge sind selbst die Karten. overflow:visible, sonst klebt die rechte Leiste nicht. */
 body.social-open .content-column > .tile { background:transparent; border:none; box-shadow:none; padding:0; overflow:visible; backdrop-filter:none; -webkit-backdrop-filter:none; }
 
-.social-layout { display:grid; grid-template-columns:minmax(0, 1fr) 320px; gap:28px; align-items:start; max-width:1060px; margin:0 auto; }
-.social-main { min-width:0; }
-.social-rail { position:sticky; top:128px; display:flex; flex-direction:column; gap:14px; min-width:0; }
-.social-rail .abzbox-card { margin-bottom:0; }
-
-/* Gesichter: Avatar aus dem Kiosk, sonst Profilbild, sonst der Anfangsbuchstabe. --pc ist die Prestige-Farbe. */
-.social-face { flex:0 0 auto; width:44px; height:44px; border-radius:50%; overflow:hidden; display:flex; align-items:center; justify-content:center; font-size:1.3rem; line-height:1; background:#e4e4e8; border:2px solid var(--pc, var(--card-border)); }
-.social-face[data-frame] { --fw:2px; }
-.social-face svg, .social-face img { width:100%; height:100%; display:block; object-fit:cover; }
-.social-face-lg { width:56px; height:56px; font-size:1.6rem; }
-.social-face-initial { background:linear-gradient(135deg, var(--slate), var(--navy-light)); color:var(--cream); font:800 1.05rem var(--font-main); }
-.social-face-news { background:linear-gradient(135deg, #c9a84c, #e8c96b); border-color:transparent; }
-
-/* Teilen */
-.social-composer { display:flex; gap:14px; align-items:flex-start; padding:16px 18px; border-radius:18px; border:1px solid var(--card-border); background:linear-gradient(160deg, rgba(201,168,76,0.12), rgba(255,255,255,0.02)), var(--card-bg); }
-.social-composer-body { flex:1; min-width:0; }
-.social-composer-lead { margin:4px 0 12px; font:800 1.08rem var(--font-main); color:var(--cream); overflow-wrap:anywhere; }
-.social-share-row { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
-.share-chip { display:flex; align-items:center; gap:10px; min-width:0; text-align:left; padding:10px 12px; border-radius:14px; border:1px solid var(--card-border); background:rgba(255,255,255,0.05); color:var(--cream); font-family:var(--font-main); cursor:pointer; transition:border-color .15s, background .15s, transform .15s; }
-.share-chip:hover:not(:disabled) { border-color:var(--prestige-color); background:rgba(255,255,255,0.09); transform:translateY(-1px); }
-.share-chip:disabled { cursor:default; opacity:0.6; }
-.share-chip.done { border-style:dashed; }
-.share-chip-emoji { font-size:1.45rem; line-height:1; }
-.share-chip-text { display:flex; flex-direction:column; min-width:0; }
-.share-chip-text b { font-size:0.86rem; }
-.share-chip-text small { font-size:0.74rem; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.social-composer-note { margin-top:8px; font-size:0.74rem; color:var(--text-muted); }
-
-/* Filter über dem Feed */
-.social-bar { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin:18px 0 4px; }
-.social-filters { display:flex; gap:6px; flex-wrap:wrap; }
-.social-filter { padding:6px 13px; border-radius:999px; border:1px solid var(--card-border); background:rgba(255,255,255,0.04); color:var(--text-muted); font:700 0.78rem var(--font-main); cursor:pointer; transition:border-color .15s, color .15s, background .15s; }
-.social-filter:hover { border-color:var(--slate); color:var(--cream); }
-.social-filter.active { border-color:var(--prestige-color); background:var(--prestige-glow); color:var(--cream); }
-
-/* Zeitleiste */
-.social-feed { display:flex; flex-direction:column; gap:10px; }
-.feed-day { display:flex; align-items:center; gap:12px; margin:12px 0 2px; color:var(--text-muted); font:800 0.7rem var(--font-main); letter-spacing:0.08em; text-transform:uppercase; }
-.feed-day::before, .feed-day::after { content:''; flex:1; height:1px; background:var(--card-border); }
-.feed-post { display:flex; gap:12px; padding:14px 16px; border-radius:16px; border:1px solid var(--card-border); background:var(--card-bg); transition:border-color .15s; }
-.feed-post:hover { border-color:var(--slate); }
-.feed-post.is-mine { box-shadow:inset 3px 0 0 var(--prestige-color); }
-.feed-post.fresh { animation:feedIn .5s ease both; }
-@keyframes feedIn { from { opacity:0; transform:translateY(-10px); } }
-.feed-news { border-color:rgba(232,201,107,0.45); background:linear-gradient(160deg, rgba(232,201,107,0.12), rgba(255,255,255,0.02)), var(--card-bg); }
-.feed-body { flex:1; min-width:0; }
-.feed-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-height:26px; }
-.feed-name { font:800 0.95rem var(--font-main); color:var(--cream); overflow-wrap:anywhere; }
-.feed-name-link { padding:0; border:none; background:none; cursor:pointer; text-align:left; }
-.feed-name-link:hover { text-decoration:underline; }
-.feed-chip { padding:2px 8px; border-radius:999px; border:1px solid var(--card-border); color:var(--text-muted); font-size:0.7rem; font-weight:700; white-space:nowrap; }
-.feed-chip-me { border-color:var(--prestige-color); color:var(--prestige-color); }
-.feed-chip-news { border-color:transparent; background:#e8c96b; color:#1a2540; }
-.feed-time { margin-left:auto; font-size:0.74rem; color:var(--text-muted); white-space:nowrap; }
-.feed-verb { margin-top:1px; font-size:0.8rem; color:var(--text-muted); }
-.feed-quote { display:flex; align-items:center; gap:12px; margin-top:8px; padding:10px 14px; border-radius:12px; border-left:3px solid var(--kc, var(--slate)); background:rgba(255,255,255,0.05); }
-.feed-quote-emoji { font-size:1.6rem; line-height:1; }
-.feed-quote-text { font:700 1rem var(--font-main); color:var(--cream); overflow-wrap:anywhere; }
-.feed-post[data-kind="streak"] { --kc:#ff9a3c; }
-.feed-post[data-kind="xp"] { --kc:#6fb6ff; }
-.feed-post[data-kind="rank"] { --kc:#3dba7a; }
-.feed-post[data-kind="prestige"], .feed-post[data-kind="prestige-up"] { --kc:#c9a84c; }
-.feed-post[data-kind="kiosk"] { --kc:#e0708a; }
-.feed-post[data-kind="unlock"] { --kc:#b89dff; }
-.news-text { margin:8px 0 0; font-size:0.95rem; line-height:1.5; color:var(--text-light); white-space:pre-wrap; overflow-wrap:anywhere; }
-.feed-empty { padding:36px 16px; border:1px dashed var(--card-border); border-radius:16px; text-align:center; color:var(--text-muted); }
-.feed-empty span { font-size:2rem; }
-.feed-empty p { margin:8px 0 0; }
-.social-tool { border:none; background:transparent; cursor:pointer; font-size:0.92rem; padding:2px 5px; border-radius:6px; opacity:0.7; }
-.social-tool:hover { opacity:1; background:rgba(255,255,255,0.08); }
-
-/* Reaktionen: vergebene stehen als Pille da, die Auswahl klappt am Knopf auf. */
-.feed-react { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:10px; }
-.react-btn { display:inline-flex; align-items:center; gap:4px; padding:3px 9px; border-radius:999px; border:1px solid var(--card-border); background:rgba(255,255,255,0.04); color:var(--text-light); font-size:0.92rem; cursor:pointer; transition:border-color .15s, background .15s, transform .15s; }
-.react-btn:hover { border-color:var(--slate); transform:translateY(-1px); }
-.react-btn span { font:800 0.74rem var(--font-main); }
-.react-btn.mine { border-color:var(--prestige-color); background:var(--prestige-glow); color:var(--cream); }
-.react-more { color:var(--text-muted); font:700 0.78rem var(--font-main); min-height:28px; }
-.react-add { position:relative; display:inline-flex; }
-.react-add::before { content:''; position:absolute; left:0; right:0; bottom:100%; height:8px; }
-.react-picker { display:none; position:absolute; left:0; bottom:calc(100% + 6px); z-index:6; gap:2px; padding:5px 8px; border-radius:999px; border:1px solid var(--slate); background:var(--navy-light); box-shadow:0 10px 24px rgba(0,0,0,0.35); white-space:nowrap; }
-.react-add.open .react-picker { display:flex; }
-@media (hover:hover) { .react-add:hover .react-picker { display:flex; } }
-.react-pick { width:36px; height:36px; border:none; border-radius:50%; background:transparent; font-size:1.25rem; line-height:1; cursor:pointer; transition:transform .12s, background .12s; }
-.react-pick:hover { transform:scale(1.25); background:rgba(255,255,255,0.08); }
-.react-pick.mine { background:var(--prestige-glow); }
-
-/* Leiste rechts */
-.social-panel { padding:14px 16px; border-radius:16px; border:1px solid var(--card-border); background:var(--card-bg); }
-.social-panel-title { margin:0 0 10px; font:800 0.72rem var(--font-main); letter-spacing:0.08em; text-transform:uppercase; color:var(--text-muted); }
-.social-pulse { display:flex; flex-wrap:wrap; gap:8px; }
-.social-pulse .hint { flex:1 1 100%; margin:0; }
-.pulse-stat { flex:1 1 60px; padding:8px 4px; border-radius:12px; background:rgba(255,255,255,0.05); text-align:center; }
-.pulse-stat b { display:block; font:800 1.3rem var(--font-main); color:var(--cream); font-variant-numeric:tabular-nums; }
-.pulse-stat span { font-size:0.7rem; color:var(--text-muted); }
-.social-people { display:flex; flex-direction:column; gap:10px; }
-.social-people .hint { margin:0; }
-.rail-person { display:flex; align-items:center; gap:10px; min-width:0; }
-.rail-person .social-face { width:36px; height:36px; font-size:1rem; }
-.rail-person-text { flex:1; min-width:0; display:flex; flex-direction:column; }
-.rail-person-text strong { font-size:0.86rem; color:var(--cream); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.rail-person-text span { font-size:0.74rem; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.rail-person-time { font-size:0.7rem; color:var(--text-muted); white-space:nowrap; }
-.rail-top-count { margin-top:8px; font-size:0.76rem; color:var(--text-muted); }
-
-@media (max-width: 980px) {
-  /* Schmal: erst die ABZ-Box, dann Teilen und Feed, die übrigen Kästen darunter. */
-  .social-layout { display:flex; flex-direction:column; align-items:stretch; gap:14px; }
-  .social-rail { display:contents; }
-  .social-rail .abzbox-card { order:-1; }
-  .social-rail .social-panel { order:1; }
+#tab-social {
+  --social-surface:var(--navy-light);
+  --social-quiet:rgba(152,178,230,.07);
+  --social-hover:rgba(152,178,230,.12);
+  --social-accent:#a3caff;
+  --social-accent-bg:rgba(127,185,255,.15);
+  --social-gift:#f0d182;
+  --social-gift-bg:rgba(235,192,87,.09);
+  --social-pad:clamp(16px, 2.2vw, 24px);
 }
-@media (max-width: 560px) {
-  .social-share-row { grid-template-columns:minmax(0, 1fr); }
-  .social-composer { padding:14px; gap:10px; }
-  .social-face-lg { width:44px; height:44px; }
-  .feed-post { padding:12px; gap:10px; }
-  .feed-quote-text { font-size:0.94rem; }
+html.light-mode #tab-social {
+  --social-quiet:#f4f7fc;
+  --social-hover:#edf2fa;
+  --social-accent:#1859a3;
+  --social-accent-bg:#e9f2ff;
+  --social-gift:#785410;
+  --social-gift-bg:#fcf6e8;
 }
-@media (prefers-reduced-motion: reduce) {
-  .feed-post.fresh { animation:none; }
-  .share-chip, .react-btn, .react-pick { transition:none; }
+#tab-social .social-layout { display:grid; grid-template-columns:minmax(0, 1fr) minmax(245px, 300px); gap:22px; align-items:start; max-width:1010px; margin-inline:auto; }
+#tab-social .social-main, #tab-social .social-panel { min-width:0; border:1px solid var(--card-border); border-radius:18px; background:var(--social-surface); }
+#tab-social .social-rail { display:grid; gap:14px; min-width:0; }
+#tab-social .social-heading { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:18px var(--social-pad) 16px; border-bottom:1px solid var(--card-border); }
+#tab-social .social-heading h2 { color:var(--cream); font:800 1.35rem var(--font-main); letter-spacing:-.03em; }
+#tab-social .social-heading p, #tab-social .social-rail-heading p { margin-top:3px; color:var(--text-muted); font-size:.78rem; line-height:1.45; }
+#tab-social .social-jump { display:none; }
+#tab-social :is(button, a, summary):focus-visible { outline:2px solid var(--social-accent); outline-offset:2px; }
+
+/* Avatare und Teilen */
+#tab-social .social-face { flex:none; width:44px; height:44px; border-radius:50%; overflow:hidden; display:grid; place-items:center; font-size:1.3rem; line-height:1; background:#e4e4e8; border:1px solid var(--pc, var(--card-border)); }
+#tab-social .social-face[data-frame] { --fw:2px; }
+#tab-social .social-face :is(svg,img) { width:100%; height:100%; display:block; object-fit:cover; }
+#tab-social .social-face-lg { width:46px; height:46px; font-size:1.45rem; }
+#tab-social .social-face-initial { background:var(--social-accent-bg); color:var(--social-accent); font:800 1rem var(--font-main); }
+#tab-social .social-composer { display:grid; grid-template-columns:auto minmax(0, 1fr); align-items:start; gap:12px; padding:16px var(--social-pad); }
+#tab-social .social-composer-body { min-width:0; }
+#tab-social .social-composer-lead { color:var(--cream); font:800 .95rem var(--font-main); }
+#tab-social .social-composer-note { margin-top:3px; color:var(--text-muted); font-size:.76rem; }
+#tab-social .social-share-row { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+#tab-social .share-chip { display:inline-flex; align-items:center; gap:6px; min-height:36px; min-width:0; max-width:100%; padding:5px 9px; border-radius:9px; border:1px solid var(--card-border); background:var(--social-quiet); color:var(--cream); font-family:var(--font-main); text-align:left; cursor:pointer; }
+#tab-social .share-chip:hover:not(:disabled) { border-color:var(--social-accent); background:var(--social-accent-bg); }
+#tab-social .share-chip:disabled { cursor:default; color:var(--text-muted); }
+#tab-social .share-chip.done { border-style:dashed; }
+#tab-social .share-chip-emoji { flex:none; font-size:1rem; line-height:1; }
+#tab-social .share-chip-text { display:flex; flex-direction:column; min-width:0; line-height:1.35; }
+#tab-social .share-chip-text b { font-size:.76rem; }
+#tab-social .share-chip-text small { font-size:.68rem; color:var(--text-muted); overflow-wrap:anywhere; }
+
+/* Ein Geschenk ist eine Nebenaktion, kein eigener Feed. */
+#tab-social .abzbox-card { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:7px 12px; margin:0 var(--social-pad) 12px; padding:9px 10px; border-color:transparent; border-radius:10px; background:var(--social-gift-bg); }
+#tab-social .abzbox-head { display:flex; align-items:flex-start; flex:1 1 200px; gap:8px; margin:0; min-width:0; }
+#tab-social .abzbox-head strong { color:var(--cream); font-size:.8rem; }
+#tab-social .abzbox-emoji { flex:none; font-size:1.05rem; }
+#tab-social .abzbox-sub { margin-top:2px; font-size:.73rem; line-height:1.45; }
+#tab-social #abzBoxInfo:empty { display:none; }
+#tab-social .abzbox-send { min-height:36px; max-width:100%; padding:5px 10px; border:1px solid var(--card-border); border-radius:999px; background:var(--social-surface); color:var(--social-gift); font:800 .74rem var(--font-main); cursor:pointer; }
+#tab-social .abzbox-send:hover:not(:disabled) { border-color:var(--social-gift); }
+#tab-social .abzbox-send:disabled { color:var(--text-muted); cursor:default; }
+
+/* Durchgehende Zeitleiste mit flachen Zeilentrennern. */
+#tab-social .social-filters { display:flex; border-block:1px solid var(--card-border); }
+#tab-social .social-filter { position:relative; flex:1; min-height:44px; padding:8px; border:0; background:none; color:var(--text-muted); font:700 .84rem var(--font-main); cursor:pointer; }
+#tab-social .social-filter:hover { background:var(--social-quiet); }
+#tab-social .social-filter:focus-visible { outline-offset:-3px; }
+#tab-social .social-filter.active { color:var(--cream); font-weight:800; }
+#tab-social .social-filter.active::after { content:''; position:absolute; bottom:0; left:50%; translate:-50% 0; width:min(66%, 74px); height:3px; border-radius:3px 3px 0 0; background:var(--social-accent); }
+#tab-social .feed-day { padding:8px var(--social-pad); border-bottom:1px solid var(--card-border); background:var(--social-quiet); color:var(--text-muted); font:700 .7rem var(--font-main); }
+#tab-social .feed-post { display:flex; align-items:flex-start; gap:12px; padding:13px var(--social-pad); border-bottom:1px solid var(--card-border); }
+#tab-social .feed-post:last-child { border-bottom:0; border-radius:0 0 18px 18px; }
+#tab-social .feed-post.fresh { animation:social-new-post 1s ease-out; }
+@keyframes social-new-post { from { background:var(--social-accent-bg); } }
+#tab-social .feed-body { flex:1; min-width:0; }
+#tab-social .feed-head { display:flex; justify-content:space-between; align-items:flex-start; gap:6px; }
+#tab-social .feed-meta, #tab-social .feed-tools { display:flex; align-items:center; gap:4px 6px; min-width:0; }
+#tab-social .feed-meta { flex-wrap:wrap; min-height:30px; }
+#tab-social .feed-tools { flex:none; gap:2px; }
+#tab-social .feed-name { color:var(--cream); font:800 .9rem var(--font-main); overflow-wrap:anywhere; }
+#tab-social .feed-name-link { padding:1px 0; border:0; background:none; cursor:pointer; text-align:left; }
+#tab-social .feed-name-link:hover { text-decoration:underline; }
+#tab-social .feed-author-rank { margin:0 0 4px; color:var(--text-muted); font-size:.72rem; overflow-wrap:anywhere; }
+#tab-social .feed-chip-me { padding:2px 6px; border-radius:999px; background:var(--social-accent-bg); color:var(--social-accent); font:800 .66rem var(--font-main); }
+#tab-social .feed-time { color:var(--text-muted); font-size:.72rem; white-space:nowrap; }
+#tab-social .feed-meta .feed-time::before { content:'·'; margin-inline-end:6px; }
+#tab-social .feed-copy, #tab-social .news-text { color:var(--cream); font-size:.92rem; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
+#tab-social .feed-empty { padding:32px var(--social-pad); text-align:center; color:var(--text-muted); font-size:.84rem; line-height:1.5; }
+#tab-social .social-tool { display:inline-flex; align-items:center; justify-content:center; gap:4px; min-width:34px; min-height:34px; padding:3px 6px; border:0; border-radius:999px; background:none; color:var(--text-muted); font:800 .77rem var(--font-main); cursor:pointer; }
+#tab-social .social-tool:hover { background:var(--social-hover); color:var(--cream); }
+#tab-social .social-delete:hover { color:var(--error); }
+#tab-social .social-icon { flex:none; width:16px; height:16px; }
+
+/* Die Emoji-Auswahl bleibt am Auslöser und kann auch per Tastatur bedient werden. */
+#tab-social .feed-react { position:relative; display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; margin-top:6px; }
+#tab-social .react-btn { display:inline-flex; align-items:center; gap:4px; min-height:34px; padding:4px 8px; border:1px solid transparent; border-radius:999px; background:none; color:var(--text-muted); font:700 .74rem var(--font-main); cursor:pointer; }
+#tab-social .react-btn:hover, #tab-social .react-btn.mine, #tab-social .react-more[aria-expanded="true"] { background:var(--social-accent-bg); color:var(--social-accent); }
+#tab-social .react-btn:not(.react-more) { border-color:var(--card-border); }
+#tab-social .react-more { color:var(--social-accent); }
+#tab-social .react-picker { display:flex; flex-wrap:wrap; position:absolute; inset-inline-start:0; bottom:calc(100% + 4px); z-index:6; gap:2px; max-width:100%; padding:5px; border-radius:14px; border:1px solid var(--card-border); background:var(--social-surface); box-shadow:var(--shadow); }
+#tab-social .react-pick { width:36px; height:36px; border:0; border-radius:50%; background:none; font-size:1.12rem; line-height:1; cursor:pointer; }
+#tab-social .react-pick:hover, #tab-social .react-pick.mine { background:var(--social-accent-bg); }
+
+/* Sekundäre Seitenleiste */
+#tab-social .social-rail-heading { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:14px 15px; }
+#tab-social .social-rail-heading h2, #tab-social .social-overview summary { color:var(--cream); font:800 .96rem var(--font-main); }
+#tab-social .social-activity-list { display:flex; flex-wrap:wrap; gap:5px; margin:0; padding:0 15px 14px; list-style:none; }
+#tab-social .social-activity-list[hidden] { display:none; }
+#tab-social .social-activity-list li { max-width:100%; overflow-wrap:anywhere; padding:4px 8px; border:1px solid var(--card-border); border-radius:999px; color:var(--cream); font-size:.73rem; }
+#tab-social .social-news-create { padding-inline:10px; color:var(--social-accent); background:var(--social-accent-bg); white-space:nowrap; }
+#tab-social .feed-news { display:block; padding:11px 15px; border-top:1px solid var(--card-border); }
+#tab-social .feed-news, #tab-social .feed-news:last-child { border-bottom:0; }
+#tab-social .feed-news-pinned { border-inline-start:3px solid var(--social-gift); padding-inline-start:12px; background:var(--social-gift-bg); }
+#tab-social .feed-pin { margin-bottom:4px; color:var(--social-gift); font:800 .7rem var(--font-main); }
+#tab-social .feed-news .feed-meta { gap:3px 6px; min-height:34px; }
+#tab-social .feed-news .feed-name { font-size:.8rem; }
+#tab-social .feed-news .feed-time { white-space:normal; }
+#tab-social .news-text { color:var(--text-light); font-size:.85rem; }
+#tab-social .social-news .feed-empty { padding:12px 15px 16px; border-top:1px solid var(--card-border); text-align:left; }
+#tab-social .social-overview summary { padding:13px 15px; cursor:pointer; }
+#tab-social .social-overview-group { padding:11px 15px 13px; border-top:1px solid var(--card-border); }
+#tab-social .social-panel-title { margin-bottom:8px; color:var(--cream); font:800 .76rem var(--font-main); }
+#tab-social .social-pulse { display:flex; flex-wrap:wrap; gap:6px; }
+#tab-social .social-overview .hint { margin:0; }
+#tab-social .pulse-stat { flex:1 1 48px; padding:6px 4px; border-radius:9px; background:var(--social-quiet); text-align:center; }
+#tab-social .pulse-stat b { display:block; color:var(--cream); font:800 1rem var(--font-main); }
+#tab-social .pulse-stat span, #tab-social .rail-top-count { color:var(--text-muted); font-size:.72rem; }
+#tab-social .social-people { display:grid; gap:8px; }
+#tab-social .rail-person { display:flex; align-items:center; gap:8px; min-width:0; }
+#tab-social .rail-person .social-face { width:30px; height:30px; font-size:.82rem; }
+#tab-social .rail-person-text { flex:1; min-width:0; display:grid; }
+#tab-social .rail-person-text :is(strong,span) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.74rem; }
+#tab-social .rail-person-text span, #tab-social .rail-person-time { color:var(--text-muted); font-size:.7rem; }
+#tab-social .rail-person-time { white-space:nowrap; }
+#tab-social .rail-top-count { margin-top:6px; }
+
+@media (max-width:760px) {
+  #tab-social .social-layout { grid-template-columns:minmax(0, 1fr); gap:14px; max-width:620px; }
+  #tab-social .social-jump { display:inline-flex; align-items:center; gap:5px; flex:none; min-height:36px; padding:6px 10px; border-radius:999px; background:var(--social-accent-bg); color:var(--social-accent); font:800 .78rem var(--font-main); text-decoration:none; }
+  #tab-social .social-jump-back { margin:8px 15px 12px; }
+  #tab-social :is(.social-main,.social-news) { scroll-margin-top:135px; }
+}
+@media (max-width:480px) {
+  #tab-social { --social-pad:12px; }
+  #tab-social .social-composer, #tab-social .feed-post:not(.feed-news) { gap:9px; }
+  #tab-social .social-face { width:36px; height:36px; }
+  #tab-social .social-share-row { margin-inline-start:-45px; }
+  #tab-social .abzbox-head { flex-basis:100%; }
+  #tab-social .abzbox-send { margin-inline-start:24px; }
+  #tab-social :is(.react-btn,.social-tool) { min-height:38px; }
+  #tab-social .react-pick { width:38px; height:38px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  #tab-social .feed-post.fresh { animation:none; }
 }
 
 /* Boost */
@@ -331,6 +360,23 @@ html.light-mode #tab-endspurt { --es-xp:#765420; --es-done:#146443; }
 @media (prefers-reduced-motion: reduce) {
   #tab-endspurt, #endspurtFill, .endspurt-start, .endspurt-check { animation:none; transition:none; }
   .btn.endspurt-start:hover { transform:none; }
+}
+#tab-endspurt .endspurt-admin { margin-top:1rem; padding:.75rem 1rem; border:1px solid var(--card-border); border-radius:1rem; background:var(--card-bg); }
+#tab-endspurt .endspurt-admin > summary { cursor:pointer; min-height:36px; align-content:center; color:var(--cream); font-weight:800; }
+#tab-endspurt .endspurt-admin-items { display:grid; gap:.65rem; margin:.65rem 0; padding:0; list-style:none; }
+#tab-endspurt .endspurt-admin-items li { display:flex; align-items:center; gap:8px 14px; flex-wrap:wrap; padding:.6rem 0; border-top:1px solid var(--card-border); }
+#tab-endspurt .endspurt-admin-items li > div { flex:1 1 16rem; min-width:0; overflow-wrap:anywhere; }
+#tab-endspurt .endspurt-admin-items h4 { margin:0; color:var(--cream); }
+#tab-endspurt .endspurt-admin-items p { margin:.25rem 0; color:var(--text-light); white-space:pre-wrap; }
+#tab-endspurt .endspurt-admin-items small { color:var(--text-muted); }
+
+.endspurt-check:disabled { opacity:.62; cursor:default; }
+@media (prefers-reduced-motion: reduce) {
+  body:has(#tab-endspurt.active) > .xp-float { display:none; }
+}
+@media (forced-colors: active) {
+  .btn.endspurt-start { border:1px solid ButtonText; }
+  .endspurt-art { display:none; }
 }
 
 /* Statistik */

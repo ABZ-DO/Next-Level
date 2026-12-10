@@ -254,21 +254,55 @@ async function openAccountSession(pin, nameOverride, reauthenticate = false, sta
   const signedOut = signedOutAccount();
   if (!reauthenticate && signedOut?.name === name) {
     kioskNeedsPin = true;
-    const direct = typeof nlUsesDirectFirebase === 'function' && nlUsesDirectFirebase();
-    showSignedOutGate(direct ? { ...signedOut, pinSet: false } : signedOut);
+    showSignedOutGate(signedOut);
     return 'pin';
   }
   if (typeof nlUsesDirectFirebase === 'function' && nlUsesDirectFirebase()) {
+    let profile;
+    if (nameOverride || reauthenticate) {
+      try {
+        profile = await nlReadDirectPinProfile(name, pin);
+      } catch (error) {
+        if (error.code === 'NO_ACCOUNT' && !nameOverride && !signedOut?.pinSet) {
+          // Lokaler Spielstand ohne registrierten PIN.
+        } else if (['PIN_WRONG', 'PIN_REQUIRED', 'PIN_FORMAT'].includes(error.code)) {
+          kioskNeedsPin = true;
+          showPinMessage(error.code);
+          return 'pin';
+        } else {
+          return error.code === 'NO_LEGACY_PIN' ? 'no-pin' : 'offline';
+        }
+      }
+      if (kioskSigningOut || (nameOverride && typeof _obName !== 'undefined' && _obName !== name)) return 'offline';
+    }
     if (state.name !== name) {
       const saved = localStorage.getItem(accountSaveKey(name));
-      if (!saved || !loadState(saved, { countOpen: false }) || state.name !== name) return 'offline';
-      localStorage.removeItem(accountSaveKey(name));
-      applyTheme(state.theme);
-      applyFontCombo(state.fontCombo, false);
-      applyPrestigeTheme(state.prestige);
+      const restored = saved && loadState(saved, { countOpen: false }) && state.name === name;
+      if (restored) {
+        applyTheme(state.theme);
+        applyFontCombo(state.fontCombo, false);
+        applyPrestigeTheme(state.prestige);
+      } else if (profile) {
+        state.name = name;
+        if (typeof profile.module === 'string') state.module = profile.module;
+        if (AVATAR_GENDERS.has(profile.gender)) state.gender = profile.gender;
+        state.avatarGender = AVATAR_GENDERS.has(profile.avatarGender) ? profile.avatarGender : state.gender;
+        state.avatar = { ...defaultAvatar(), ...profile.avatar };
+        ['xp', 'totalXP', 'kohle', 'prestige'].forEach((key) => {
+          if (Number.isFinite(profile[key])) state[key] = Math.max(0, Math.min(5_000_000, Math.trunc(profile[key])));
+        });
+        if (profile.owned) state.ownedCosmetics = Object.keys(profile.owned);
+        if (profile.kioskUnlockedAt) state.kioskUnlocked = true;
+        state.introCompleted = true;
+      } else return 'offline';
     }
     kioskNeedsPin = false;
-    window._kioskPinSet = false;
+    if (profile) (state.x ||= {}).browserPinAccount = true;
+    window._kioskPinSet = !!state.x?.browserPinAccount;
+    if (nameOverride && typeof saveState === 'function') {
+      saveState();
+      localStorage.removeItem(accountSaveKey(name));
+    }
     if (signedOut) localStorage.removeItem(KIOSK_SIGNED_OUT);
     if (reauthenticate) {
       if (typeof initSocial === 'function') initSocial();
@@ -446,7 +480,7 @@ async function signOutAccount() {
     if (window.firebase?.auth && firebase.auth().currentUser) await firebase.auth().signOut();
     const direct = typeof nlUsesDirectFirebase === 'function' && nlUsesDirectFirebase();
     if (!direct) await kioskApi('/api/session/end', 'POST');
-    localStorage.setItem(KIOSK_SIGNED_OUT, JSON.stringify({ name: state.name, pinSet: !direct && !!window._kioskPinSet }));
+    localStorage.setItem(KIOSK_SIGNED_OUT, JSON.stringify({ name: state.name, pinSet: !!window._kioskPinSet }));
     if (window.NLSecurity) NLSecurity.lockAdmin();
     location.reload();
   } catch (error) {
@@ -468,6 +502,7 @@ async function suggestAccountName(name) {
 }
 
 async function setAccountPin(pin, oldPin) {
+  if (kioskInBrowser()) return nlSetDirectAccountPin(state.name, pin, oldPin);
   return kioskApi('/api/me/pin', 'POST', { pin, oldPin: oldPin || '' });
 }
 
@@ -552,7 +587,8 @@ async function submitAccountPin() {
   if (result === 'ok') {
     const gate = document.getElementById('pinGate');
     if (gate) gate.classList.add('hidden');
-  }
+  } else if (result === 'no-pin') showToast('Wechsle den Nickname und lege für dieses Konto einen PIN fest.');
+  else if (result === 'offline') showToast('Dein Konto ist gerade nicht erreichbar.');
 }
 
 async function renameAccountSession(oldName, nextName) {
@@ -1304,8 +1340,7 @@ function kioskWhen(value) {
 /* ============================== Kiosk-Verwaltung (Admin) ============================== */
 /*
  * Zahnrad im Kiosk. Name, Beschreibung, Icon, Preis, Sichtbarkeit und Sonderangebot je Cosmetic.
- * Gespeichert wird über den Kontoserver. Der prüft den Adminmodus selbst (Sitzungsmerker aus js/security.js)
- * und rechnet Preise allein aus, die Oberfläche zeigt nur an.
+ * Im Browsermodus speichert die Verwaltung direkt in Firebase, sonst über die Konto-API.
  */
 let kioskAdminItems = [];
 let kioskAdminCategories = [];
@@ -1316,7 +1351,6 @@ let kioskAdminId = '';
 let kioskAdminBusy = false;
 
 function kioskAdminAllowed() {
-  if (kioskInBrowser()) return false;
   if (!(window.NLSecurity && NLSecurity.isAdmin())) return false;
   return typeof nlAdminView === 'function' ? nlAdminView() : true;
 }
@@ -1330,11 +1364,23 @@ function updateKioskGear() {
     const modal = document.getElementById('kioskAdminModal');
     if (modal && !modal.classList.contains('hidden')) modal.classList.add('hidden');
     kioskAdminItems = [];
+    kioskAdminCategories = [];
     kioskAdminSeasons = [];
     kioskAdminMode = 'items';
     kioskAdminSeasonId = '';
     kioskAdminId = '';
   }
+}
+
+function kioskAdminRequest(action, id, body) {
+  if (!kioskAdminAllowed()) throw Object.assign(new Error('ADMIN'), { code: 'ADMIN' });
+  if (kioskInBrowser()) return kioskBrowserAdminRequest(action, id, body);
+  const root = '/api/admin/kiosk';
+  if (action === 'list') return kioskAdminApi(root, 'GET');
+  if (action === 'saveSeason') {
+    return kioskAdminApi(`${root}/seasons${id ? '/' + encodeURIComponent(id) : ''}`, id ? 'PUT' : 'POST', body);
+  }
+  return kioskAdminApi(`${root}/${encodeURIComponent(id)}`, action === 'resetItem' ? 'DELETE' : 'PUT', body);
 }
 
 async function kioskAdminApi(path, method, body) {
@@ -1357,7 +1403,9 @@ async function kioskAdminApi(path, method, body) {
 
 function kioskAdminError(error) {
   const code = error && error.code;
-  if (code === 'ADMIN') return 'Der Kontoserver erkennt den Adminmodus nicht. Bitte den Admin-Code neu eingeben.';
+  if (code === 'ADMIN') return 'Der Adminmodus ist nicht aktiv oder wurde nicht erkannt. Bitte den Admin-Code neu eingeben.';
+  if (String(code || '').toUpperCase() === 'PERMISSION_DENIED') return 'Firebase erlaubt diesem Zugriff nicht, den Kiosk-Katalog zu ändern.';
+  if (code === 'RTDB_READ') return 'Der Kiosk-Katalog konnte nicht aus Firebase geladen werden. Öffne die Verwaltung erneut.';
   if (code === 'NAME') return 'Der Name fehlt.';
   if (code === 'PRICE') return 'Der Preis muss zwischen 1 und 100.000 Kohle liegen.';
   if (code === 'DISCOUNT') return 'Der Rabatt braucht 1 bis 99 % und ein Ende nach dem Beginn.';
@@ -1387,7 +1435,7 @@ async function openKioskAdmin() {
     form.innerHTML = '<p class="hint">Wähle links ein Cosmetic.</p>';
   }
   try {
-    const data = await kioskAdminApi('/api/admin/kiosk', 'GET');
+    const data = await kioskAdminRequest('list');
     if (!kioskAdminAllowed() || modal.classList.contains('hidden')) return;
     kioskAdminItems = Array.isArray(data.items) ? data.items : [];
     kioskAdminCategories = Array.isArray(data.categories) ? data.categories : [];
@@ -1404,6 +1452,7 @@ async function openKioskAdmin() {
     renderKioskAdminList();
     renderKioskAdminForm();
   } catch (error) {
+    if (!kioskAdminAllowed() || modal.classList.contains('hidden')) return;
     kioskAdminItems = [];
     list.innerHTML = '';
     const count = document.getElementById('kioskAdminCount');
@@ -1670,7 +1719,7 @@ async function saveKioskSeason() {
   kioskAdminBusy = true;
   button.disabled = true;
   try {
-    const data = await kioskAdminApi('/api/admin/kiosk/seasons' + (id ? '/' + encodeURIComponent(id) : ''), id ? 'PUT' : 'POST', { name, ...window });
+    const data = await kioskAdminRequest('saveSeason', id, { name, ...window });
     if (!kioskAdminAllowed()) return;
     kioskAdminItems = data.items;
     kioskAdminSeasons = data.seasons;
@@ -1854,7 +1903,7 @@ async function saveKioskAdminItem() {
   const button = document.getElementById('kaSave');
   if (button) button.disabled = true;
   try {
-    const saved = await kioskAdminApi('/api/admin/kiosk/' + encodeURIComponent(item.id), 'PUT', body);
+    const saved = await kioskAdminRequest('saveItem', item.id, body);
     kioskAdminApply(saved);
     showToast('Gespeichert. Gilt ab sofort für alle.');
   } catch (error) {
@@ -1879,7 +1928,7 @@ async function resetKioskAdminItem() {
   if (!window.confirm('„' + item.name + '“ auf den Auslieferungsstand zurücksetzen?\n\nName, Beschreibung, Icon, Preis, Sichtbarkeit, Saison und Sonderangebot gehen zurück.')) return;
   kioskAdminBusy = true;
   try {
-    const saved = await kioskAdminApi('/api/admin/kiosk/' + encodeURIComponent(item.id), 'DELETE');
+    const saved = await kioskAdminRequest('resetItem', item.id);
     kioskAdminApply(saved);
     showToast('Zurückgesetzt.');
   } catch (error) {

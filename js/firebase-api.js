@@ -27,14 +27,30 @@ function _fbDeadline(work) {
  * Legacy browser access, as on GitHub Pages. Firebase still decides what may
  * be read or written; this does not authenticate a local nickname.
  */
-window.firebaseStaticNameTaken = async function (name) {
+window.firebaseStaticBoardProfile = async function (name) {
   const key = _fbKey(name);
   const [active, archived] = await _fbDeadline(Promise.all([
     _db.ref('leaderboard/' + key).once('value'),
     _db.ref('archiv/' + key).once('value')
   ]));
-  return !!(active.val()?.name || archived.val()?.name);
+  const row = active.val();
+  const archive = archived.val();
+  if (archive?.name === name || (row?.name === name && (row.isInactive || row.isArchived))) return { status: 'archived' };
+  if (archive?.name || (row?.name && (row.name !== name || row.isTestUser))) return { status: 'taken' };
+  return row?.name === name ? { status: 'board', row } : { status: 'free' };
 };
+
+// Kontoschlüssel alter Datenstände anhand des exakten Nicknames auflösen.
+window.firebaseStaticPinAccountKey = async function (name) {
+  const hashKey = 'nl~' + NLSecurity.sha256(name);
+  const canonical = /[.#$[\]/\u0000-\u001f\u007f]/.test(name) || name.startsWith('nl~') ? hashKey : name;
+  const legacy = encodeURIComponent(name).replace(/\./g, '%2E');
+  const keys = [...new Set([canonical, hashKey, legacy])];
+  const snapshots = await _fbDeadline(Promise.all(keys.map((key) => _db.ref('accounts/' + key + '/name').once('value'))));
+  return keys.find((_, index) => snapshots[index].val() === name) || '';
+};
+
+window.firebaseStaticPinAccountExists = async (name) => !!await window.firebaseStaticPinAccountKey(name);
 
 window.firebaseLeaveLeaderboard = async function (name) {
   const result = await _fbDeadline(_db.ref('leaderboard/' + _fbKey(name)).transaction(

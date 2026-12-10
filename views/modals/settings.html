@@ -200,13 +200,14 @@
 
     <!-- Konto zurücksetzen — Danger Zone -->
     <div class="settings-danger-zone">
-      <div class="settings-danger-zone-title">⚠️ Konto zurücksetzen</div>
-      <p class="hint" style="margin-bottom: 10px; color: var(--text-muted)">
+      <div class="settings-danger-zone-title" id="settingsResetTitle">⚠️ Konto zurücksetzen</div>
+      <p class="hint" id="settingsResetNote" style="margin-bottom: 10px; color: var(--text-muted)">
         Nickname, PIN, Codes, XP, Kohle, Abzeichen und das Konto werden
         <strong>unwiderruflich gelöscht</strong>.
       </p>
       <button
         class="btn btn-danger btn-sm"
+        id="settingsResetButton"
         onclick="closeModal('settingsModal');openConfirmModal()"
       >
         🗑️ Konto komplett zurücksetzen

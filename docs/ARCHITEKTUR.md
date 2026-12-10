@@ -1,9 +1,12 @@
 # Architektur
 
-Next Level ist eine Seite mit einem kleinen Kontoserver. Nicht alles wird am selben Ort gespeichert:
+Next Level läuft im Browsermodus mit Firebase oder optional mit einem kleinen Kontoserver. Nicht alles wird am selben Ort gespeichert:
 
 - **Browser:** `state` in `js/app.js` enthält den lokalen Spielstand sowie Einstellungen wie Theme und Tab-Ansicht.
-- **Kontoserver:** `server/http.js` prüft die Anmeldung. `server/kiosk-service.js` verarbeitet XP, Kohle, Besitz und Avatar. Der Server speichert Konten, Gutschriften und Shop-Daten in der Realtime Database, ohne diese Datenbankpfade für den Browser freizugeben.
+- **Kiosk im Browsermodus:** `js/kiosk-browser.js` liest und verwaltet den gemeinsamen Katalog unter `kioskCatalog` direkt in der Realtime Database. Guthaben, Käufe und Avatar bleiben im Browser. Die eingesetzten Datenbankregeln bestimmen, was der Browser lesen und schreiben darf.
+- **Nickname und PIN im Browsermodus:** `js/firebase-pin.js` liest und legt PIN-Konten direkt in der Realtime Database an. Neue PIN-Konten speichern ihre Profildaten verschlüsselt unter `browserAccounts`. Ältere Konten unter `accounts` werden über ihren bestehenden Kontoschlüssel und die bisherige PIN erkannt, sofern die eingesetzten Datenbankregeln den Zugriff erlauben. Liegt nur ein aktiver Bestenlisteneintrag vor, kann der Nickname nach Bestätigung einen PIN bekommen; dabei werden nur die öffentlichen Eckdaten übernommen. Der laufende Spielstand bleibt browserlokal.
+- **Eigene Belohnungscodes im Browsermodus:** `js/custom-reward-codes.js` speichert in Firebase den Hash und die Einlösebedingungen, keinen Klartext. Die Admin-Übersicht liest die Einlösungen unter `customRewardCodes`; lesbare Codes bleiben im Browser, ältere bekannte Codes können dort erneut zugeordnet werden. Die Gutschrift oder der befristete XP-/Kohle-Boost erfolgt im lokalen Spielstand. Bei überlappenden Boosts gilt je Währung der stärkste Faktor; Sofortbelohnungen aus diesen Codes werden nicht multipliziert. Die Funktion benötigt Lese- und Transaktionszugriff auf den Pfad und ändert keine Berechtigungen.
+- **Optionaler Kontoserver:** `server/http.js` prüft die Anmeldung. `server/kiosk-service.js` verarbeitet XP, Kohle, Besitz und Avatar und speichert Konten, Gutschriften und Shop-Daten in der Realtime Database.
 - **Gemeinsame Ansichten:** Bestenliste, News, Socials, Abzeichen-Einstellungen und Statistik nutzen die Firebase-Verbindung im Browser. Der PIN-Kontoserver gibt dafür ein Firebase-Token aus. `database.rules.json` legt fest, was diese Sitzung lesen und schreiben darf.
 
 Challenges kommen aus dem freigegebenen Challenge-Pool in Firebase. `data/challenges.csv` dient als Vorlage für die Modulaufgaben; die Seite zieht ihre aktuellen Zuteilungen nicht aus einer Google-Tabelle.

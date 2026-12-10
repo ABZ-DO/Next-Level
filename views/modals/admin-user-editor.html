@@ -1,33 +1,110 @@
 <!-- ADMIN USER EDITOR MODAL -->
 <div id="adminUserEditorModal" class="modal-overlay hidden" data-modal="adminusereditor">
-  <div class="admin-detail-modal">
+  <div class="admin-detail-modal admin-user-workspace" role="dialog" aria-modal="true" aria-labelledby="adminUserEditorTitle">
     <div class="admin-detail-header">
-      <h3 id="adminUserEditorTitle">Benutzer</h3>
-      <button class="admin-close-btn" onclick="closeModal('adminUserEditorModal')">✕ Schließen</button>
+      <div><p class="au-kicker">Benutzer verwalten</p><h3 id="adminUserEditorTitle">Benutzer</h3></div>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('adminUserEditorModal')">Schließen</button>
     </div>
-    <div class="admin-detail-content">
-      <div class="admin-gen-row">
-        <div class="admin-field"><label>Nickname</label><input class="field-input" id="adminUserName" style="margin:0" /></div>
-        <div class="admin-field"><label>Modul</label>
-          <select id="adminUserModule">
-            <option value="">Unverändert</option>
+    <p class="au-note" id="adminUserDirectNote" hidden>Im Firebase-Browsermodus liegt der Spielstand auf dem Gerät. Profil, XP-Stand und PIN können hier nicht direkt geändert werden. Einen einlösbaren Code kannst du trotzdem erstellen.</p>
+    <div class="au-sections">
+      <section class="au-section">
+        <h4>Profil</h4>
+        <div class="au-fields">
+          <label>Nickname<input class="field-input" id="adminUserName" maxlength="80" /></label>
+          <label><span id="adminUserModuleLabel" class="au-label">Modul</span><select class="field-input au-select" id="adminUserModule" aria-labelledby="adminUserModuleLabel">
+            <option value="">Kein Modul hinterlegt</option>
             <option>Personal &amp; Organisation</option>
             <option>Finanzen</option>
             <option>Recht &amp; Ordnung</option>
             <option>Leistungsverwaltung</option>
             <option>Digital</option>
-          </select>
+          </select></label>
         </div>
-        <div class="admin-field"><label>XP dazu oder weniger</label><input class="field-input" id="adminUserXp" type="number" placeholder="+100 oder -50" style="margin:0" /></div>
-        <div class="admin-field"><label>Code-XP</label><input class="field-input" id="adminUserCodeXp" type="number" min="1" value="50" style="margin:0" /></div>
-      </div>
-      <p class="hint" id="adminUserXpNow"></p>
-      <div class="admin-test-row">
-        <button type="button" class="btn btn-gold btn-sm" onclick="adminSaveUser()">Speichern</button>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="adminResetUserPin()">PIN zurücksetzen</button>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="adminMakeUserCode()">Code erzeugen</button>
-      </div>
-      <p class="hint" id="adminUserResult"></p>
+        <button type="button" class="btn btn-gold btn-sm" id="adminUserProfileSave" onclick="adminSaveUser('profile')">Profil speichern</button>
+      </section>
+      <section class="au-section">
+        <h4>XP-Korrektur</h4>
+        <p id="adminUserXpNow"></p>
+        <label>XP-Änderung<input class="field-input" id="adminUserXp" type="number" min="-5000000" max="5000000" step="1" aria-describedby="adminUserXpHelp" placeholder="z. B. 100 oder −50" /></label>
+        <p id="adminUserXpHelp">Leer lassen, wenn sich nichts ändern soll. Positive Werte buchen XP gut, negative ziehen XP ab.</p>
+        <button type="button" class="btn btn-ghost btn-sm" id="adminUserXpSave" onclick="adminSaveUser('xp')">XP ändern</button>
+      </section>
+      <section class="au-section">
+        <h4>Zugang</h4>
+        <p>Ersetzt den bisherigen PIN des Kontos.</p>
+        <button type="button" class="btn btn-ghost btn-sm" id="adminUserPinReset" onclick="adminResetUserPin()">PIN zurücksetzen</button>
+      </section>
+      <section class="au-section">
+        <h4>Belohnungscode</h4>
+        <p>XP, Kohle oder einen persönlichen Zeit-Boost zur Einlösung vergeben.</p>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="openCustomRewardCode(true)">Code erstellen …</button>
+      </section>
     </div>
+    <section class="au-section au-reward-panel" id="adminUserRewardPanel" hidden>
+      <div class="au-reward-line">
+        <h4>Persönliche Belohnungscodes</h4>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="nlLoadCustomRewardHistory(_adminEditName)">Aktualisieren</button>
+      </div>
+      <p>Die Einlösungen kommen aus Firebase. Der lesbare Code bleibt in dem Browser, in dem du ihn erstellt oder zugeordnet hast.</p>
+      <div id="adminUserRewardHistory" class="au-reward-history" aria-live="polite"></div>
+    </section>
+    <p class="au-result" id="adminUserResult" role="status"></p>
+  </div>
+</div>
+
+<div id="adminCustomRewardModal" class="modal-overlay hidden" data-modal="admincustomreward">
+  <div class="admin-detail-modal admin-user-workspace" role="dialog" aria-modal="true" aria-labelledby="adminCustomRewardTitle">
+    <div class="admin-detail-header">
+      <div><p class="au-kicker">Belohnungen</p><h3 id="adminCustomRewardTitle">Eigenen Code erstellen</h3></div>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="closeCustomRewardCode()">Schließen</button>
+    </div>
+    <form class="au-section" id="adminCustomRewardForm" onsubmit="event.preventDefault(); saveCustomRewardCode()">
+      <label>Code <span>· Pflichtfeld</span>
+        <input class="field-input" id="customRewardCode" type="text" minlength="4" maxlength="32" required autocomplete="off" spellcheck="false" aria-describedby="customRewardCodeHelp" placeholder="z. B. TEAMTAG26" />
+      </label>
+      <p id="customRewardCodeHelp">4–32 Zeichen: Buchstaben, Ziffern, Bindestrich und Unterstrich. Groß- und Kleinschreibung sind egal.</p>
+      <label><span id="customRewardEffectLabel" class="au-label">Was löst der Code aus?</span>
+        <select class="field-input au-select" id="customRewardEffect" aria-labelledby="customRewardEffectLabel" onchange="updateCustomRewardEffect()">
+          <option value="amount">XP / Kohle sofort</option>
+          <option value="boost">Persönlicher XP- / Kohle-Boost auf Zeit</option>
+        </select>
+      </label>
+      <div class="au-fields" id="customRewardAmounts">
+        <label>XP<input class="field-input" id="customRewardXp" type="number" min="0" max="5000" step="1" value="50" /></label>
+        <label>Kohle<input class="field-input" id="customRewardKohle" type="number" min="0" max="5000" step="1" value="0" /></label>
+      </div>
+      <div class="au-boost-fields" id="customRewardBoostFields" hidden>
+        <div class="au-fields">
+          <label>XP-Faktor<input class="field-input" id="customRewardBoostXp" type="number" min="1" max="5" step="0.1" value="2" required disabled /></label>
+          <label>Kohle-Faktor<input class="field-input" id="customRewardBoostKohle" type="number" min="1" max="5" step="0.1" value="1" required disabled /></label>
+        </div>
+        <label>Dauer in Minuten<input class="field-input" id="customRewardBoostMinutes" type="number" min="1" max="1440" step="1" value="60" required disabled /></label>
+        <p>1 = unverändert. Der Boost startet beim Einlösen und gilt nur für den jeweiligen Spielstand. Bei mehreren Boosts gilt je Belohnung der stärkste Faktor.</p>
+      </div>
+      <div class="au-fields">
+        <label><span id="customRewardAudienceLabel" class="au-label">Wer darf einlösen?</span>
+          <select class="field-input au-select" id="customRewardAudience" aria-labelledby="customRewardAudienceLabel" onchange="updateCustomRewardAudience()">
+            <option value="all">Alle</option><option value="user">Nur ein Nickname</option>
+          </select>
+        </label>
+        <label id="customRewardTargetField" hidden>Nickname
+          <input class="field-input" id="customRewardTarget" maxlength="40" autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="customRewardTargetHelp" />
+          <span id="customRewardTargetHelp">Groß- und Kleinschreibung wie im Profil.</span>
+        </label>
+      </div>
+      <div class="au-fields">
+        <label>Einlösungen insgesamt<input class="field-input" id="customRewardTotal" type="number" required min="1" max="1000" step="1" value="1" /></label>
+        <label>Je Nickname<input class="field-input" id="customRewardPerUser" type="number" required min="1" max="1000" step="1" value="1" /></label>
+      </div>
+      <button type="submit" class="btn btn-gold btn-sm" id="customRewardSave">Code speichern</button>
+      <p class="au-result" id="customRewardResult" role="status"></p>
+      <button type="button" class="btn btn-ghost btn-sm" id="customRewardCopy" hidden>Code kopieren</button>
+    </form>
+    <section class="au-section" id="adminLegacyRewardForm" hidden>
+      <p>Der Kontomodus erzeugt einen Einmalcode für das ausgewählte Konto.</p>
+      <label>XP für den Code<input class="field-input" id="adminUserCodeXp" type="number" min="1" max="5000" value="50" /></label>
+      <button type="button" class="btn btn-gold btn-sm" id="adminLegacyRewardSave" onclick="adminMakeUserCode()">Einmalcode erzeugen</button>
+      <p class="au-result" id="adminLegacyRewardResult" role="status"></p>
+    </section>
   </div>
 </div>
