@@ -6283,6 +6283,7 @@ function switchTab(id, btn) {
   document.body.classList.toggle('social-open', id === 'social');
   // Statistik ebenso: nur die Zahlen, über die ganze Breite.
   document.body.classList.toggle('stats-open', id === 'stats');
+  document.body.classList.toggle('endspurt-open', id === 'endspurt');
 
   if (id === 'badges') renderBadges();
   if (id === 'achievements') {

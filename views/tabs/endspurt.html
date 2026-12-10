@@ -1,15 +1,38 @@
 <!-- TAB: Endspurt -->
 <div class="tab-panel" id="tab-endspurt">
-  <div class="tile-title">
-    <span class="icon">🏁</span> Endspurt
+  <div class="endspurt-hero" id="endspurtHero">
+    <div class="endspurt-art" aria-hidden="true">
+      <svg viewBox="0 0 360 260" fill="none" focusable="false">
+        <path d="M2 223h98M28 202h81M70 181h48M246 48h111M263 70h77M276 92h46" stroke="currentColor" stroke-opacity=".28" stroke-width="2" stroke-linecap="round"/>
+        <g transform="translate(143 47) skewX(-13)">
+          <path d="M0 166V0h161v108H0" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M0 0h40v36H0zm80 0h40v36H80zm80 0h1v36h-1zM40 36h40v36H40zm80 0h41v36h-41zM0 72h40v36H0zm80 0h40v36H80z" fill="currentColor"/>
+        </g>
+      </svg>
+    </div>
     <button type="button" class="gear-btn challenge-gear" id="endspurtGear" onclick="openEndspurtEditor('')" hidden aria-label="Kachel hinzufügen" title="Kachel hinzufügen">⚙️</button>
+    <div class="endspurt-hero-copy">
+      <p class="endspurt-kicker" id="endspurtKicker">Das Finale</p>
+      <h2 id="endspurtTitle">Dein Endspurt</h2>
+      <p class="endspurt-lead" id="endspurtLead">Die letzten Aufgaben vor dem Abschied. Du entscheidest, womit du anfängst.</p>
+      <div class="endspurt-launch" id="endspurtLaunch" hidden>
+        <button type="button" class="btn endspurt-start" onclick="nlStartEndspurt()">Endspurt starten <span aria-hidden="true">→</span></button>
+        <span id="endspurtIntroCount"></span>
+      </div>
+    </div>
   </div>
   <p class="hint" id="endspurtNote" hidden></p>
-  <p class="endspurt-lead">Die letzten Punkte vor dem Abschied. Hake jeden Punkt ab, wenn er erledigt ist.</p>
-  <div class="endspurt-progress">
-    <span id="endspurtProgress"></span>
-    <span id="endspurtGoal"></span>
-  </div>
-  <div class="badge-progress-wrap"><div class="badge-progress-fill" id="endspurtFill" style="width:0%"></div></div>
-  <div class="endspurt-grid" id="endspurtGrid"></div>
+  <section class="endspurt-board" id="endspurtBoard" aria-labelledby="endspurtTasks" hidden>
+    <div class="endspurt-board-top">
+      <h3 id="endspurtTasks" tabindex="-1">Alle Aufgaben</h3>
+      <span class="endspurt-progress" id="endspurtProgress" role="status"></span>
+    </div>
+    <div class="endspurt-track" id="endspurtMeter" role="progressbar" aria-label="Endspurt-Fortschritt" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">
+      <div id="endspurtFill"></div>
+    </div>
+    <div class="endspurt-grid" id="endspurtGrid"></div>
+  </section>
+  <p class="endspurt-goal" id="endspurtGoal" hidden>
+    <span aria-hidden="true">🏆</span> <span id="endspurtGoalText"></span>
+  </p>
 </div>

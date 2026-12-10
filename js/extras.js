@@ -1668,8 +1668,15 @@ function nlMigrateEndspurt() {
 function nlEndspurtState() {
   const x = nlX();
   if (!x.endspurt || typeof x.endspurt !== 'object') x.endspurt = { open: false, done: {} };
-  if (!x.endspurt.done) x.endspurt.done = {};
+  if (!x.endspurt.done || typeof x.endspurt.done !== 'object' || Array.isArray(x.endspurt.done)) x.endspurt.done = {};
   return x.endspurt;
+}
+function nlEndspurtStarted(es) {
+  // Alte Spielstände haben kein startedAt. Bereits begonnene Läufe kommen direkt zurück zur Aufgabenliste.
+  return !!(es.startedAt || es.allDone || Object.values(es.done).some(Boolean));
+}
+function nlEndspurtDoneAt(es, id) {
+  return Object.prototype.hasOwnProperty.call(es.done, id) ? es.done[id] : 0;
 }
 function nlEndspurtItems() {
   const source = _nlEndspurtRemote && Object.keys(_nlEndspurtRemote).length ? _nlEndspurtRemote : NL_ENDSPURT_DEFAULT;
@@ -1698,10 +1705,19 @@ function nlUnlockEndspurt(fb, input) {
     addLogbuchEntry({ type: 'misc', icon: '🏁', typeLabel: 'Endspurt', title: 'Endspurt freigeschaltet', reward: '', desc: 'Der Tab Endspurt ist offen.', ts: Date.now() });
     saveState();
     nlFeedback(fb, 'success', '🏁 Endspurt freigeschaltet. Der neue Tab ist offen.');
-    fireBigConfetti();
   }
   nlRenderExtras();
   switchTab('endspurt', document.getElementById('endspurtTabBtn'));
+}
+
+function nlStartEndspurt() {
+  const es = nlEndspurtState();
+  if (!es.open || nlEndspurtStarted(es) || !nlEndspurtItems().length) return;
+  es.startedAt = Date.now();
+  saveState();
+  nlRenderEndspurt();
+  document.getElementById('endspurtTasks')?.focus({ preventScroll: true });
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) fireBigConfetti();
 }
 
 function nlRenderEndspurt() {
@@ -1710,59 +1726,87 @@ function nlRenderEndspurt() {
   const es = nlEndspurtState();
   const items = nlEndspurtItems();
   const adminView = nlAdminView();
-  const gear = document.getElementById('endspurtGear');
-  if (gear) gear.hidden = !adminView;
-  const done = items.filter((item) => es.done[item.id]).length;
-  const info = document.getElementById('endspurtProgress');
-  if (info) info.textContent = items.length ? done + ' von ' + items.length + ' erledigt' : '';
-  const fill = document.getElementById('endspurtFill');
-  if (fill) fill.style.width = (items.length ? Math.round((done / items.length) * 100) : 0) + '%';
+  const started = es.open && nlEndspurtStarted(es);
+  const done = items.filter((item) => nlEndspurtDoneAt(es, item.id)).length;
+  const finished = started && items.length > 0 && done === items.length;
+  const percent = items.length ? Math.round((done / items.length) * 100) : 0;
+
+  const hero = document.getElementById('endspurtHero');
+  hero.dataset.phase = finished ? 'finished' : started ? 'started' : 'intro';
+  document.getElementById('endspurtGear').hidden = !adminView;
+  document.getElementById('endspurtKicker').textContent = finished ? 'Ziellinie erreicht' : 'Das Finale';
+  document.getElementById('endspurtTitle').textContent = finished ? 'Endspurt gemeistert!' : 'Dein Endspurt';
+  document.getElementById('endspurtLead').textContent = finished
+    ? 'Du hast alle Aufgaben abgehakt.'
+    : started
+      ? 'Hake jede Aufgabe ab, sobald sie erledigt ist. Die Reihenfolge ist egal.'
+      : 'Die letzten Aufgaben vor dem Abschied. Du entscheidest, womit du anfängst.';
+  document.getElementById('endspurtLaunch').hidden = !es.open || started || !items.length;
+  document.getElementById('endspurtIntroCount').textContent = items.length === 1 ? '1 Aufgabe wartet' : items.length + ' Aufgaben warten';
+
   const note = document.getElementById('endspurtNote');
-  if (note) {
-    note.hidden = !(adminView && !es.open);
-    note.textContent = 'Du siehst den Tab als Admin. Azubis schalten ihn mit dem Code „Endspurt“ frei.';
-  }
+  note.hidden = !(adminView && !es.open) && items.length > 0;
+  note.textContent = adminView && !es.open
+    ? 'Admin-Vorschau · Azubis schalten den Endspurt mit dem Code „Endspurt“ frei.'
+    : 'Es sind noch keine Aufgaben verfügbar.';
+
+  const showBoard = started || adminView;
+  document.getElementById('endspurtBoard').hidden = !showBoard;
+  document.getElementById('endspurtTasks').textContent = started ? 'Alle Aufgaben' : 'Aufgaben-Vorschau';
+  document.getElementById('endspurtProgress').textContent = showBoard && items.length ? `${done} von ${items.length} erledigt` : '';
+  document.getElementById('endspurtMeter').hidden = !started || !items.length;
+  document.getElementById('endspurtMeter').setAttribute('aria-valuenow', percent);
+  document.getElementById('endspurtFill').style.width = `${percent}%`;
+
   const ach = ACHIEVEMENTS.find((entry) => entry.id === NL_ENDSPURT_ACH);
-  const goal = document.getElementById('endspurtGoal');
-  if (goal && ach) {
-    goal.textContent = state.unlockedAchievements.some((entry) => entry.id === ach.id)
-      ? ach.emoji + ' ' + ach.name + ' ist freigeschaltet.'
-      : 'Alles erledigt gibt das Achievement ' + ach.emoji + ' ' + ach.name + '.';
+  document.getElementById('endspurtGoal').hidden = !ach || !showBoard;
+  if (ach) {
+    document.getElementById('endspurtGoalText').textContent = state.unlockedAchievements.some((entry) => entry.id === ach.id)
+      ? `Achievement freigeschaltet: „${ach.name}“`
+      : `Alle Aufgaben abgehakt? Dann gibt’s das Achievement „${ach.name}“.`;
   }
-  grid.innerHTML = items.length
-    ? items
-        .map((item) => {
-          const ts = es.done[item.id];
-          return (
-            `<article class="endspurt-tile${ts ? ' done' : ''}">` +
-            (adminView ? `<button type="button" class="social-tool endspurt-edit" onclick="openEndspurtEditor('${item.id}')" title="Kachel bearbeiten">✏️</button>` : '') +
-            `<h4>${nlEsc(item.title)}</h4><p>${nlEsc(item.desc)}</p>` +
-            `<div class="endspurt-foot"><span class="endspurt-xp">${nlEsc(rewardLabel(item.xp))}</span>` +
-            (ts
-              ? `<span class="endspurt-done">✅ erledigt am ${nlEsc(new Date(ts).toLocaleDateString('de-DE'))}</span>`
-              : `<button type="button" class="btn btn-success btn-sm" onclick="nlEndspurtDone('${item.id}')">Erledigt</button>`) +
-            `</div></article>`
-          );
-        })
-        .join('')
-    : '<p class="hint">Noch keine Kacheln angelegt.</p>';
+  if (!showBoard) {
+    grid.replaceChildren();
+    return;
+  }
+  grid.innerHTML = items.length ? items.map((item) => {
+    const ts = nlEndspurtDoneAt(es, item.id);
+    const card = `endspurt-card-${item.id}`;
+    const action = !ts && started
+      ? `<button type="button" class="endspurt-check" id="${card}-check" data-endspurt-check="${item.id}" aria-labelledby="${card}-check ${card}-title" onclick="nlEndspurtDone('${item.id}')"><span aria-hidden="true">✓</span> Abhaken</button>`
+      : '';
+    return (
+      `<article class="endspurt-tile${ts ? ' done' : ''}" id="${card}" tabindex="-1" aria-labelledby="${card}-title" aria-describedby="${card}-status">` +
+      `<div class="endspurt-card-top"><span class="endspurt-status" id="${card}-status"><span aria-hidden="true">${ts ? '✓' : '○'}</span> ${ts ? 'Erledigt' : 'Offen'}</span>` +
+      (adminView ? `<button type="button" class="social-tool endspurt-edit" onclick="openEndspurtEditor('${item.id}')" aria-label="Kachel bearbeiten: ${nlEsc(item.title)}" title="Kachel bearbeiten">✏️</button>` : '') +
+      `</div><h4 id="${card}-title">${nlEsc(item.title)}</h4>` +
+      (item.desc ? `<p>${nlEsc(item.desc)}</p>` : '') +
+      `<div class="endspurt-foot"><span class="endspurt-xp">${item.xp ? nlEsc(rewardLabel(item.xp)) : 'Keine XP'}</span>` +
+      (ts ? `<span class="endspurt-date">${nlEsc(new Date(ts).toLocaleDateString('de-DE'))}</span>` : action) +
+      `</div></article>`
+    );
+  }).join('') : '<p class="hint">Noch keine Kacheln angelegt.</p>';
 }
 
 function nlEndspurtDone(id) {
   const es = nlEndspurtState();
-  const item = nlEndspurtItems().find((entry) => entry.id === id);
-  if (!item || es.done[id]) return;
+  if (!es.open || !nlEndspurtStarted(es)) return;
+  const items = nlEndspurtItems();
+  const item = items.find((entry) => entry.id === id);
+  if (!item || nlEndspurtDoneAt(es, id)) return;
   if (!confirm('„' + item.title + '“ wirklich erledigt?')) return;
+  const restoreFocus = document.activeElement?.dataset.endspurtCheck === id;
   es.done[id] = Date.now();
   const gained = awardXp(item.xp);
   addLogbuchEntry({ type: 'misc', icon: '🏁', typeLabel: 'Endspurt', title: item.title, reward: rewardLabel(gained.xp, gained.kohle), desc: item.desc, ts: Date.now() });
   // Alles abgehakt: Der Zeitstempel löst in checkAchievements das Achievement „Endspurt gemeistert“ aus.
-  if (!es.allDone && nlEndspurtItems().every((entry) => es.done[entry.id])) es.allDone = Date.now();
+  if (!es.allDone && items.every((entry) => nlEndspurtDoneAt(es, entry.id))) es.allDone = Date.now();
   const newAchs = checkAchievements();
   const ranks = checkRankUp();
   saveState();
   render();
   nlRenderEndspurt();
+  if (restoreFocus) document.getElementById(`endspurt-card-${id}`)?.focus({ preventScroll: true });
   scheduleModals(ranks, newAchs);
   if (!_modalBusy) processModalQueue();
 }
