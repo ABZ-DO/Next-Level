@@ -3,32 +3,58 @@
   <div class="tile-title"><span class="icon">📊</span> Live-Bestenliste
     <button type="button" class="gear-btn challenge-gear" id="lbGear" onclick="nlAdminJump('users')" hidden aria-label="Benutzer verwalten" title="Benutzer verwalten">⚙️</button>
   </div>
-  <div id="lbConsent" class="lb-consent">
-    <p>In der Bestenliste werden deine Fortschritte mit denen der anderen Teilnehmer*innen geranked. Du kannst die Teilnahme an der Bestenliste jederzeit widerrufen, siehst dann aber auch nicht den Fortschritt der anderen Spieler*innen.</p>
-    <button type="button" class="btn btn-gold" onclick="acceptLeaderboard()">Zustimmen &amp; weiter zur Bestenliste</button>
-  </div>
+  <section id="lbConsent" class="lb-consent" aria-labelledby="lbConsentTitle">
+    <span class="lb-consent-icon" aria-hidden="true">🏆</span>
+    <div>
+      <p class="lb-kicker">Freiwillige Teilnahme</p>
+      <h2 id="lbConsentTitle">Auf die Bestenliste?</h2>
+      <p>In der Bestenliste werden deine Fortschritte mit denen der anderen Teilnehmer*innen geranked. Du kannst die Teilnahme an der Bestenliste jederzeit widerrufen, siehst dann aber auch nicht den Fortschritt der anderen Spieler*innen.</p>
+      <button type="button" class="btn btn-gold" id="lbAcceptBtn" onclick="acceptLeaderboard()">Zustimmen &amp; weiter zur Bestenliste</button>
+      <p class="lb-consent-error" id="lbAcceptError" role="alert" hidden>Die Änderung konnte nicht gespeichert werden. Bitte versuch es erneut.</p>
+    </div>
+  </section>
   <div id="lbConsentTools" hidden>
-  <p style="color:var(--text-muted);font-size:0.84rem;margin-bottom:12px">🔴 Live – wird automatisch aktualisiert.</p>
+  <div class="lb-viewbar">
+    <div class="lb-view-options" role="group" aria-label="Ranking-Ansichten">
+      <button type="button" class="lb-view-btn" data-lb-mode="people" aria-pressed="true" onclick="filterLeaderboardLive('all')">Live</button>
+      <button type="button" class="lb-view-btn" data-lb-mode="modules" id="lbModulRankingBtn" aria-pressed="false" onclick="showModuleStatsLive()">Modul-Ranking</button>
+      <button type="button" class="lb-view-btn" data-lb-mode="eternity" id="lbEwigkeitsBtn" aria-pressed="false" onclick="showEwigkeitsRankingLive()">Ewigkeits-Ranking</button>
+    </div>
+    <button type="button" class="lb-participation-switch" id="lbParticipationSwitch" role="switch" aria-checked="true" aria-haspopup="dialog" aria-controls="lbLeaveDialog" onclick="confirmLeaderboardLeave()">
+      <span>Bestenlisten-Teilnahme</span><span class="lb-switch-track" aria-hidden="true"></span>
+    </button>
+  </div>
+  <div class="lb-view-intro" id="lbViewIntro" hidden>
+    <div><h2 id="lbViewTitle"></h2><p id="lbViewSubtitle"></p></div>
+    <button type="button" class="btn btn-ghost btn-sm" id="lbFindMe" onclick="scrollToMeInEwigkeit()" hidden>Mein Platz</button>
+  </div>
   <div class="lb-tools">
-    <input class="field-input" id="lbSearch" type="search" placeholder="Nickname suchen" oninput="setLeaderboardPage(1)" />
-    <span id="lbCount"></span>
+    <input class="field-input" id="lbSearch" type="search" placeholder="Nickname suchen" aria-label="Nickname suchen" oninput="searchLeaderboard()" />
+    <span id="lbCount" aria-live="polite"></span>
   </div>
   <div class="lb-filter-row" id="lbFilterRow">
     <span class="lb-filter-label">Filter:</span>
-    <button class="lb-filter-btn active" onclick="filterLeaderboardLive('all',this)">Alle</button>
-    <button class="lb-filter-btn" onclick="filterLeaderboardLive('P&O',this)">P&amp;O</button>
-    <button class="lb-filter-btn" onclick="filterLeaderboardLive('F',this)">F</button>
-    <button class="lb-filter-btn" onclick="filterLeaderboardLive('R&O',this)">R&amp;O</button>
-    <button class="lb-filter-btn" onclick="filterLeaderboardLive('LV',this)">LV</button>
-    <button class="lb-filter-btn" onclick="filterLeaderboardLive('D',this)">D</button>
-    <div style="flex:1"></div>
-<button class="lb-filter-btn" onclick="showModuleStatsLive(this)" id="lbModulRankingBtn" style="border-color:var(--gold,#c9a84c);color:var(--gold,#c9a84c)">📈 Modul-Ranking</button>
-    <button class="lb-filter-btn" onclick="showEwigkeitsRankingLive(this)" id="lbEwigkeitsBtn" style="border-color:#7a8aac;color:#7a8aac" title="Alle je aktiven Nutzer – inkl. Archiv">🌐 Ewigkeits-Ranking</button>
+    <button class="lb-filter-btn active" data-lb-module="all" onclick="filterLeaderboardLive('all')">Alle</button>
+    <button class="lb-filter-btn" data-lb-module="P&amp;O" onclick="filterLeaderboardLive('P&amp;O')">P&amp;O</button>
+    <button class="lb-filter-btn" data-lb-module="F" onclick="filterLeaderboardLive('F')">F</button>
+    <button class="lb-filter-btn" data-lb-module="R&amp;O" onclick="filterLeaderboardLive('R&amp;O')">R&amp;O</button>
+    <button class="lb-filter-btn" data-lb-module="LV" onclick="filterLeaderboardLive('LV')">LV</button>
+    <button class="lb-filter-btn" data-lb-module="D" onclick="filterLeaderboardLive('D')">D</button>
   </div>
-  <div id="lbPageTop" class="lb-pages"></div>
+  <div id="lbPodium"></div>
+  <nav id="lbPageTop" class="lb-pages" aria-label="Bestenliste – Seiten oben"></nav>
   <div id="lbTableWrap"></div>
-  <div id="lbPageBottom" class="lb-pages"></div>
+  <nav id="lbPageBottom" class="lb-pages" aria-label="Bestenliste – Seiten unten"></nav>
   </div>
-  <button type="button" class="btn btn-ghost btn-sm" id="lbOptOut" onclick="leaveLeaderboard()" hidden>Teilnahme beenden</button>
 </div>
+<dialog id="lbLeaveDialog" class="lb-profile lb-leave-dialog" aria-labelledby="lbLeaveTitle">
+  <h2 id="lbLeaveTitle">Teilnahme beenden?</h2>
+  <p>Dein Eintrag wird entfernt. Du kannst die Bestenliste dann nicht mehr sehen. Dein Spielstand bleibt erhalten.</p>
+  <p id="lbLeaveError" role="alert" hidden>Die Änderung konnte nicht gespeichert werden. Bitte versuch es erneut.</p>
+  <div class="lb-leave-actions">
+    <form method="dialog"><button class="btn btn-ghost" id="lbStayBtn" autofocus>Weiter teilnehmen</button></form>
+    <button type="button" class="btn lb-leave-action" id="lbLeaveBtn" onclick="leaveLeaderboard()">Teilnahme beenden</button>
+  </div>
+</dialog>
+<dialog id="lbProfile" class="lb-profile" aria-labelledby="lbProfileTitle"></dialog>
 

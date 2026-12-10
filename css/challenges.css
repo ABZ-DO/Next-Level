@@ -1,4 +1,4 @@
-/* 17. CHALLENGES — Persönlich (grün) + Modul (gelb) */
+/* 17. CHALLENGES */
 
 .challenge-section-title {
   font-size: 0.72rem; font-weight: 800;
@@ -11,19 +11,131 @@
 .challenge-section-title.personal { color: var(--success); border-bottom-color: rgba(61,186,122,0.3); }
 .challenge-section-title.modul    { color: var(--warning);  border-bottom-color: rgba(245,158,11,0.3); }
 
-.challenge-card { background:rgba(255,255,255,0.04);border:1px solid var(--card-border);border-radius:12px;padding:16px;margin-bottom:14px;transition:border-color .3s;font-family:var(--font-main); }
-.challenge-card.done { border-color:var(--success);background:rgba(61,186,122,0.06); }
-
-/* Modul-Challenge — gelb */
-.challenge-card.modul-challenge { border-color:rgba(245,158,11,0.3);background:rgba(245,158,11,0.04); }
-.challenge-card.modul-challenge.done { border-color:rgba(245,158,11,0.65);background:rgba(245,158,11,0.08); }
-.challenge-card.modul-challenge .challenge-type { color:#f59e0b; }
-
-.challenge-type { font-size:0.68rem;font-weight:800;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-muted);margin-bottom:5px; }
-.challenge-title { font-weight:800;font-size:0.97rem;color:var(--cream);margin-bottom:3px; }
-.challenge-desc  { font-size:0.81rem;color:var(--text-muted);line-height:1.5;margin-bottom:12px; }
-.challenge-xp    { font-size:0.76rem;color:var(--prestige-color);font-weight:700;margin-bottom:10px; }
-.challenge-done-msg { color:var(--success);font-weight:700;font-size:0.86rem;display:flex;align-items:center;gap:5px; }
+/* Sammelkarten: statische Farbflächen statt animiertem Glanz. */
+.challenge-deck {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 188px), 1fr));
+  gap: 16px;
+  max-width: 640px;
+  margin: 0 auto 24px;
+}
+.challenge-card {
+  --card-base: #14213e;
+  --card-mid: #2a3462;
+  --card-ink: #fff9ee;
+  --card-muted: #cbd5e9;
+  --card-foil: #a7dcd7;
+  --card-edge: #867fce;
+  --card-accent: #bbebe1;
+  --card-line: rgb(224 233 255 / 27%);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 15px 17px 17px;
+  border: 1px solid var(--card-line);
+  border-radius: 53px 16px 16px 16px;
+  background:
+    radial-gradient(ellipse 96% 51% at 0% 0%, var(--card-foil), transparent 96%),
+    radial-gradient(ellipse 68% 46% at 105% 7%, var(--card-edge), transparent 100%),
+    linear-gradient(160deg, var(--card-mid) 15%, var(--card-base) 70%);
+  color: var(--card-ink);
+  box-shadow: 0 5px 14px #0002;
+  overflow-wrap: anywhere;
+}
+.challenge-card.challenge-weekly { --card-foil: #b8b2ea; --card-edge: #6a9ec5; --card-accent: #ded8ff; }
+.challenge-card.modul-challenge { --card-foil: #e6cc98; --card-edge: #7986b8; --card-accent: #f3d9a9; }
+.challenge-card.modul-challenge.challenge-weekly { --card-foil: #dfb58e; --card-edge: #9a7fab; }
+html.light-mode .challenge-card {
+  --card-base: #fbf8f2;
+  --card-mid: #e5e9fb;
+  --card-ink: #182440;
+  --card-muted: #3e4b66;
+  --card-line: rgb(34 51 84 / 26%);
+  --card-accent: #2c436a;
+}
+html.light-mode .challenge-card.modul-challenge { --card-accent: #654a25; }
+.challenge-card-art {
+  min-height: 154px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0 12px;
+}
+.challenge-card-medallion {
+  display: grid;
+  place-items: center;
+  width: min(62%, 125px);
+  aspect-ratio: 1;
+  margin-left: 4px;
+  border: 1px solid #e6edffad;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #293956, #141f39 80%);
+  color: #f5f2eb;
+  box-shadow: inset 0 0 0 4px #dceaff17;
+}
+.challenge-card-medallion svg { display: block; width: 58%; aspect-ratio: 1; }
+.challenge-card-edition {
+  writing-mode: vertical-rl;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 4px;
+  border-radius: 999px;
+  background: #14213e;
+  color: #f4f4fd;
+  font-size: .59rem;
+  font-weight: 700;
+  letter-spacing: .075em;
+  line-height: 1.15;
+  text-transform: uppercase;
+}
+.challenge-card-edition b { border-top: 1px solid #e3ecff50; padding-top: 4px; }
+.challenge-card-name { padding-top: 3px; }
+.challenge-card-name > span {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--card-muted);
+  font-size: .64rem;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.challenge-title { font-weight: 800; font-size: clamp(1.18rem, 2.4vw, 1.65rem); line-height: 1.12; letter-spacing: -.03em; }
+.challenge-card-body { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 10px; padding-top: 9px; }
+.challenge-desc { color: var(--card-muted); font-size: .84rem; line-height: 1.5; }
+.challenge-card-stats {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  padding-top: 9px;
+  margin-top: auto;
+  border-top: 1px solid var(--card-line);
+  color: var(--card-accent);
+}
+.challenge-card-rating { white-space: nowrap; font-size: .7rem; font-weight: 800; }
+.challenge-card-rating strong { font: 800 1.48rem/1 var(--font-accent); letter-spacing: -.04em; }
+.challenge-card-reward { color: var(--card-muted); font-size: .72rem; font-weight: 700; }
+.challenge-card-action, .challenge-done-msg { width: 100%; min-height: 28px; }
+.challenge-card-body .btn { font-size: .72rem; white-space: normal; text-align: left; }
+.challenge-card-action .btn, .challenge-card .challenge-quiz .btn-gold {
+  background: var(--card-accent); color: var(--card-base); box-shadow: none; transform: none;
+}
+.challenge-card-action .btn:hover, .challenge-card .challenge-quiz .btn-gold:hover {
+  background: color-mix(in srgb, var(--card-accent), var(--card-ink) 25%);
+}
+.challenge-card .hint-tip, .challenge-card .btn-ghost {
+  background: transparent; color: var(--card-ink); border-color: var(--card-line);
+}
+.challenge-card .hint-tip::before { width: min(220px, 60vw); }
+.challenge-card .challenge-place-note { color: var(--card-accent); margin: 0; }
+.challenge-card .challenge-quiz { width: 100%; margin-bottom: 0; }
+.challenge-quiz:empty { display: none; }
+.challenge-order-row > span { flex: 1; min-width: 0; }
+.challenge-done-msg { flex-wrap: wrap; align-items: center; gap: 5px 8px; color: var(--card-accent); font-size: .77rem; }
+.challenge-done-msg strong { border: 1px solid currentColor; border-radius: 4px; padding: 2px 6px; text-transform: uppercase; }
 
 /* Zähler für Modul-Challenges */
 .modul-challenge-counter {
@@ -147,7 +259,7 @@
 .challenge-admin-form { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
 .challenge-admin-form .ch-span { grid-column: 1 / -1; }
 .challenge-admin-form .field-input { margin: 0; }
-.challenge-form-title { margin: 0 0 4px; font-family: 'Playfair Display', serif; font-size: 1.35rem; color: var(--prestige-color); }
+.challenge-form-title { margin: 0 0 4px; font: 800 1.35rem/1.3 var(--font-heading); color: var(--prestige-color); }
 #challengeAdminForm[hidden], #challengeAdminBrowser[hidden] { display: none !important; }
 @media (max-width: 800px) {
   .challenge-admin-filters, .challenge-admin-form { grid-template-columns: 1fr; }
@@ -155,6 +267,8 @@
 }
 .challenge-admin-form label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); display: flex; flex-direction: column; gap: 6px; }
 .challenge-admin-form .challenge-check { flex-direction: row; align-items: center; gap: 8px; text-transform: none; letter-spacing: 0; font-size: 0.86rem; font-weight: 600; color: var(--cream); min-height: 46px; padding: 0 12px; border: 1.5px solid var(--slate); border-radius: 10px; background: rgba(255,255,255,0.03); }
+/* „Aktiv“ nutzt denselben goldenen Schalter wie die Einstellungen. */
+.challenge-admin-form .challenge-switch { justify-content: space-between; }
 /* Ohne diese Zeile gewinnt display:flex der Labels gegen das hidden-Attribut: Modul und Bestätigungscode standen auch bei persönlichen Challenges da. */
 .challenge-admin-form [hidden] { display: none !important; }
 .challenge-mobile-note { margin: -6px 0 0; font-size: 0.78rem; line-height: 1.45; color: var(--text-muted); }

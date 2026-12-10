@@ -284,12 +284,26 @@
         totalXP,
         kohle: num(raw.kohle, 0, 5000000, Math.floor(totalXP / 10)),
         prestige: num(raw.prestige, 0, 5, 0),
-        gender: raw.gender === 'male' ? 'male' : 'female',
+        gender: ['male', 'divers'].includes(raw.gender) ? raw.gender : 'female',
         module: clip(String(raw.module || ''), 80),
         theme: raw.theme === 'light' ? 'light' : 'dark',
         fontCombo: num(raw.fontCombo, 1, 3, 1)
       }
     };
+  }
+
+  const LEADER_TIME_FIELDS = new Set(['firstLogin', 'firstOpenTs', 'lastLoginAt', 'createdAt', 'updated', 'lastCodeTs', 'inactiveSince']);
+
+  function leaderTimestamp(value) {
+    if (typeof value !== 'number' && typeof value !== 'string') return null;
+    const raw = typeof value === 'string' ? value.trim() : value;
+    if (raw === '') return null;
+    const numeric = Number(raw);
+    const ms = Number.isFinite(numeric)
+      ? numeric * (numeric > 0 && numeric < 1e12 ? 1000 : 1)
+      : /^\d{4}-\d{2}-\d{2}(?:T|$)/.test(raw) ? Date.parse(raw) : NaN;
+    // Older versions replaced timestamps with 1e12 (09.09.2001). That date is not recoverable.
+    return Number.isFinite(ms) && ms > 1e12 && ms <= Date.now() + 86400000 ? Math.trunc(ms) : null;
   }
 
   function sanitizeLeaderEntry(entry) {
@@ -298,6 +312,11 @@
     Object.keys(entry).forEach((key) => {
       if (!/^[A-Za-z0-9_]{1,40}$/.test(key)) return;
       const value = entry[key];
+      if (LEADER_TIME_FIELDS.has(key)) {
+        const ts = leaderTimestamp(value);
+        if (ts !== null) out[key] = ts;
+        return;
+      }
       if (key === 'profilePic') {
         out[key] = safePicValue(value);
         return;
@@ -386,10 +405,6 @@
     'absenceCount',
     'totalOpenCount',
     'avgClicksPerDay',
-    'lastCodeTs',
-    'firstLogin',
-    'updated',
-    'inactiveSince',
     'kohle'
   ]);
   let _claims = { admin: false, super: false, uid: '' };
@@ -429,9 +444,9 @@
   function tryAdminCode(raw) {
     const digest = sha256(String(raw ?? ''));
     if (eqHash(digest, SUPER_HASH)) {
-      adminLevel = 2;
+      adminLevel = 1;
       rememberAdmin(raw);
-      return 'super';
+      return 'admin';
     }
     if (eqHash(digest, ADMIN_HASH)) {
       adminLevel = 1;
@@ -454,8 +469,8 @@
     }
     const digest = sha256(token);
     if (eqHash(digest, SUPER_KEEP)) {
-      adminLevel = 2;
-      return 'super';
+      adminLevel = 1;
+      return 'admin';
     }
     if (eqHash(digest, ADMIN_KEEP)) {
       adminLevel = 1;
@@ -482,10 +497,10 @@
     }
   }
   function isAdmin() {
-    return adminLevel >= 1 || _claims.admin === true;
+    return adminLevel >= 1 || _claims.admin === true || _claims.super === true;
   }
   function isSuper() {
-    return adminLevel >= 1 || _claims.admin === true || _claims.super === true;
+    return isAdmin();
   }
   function currentUid() {
     return _claims.uid || '';
@@ -500,8 +515,8 @@
         try {
           const token = await user.getIdTokenResult();
           _claims = {
-            admin: token.claims.admin === true,
-            super: token.claims.super === true,
+            admin: !token.claims.nlName && token.claims.admin === true,
+            super: !token.claims.nlName && token.claims.super === true,
             uid: user.uid
           };
         } catch (e) {
@@ -525,6 +540,7 @@
     packEntry,
     unpackEntry,
     migrateHash,
+    leaderTimestamp,
     sanitizeLeaderEntry,
     sanitizeTimelineItem,
     sanitizeAnswers,

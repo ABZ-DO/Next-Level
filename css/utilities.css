@@ -5,24 +5,8 @@
 #toast.show { transform:translateX(-50%) translateY(0); }
 .xp-float { position:fixed;pointer-events:none;z-index:9999;font-family:var(--font-accent);font-size:2rem;font-weight:900;color:var(--prestige-color);text-shadow:0 0 20px var(--prestige-glow);animation:floatUp 1.4s ease-out forwards; }
 @keyframes floatUp { from{opacity:1;transform:translateY(0) scale(0.7)}to{opacity:0;transform:translateY(-100px) scale(1.3)} }
-@keyframes rainbow-border {
-  0%  { border-color:#ff4444; }
-  20% { border-color:#ffaa00; }
-  40% { border-color:#44ff44; }
-  60% { border-color:#00aaff; }
-  80% { border-color:#aa44ff; }
-  100%{ border-color:#ff4444; }
-}
-/* Regenbogen-Verlauf am oberen Kachelrand */
-@keyframes rainbow-line {
-  0%   { background: linear-gradient(90deg, #ff4444, #ffaa00, #44ff44); }
-  33%  { background: linear-gradient(90deg, #44ff44, #00aaff, #aa44ff); }
-  66%  { background: linear-gradient(90deg, #aa44ff, #ff4444, #ffaa00); }
-  100% { background: linear-gradient(90deg, #ff4444, #ffaa00, #44ff44); }
-}
-
 .prestige-rainbow header {
-  animation: rainbow-border 3s infinite;
+  border-image: linear-gradient(90deg, #ff4444, #ffaa00, #44ff44, #00aaff, #aa44ff) 1;
 }
 
 /* 24. HILFSKLASSEN */

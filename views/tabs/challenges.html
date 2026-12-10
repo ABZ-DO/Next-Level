@@ -1,5 +1,26 @@
-		  <!-- TAB: Challenges — Persönlich (grün) + Modul (gelb) -->
+		  <!-- TAB: Persönliche Challenges und Modul-Challenges -->
   <div class="tab-panel" id="tab-challenges">
+    <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+      <symbol id="challenge-daily-art" viewBox="0 0 80 80" fill="currentColor">
+        <path d="M39 10c4.5 18 10 23.5 28 28-18 4.5-23.5 10-28 28-4.5-18-10-23.5-28-28C29 33.5 34.5 28 39 10Z"/>
+        <path d="M63 7c1.7 6.8 3.2 8.3 10 10-6.8 1.7-8.3 3.2-10 10-1.7-6.8-3.2-8.3-10-10 6.8-1.7 8.3-3.2 10-10Zm-45 47c1.7 6.8 3.2 8.3 10 10-6.8 1.7-8.3 3.2-10 10-1.7-6.8-3.2-8.3-10-10 6.8-1.7 8.3-3.2 10-10Z" opacity=".55"/>
+      </symbol>
+      <symbol id="challenge-weekly-art" viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="3">
+        <circle cx="40" cy="40" r="19"/>
+        <ellipse cx="40" cy="40" rx="33" ry="12" transform="rotate(-35 40 40)"/>
+        <path d="M40 11v9m0 40v9" stroke-linecap="round" opacity=".55"/>
+        <circle cx="62" cy="22" r="5" fill="currentColor" stroke="none"/>
+      </symbol>
+      <symbol id="challenge-module-art" viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round">
+        <path d="m40 13 29 16-29 16-29-16 29-16Z" fill="currentColor" fill-opacity=".26"/>
+        <path d="m11 40 29 16 29-16M11 51l29 16 29-16"/>
+      </symbol>
+      <symbol id="challenge-module-weekly-art" viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round">
+        <circle cx="40" cy="40" r="26" opacity=".64"/>
+        <path d="m51 24-5 22-22 10 10-22 17-10Z" fill="currentColor" fill-opacity=".32"/>
+        <path d="M40 9v9m0 44v9M9 40h9m44 0h9" stroke-linecap="round"/>
+      </symbol>
+    </svg>
     <div class="tile-title">
       <span class="icon">🎯</span> Daily &amp; Weekly Challenges
       <button type="button" class="gear-btn challenge-gear" id="challengeGear" onclick="openChallengeAdmin()" hidden aria-label="Challenges verwalten">⚙️</button>
@@ -13,32 +34,52 @@
       </div>
     </div>
 
+    <p id="challengeLoading" class="challenge-place" role="status" hidden>Challenges werden geladen …</p>
+
     <!-- ─── Persönliche Challenges ─── -->
     <div class="challenge-section-title personal">✅ Persönliche Challenges</div>
 
-    <div class="challenge-card" id="dailyChallengeCard">
-      <div class="challenge-type">🌅 Daily Challenge — <span id="dailyDateLabel"></span></div>
-      <div class="challenge-title" id="dailyTitle">–</div>
-      <div class="challenge-desc"  id="dailyDesc">–</div>
-      <button type="button" class="hint-tip" id="dailyHint" hidden>Hinweis</button>
-      <div class="challenge-quiz" id="dailyQuiz"></div>
-      <div class="challenge-xp"    id="dailyXpLabel">+75 XP</div>
-      <div id="dailyDoneArea"><button class="btn btn-success btn-sm" onclick="showChallengeConfirm('daily')">✅ Challenge erledigt!</button></div>
-      <div class="challenge-done-msg" id="dailyDoneMsg" style="display:none">✅ Heute erledigt! Komm morgen wieder.</div>
+    <div class="challenge-deck" hidden>
+      <article class="challenge-card" id="dailyChallengeCard" aria-labelledby="dailyTitle">
+        <div class="challenge-card-art">
+          <div class="challenge-card-medallion" aria-hidden="true"><svg><use href="#challenge-daily-art"/></svg></div>
+          <div class="challenge-card-edition">Next Level <b>Daily</b></div>
+        </div>
+        <div class="challenge-card-name"><span>Persönlich · <span id="dailyDateLabel"></span></span><h3 class="challenge-title" id="dailyTitle">–</h3></div>
+        <div class="challenge-card-body">
+          <p class="challenge-desc" id="dailyDesc">–</p>
+          <div class="challenge-card-stats" hidden>
+            <div class="challenge-card-rating"><strong id="dailyXpLabel"></strong> <span>XP</span></div>
+            <p class="challenge-card-reward" hidden></p>
+          </div>
+          <button type="button" class="hint-tip" id="dailyHint" hidden>Hinweis</button>
+          <div class="challenge-quiz" id="dailyQuiz"></div>
+          <div class="challenge-card-action" id="dailyDoneArea"><button type="button" class="btn btn-sm" onclick="showChallengeConfirm('daily')">✓ Erledigt melden</button></div>
+          <div class="challenge-done-msg" id="dailyDoneMsg" style="display:none"><strong>✓ Erledigt</strong><span>Heute geschafft. Komm morgen wieder.</span></div>
+        </div>
+      </article>
+
+      <article class="challenge-card challenge-weekly" id="weeklyChallengeCard" aria-labelledby="weeklyTitle">
+        <div class="challenge-card-art">
+          <div class="challenge-card-medallion" aria-hidden="true"><svg><use href="#challenge-weekly-art"/></svg></div>
+          <div class="challenge-card-edition">Next Level <b>Weekly</b></div>
+        </div>
+        <div class="challenge-card-name"><span>Persönlich · <span id="weekLabel"></span></span><h3 class="challenge-title" id="weeklyTitle">–</h3></div>
+        <div class="challenge-card-body">
+          <p class="challenge-desc" id="weeklyDesc">–</p>
+          <div class="challenge-card-stats" hidden>
+            <div class="challenge-card-rating"><strong id="weeklyXpLabel"></strong> <span>XP</span></div>
+            <p class="challenge-card-reward" hidden></p>
+          </div>
+          <button type="button" class="hint-tip" id="weeklyHint" hidden>Hinweis</button>
+          <div class="challenge-quiz" id="weeklyQuiz"></div>
+          <div class="challenge-card-action" id="weeklyDoneArea"><button type="button" class="btn btn-sm" onclick="showChallengeConfirm('weekly')">✓ Erledigt melden</button></div>
+          <div class="challenge-done-msg" id="weeklyDoneMsg" style="display:none"><strong>✓ Erledigt</strong><span>Diese Woche geschafft.</span></div>
+        </div>
+      </article>
     </div>
 
-    <div class="challenge-card" id="weeklyChallengeCard">
-      <div class="challenge-type">📅 Weekly Challenge — <span id="weekLabel"></span></div>
-      <div class="challenge-title" id="weeklyTitle">–</div>
-      <div class="challenge-desc"  id="weeklyDesc">–</div>
-      <button type="button" class="hint-tip" id="weeklyHint" hidden>Hinweis</button>
-      <div class="challenge-quiz" id="weeklyQuiz"></div>
-      <div class="challenge-xp"    id="weeklyXpLabel">+250 XP + Abzeichen</div>
-      <div id="weeklyDoneArea"><button class="btn btn-success btn-sm" onclick="showChallengeConfirm('weekly')">✅ Challenge erledigt!</button></div>
-      <div class="challenge-done-msg" id="weeklyDoneMsg" style="display:none">✅ Diese Woche erledigt! Nächste Woche kommt eine neue.</div>
-    </div>
-
-    <!-- ─── Modul-Challenges (gelb) ─── -->
+    <!-- ─── Modul-Challenges ─── -->
     <div class="challenge-section-title modul" style="margin-top:8px">🌐 Modul-Challenges</div>
 
     <!-- Zähler für Modul-Challenges -->
@@ -54,42 +95,44 @@
       </div>
     </div>
 
-    <!-- Modul Daily -->
-    <div class="challenge-card modul-challenge" id="modulDailyChallengeCard">
-      <div class="challenge-type">🌅 Modul Daily — <span id="modulDailyDateLabel"></span></div>
-      <div class="challenge-title" id="modulDailyTitle">Wird geladen…</div>
-      <div class="challenge-desc"  id="modulDailyDesc">–</div>
-      <button type="button" class="hint-tip" id="modulDailyHint" hidden>Hinweis</button>
-      <div class="challenge-quiz" id="modulDailyQuiz"></div>
-      <div class="challenge-xp"    id="modulDailyXpLabel">+0 XP</div>
-      <div id="modulDailyDoneArea">
-        <button class="btn btn-sm" onclick="showChallengeConfirm('modulDaily')"
-          style="background:rgba(245,158,11,0.15);border:1.5px solid var(--warning);color:var(--warning)">
-          ✅ Modul-Challenge erledigt!
-        </button>
-      </div>
-      <div class="challenge-done-msg" id="modulDailyDoneMsg" style="display:none;color:var(--warning)">
-        ✅ Heute erledigt! Komm morgen wieder.
-      </div>
-    </div>
+    <div class="challenge-deck" hidden>
+      <article class="challenge-card modul-challenge" id="modulDailyChallengeCard" aria-labelledby="modulDailyTitle">
+        <div class="challenge-card-art">
+          <div class="challenge-card-medallion" aria-hidden="true"><svg><use href="#challenge-module-art"/></svg></div>
+          <div class="challenge-card-edition">Next Level <b>Daily</b></div>
+        </div>
+        <div class="challenge-card-name"><span>Modul · <span id="modulDailyDateLabel"></span></span><h3 class="challenge-title" id="modulDailyTitle">–</h3></div>
+        <div class="challenge-card-body">
+          <p class="challenge-desc" id="modulDailyDesc">–</p>
+          <div class="challenge-card-stats" hidden>
+            <div class="challenge-card-rating"><strong id="modulDailyXpLabel"></strong> <span>XP</span></div>
+            <p class="challenge-card-reward" hidden></p>
+          </div>
+          <button type="button" class="hint-tip" id="modulDailyHint" hidden>Hinweis</button>
+          <div class="challenge-quiz" id="modulDailyQuiz"></div>
+          <div class="challenge-card-action" id="modulDailyDoneArea"><button type="button" class="btn btn-sm" onclick="showChallengeConfirm('modulDaily')">✓ Erledigt melden</button></div>
+          <div class="challenge-done-msg" id="modulDailyDoneMsg" style="display:none"><strong>✓ Erledigt</strong><span>Heute geschafft. Komm morgen wieder.</span></div>
+        </div>
+      </article>
 
-    <!-- Modul Weekly -->
-    <div class="challenge-card modul-challenge" id="modulWeeklyChallengeCard">
-      <div class="challenge-type">📅 Modul Weekly — <span id="modulWeekLabel"></span></div>
-      <div class="challenge-title" id="modulWeeklyTitle">Wird geladen…</div>
-      <div class="challenge-desc"  id="modulWeeklyDesc">–</div>
-      <button type="button" class="hint-tip" id="modulWeeklyHint" hidden>Hinweis</button>
-      <div class="challenge-quiz" id="modulWeeklyQuiz"></div>
-      <div class="challenge-xp"    id="modulWeeklyXpLabel">+0 XP</div>
-      <div id="modulWeeklyDoneArea">
-        <button class="btn btn-sm" onclick="showChallengeConfirm('modulWeekly')"
-          style="background:rgba(245,158,11,0.15);border:1.5px solid var(--warning);color:var(--warning)">
-          ✅ Modul-Weekly erledigt!
-        </button>
-      </div>
-      <div class="challenge-done-msg" id="modulWeeklyDoneMsg" style="display:none;color:var(--warning)">
-        ✅ Diese Woche erledigt! Nächste Woche kommt eine neue.
-      </div>
+      <article class="challenge-card modul-challenge challenge-weekly" id="modulWeeklyChallengeCard" aria-labelledby="modulWeeklyTitle">
+        <div class="challenge-card-art">
+          <div class="challenge-card-medallion" aria-hidden="true"><svg><use href="#challenge-module-weekly-art"/></svg></div>
+          <div class="challenge-card-edition">Next Level <b>Weekly</b></div>
+        </div>
+        <div class="challenge-card-name"><span>Modul · <span id="modulWeekLabel"></span></span><h3 class="challenge-title" id="modulWeeklyTitle">–</h3></div>
+        <div class="challenge-card-body">
+          <p class="challenge-desc" id="modulWeeklyDesc">–</p>
+          <div class="challenge-card-stats" hidden>
+            <div class="challenge-card-rating"><strong id="modulWeeklyXpLabel"></strong> <span>XP</span></div>
+            <p class="challenge-card-reward" hidden></p>
+          </div>
+          <button type="button" class="hint-tip" id="modulWeeklyHint" hidden>Hinweis</button>
+          <div class="challenge-quiz" id="modulWeeklyQuiz"></div>
+          <div class="challenge-card-action" id="modulWeeklyDoneArea"><button type="button" class="btn btn-sm" onclick="showChallengeConfirm('modulWeekly')">✓ Erledigt melden</button></div>
+          <div class="challenge-done-msg" id="modulWeeklyDoneMsg" style="display:none"><strong>✓ Erledigt</strong><span>Diese Woche geschafft.</span></div>
+        </div>
+      </article>
     </div>
 
   </div><!-- Ende Tab Challenges -->

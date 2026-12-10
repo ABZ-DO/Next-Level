@@ -4,7 +4,6 @@
   position: fixed; inset: 0; z-index: 998;
   background: rgba(5,10,25,0.92);
   display: flex; align-items: center; justify-content: center;
-  backdrop-filter: blur(10px);
   overflow-y: auto;
 }
 #introModal.hidden { display: none; }
@@ -46,7 +45,7 @@
 
 .intro-emoji-big { font-size:3.4rem; display:block; margin-bottom:14px; }
 .intro-headline {
-  font-family: 'Playfair Display', serif;
+  font-family: var(--font-heading);
   font-size: 1.65rem; color: #c9a84c;
   margin-bottom: 8px;
   text-shadow: 0 0 30px rgba(201,168,76,0.4);

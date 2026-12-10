@@ -1,4 +1,16 @@
-# Sicherheitsbefund gegenüber der alten Ein-Datei-Fassung
+# Was Anmeldung und Datenzugriffe absichert
+
+## Aktueller Stand im Projekt
+
+- Ein Azubi meldet sich beim Kontoserver mit Nickname und PIN an. Der Browser erhält einen Sitzungscookie, nicht den PIN. Der Server stellt daraus ein Firebase-Token für genau dieses Konto aus.
+- Die Oberfläche hat eine Adminrolle. Die bisherigen beiden Zugänge sind aus Kompatibilität noch gültig, verleihen aber dieselben Rechte. Die Azubi-Vorschau ändert die Ansicht und ist kein Ersatz für die Prüfungen im Server und in Firebase.
+- Kontostände, Käufe und die offenen Gutschriften der ABZ-Box sind nicht direkt über die Datenbankverbindung des Browsers zugänglich. Der Server schreibt diese Bereiche. Bonuscodes werden erst nach erfolgreicher Kontogutschrift als eingelöst gezeigt.
+- Ein Widerruf entfernt den Bestenlisteneintrag und bleibt am Konto gespeichert. Wer nicht teilnimmt, kann die Liste nicht über die normale Spieler-Sitzung lesen.
+- Ältere Spielbelohnungen werden noch teilweise vom Browser angestoßen. Die neue Kontoprüfung macht daraus keinen vollständig serverseitig kontrollierten Spielstand. Die echten Nutzungsdaten und die produktiv aktiven Regeln wurden nicht geprüft oder geändert.
+
+Für Start und Bereitstellung gilt [Weiterarbeit](WEITERARBEIT.md). Die folgende ältere Bestandsaufnahme ist nur als Hintergrund zur Ein-Datei-Fassung erhalten; ihre Angaben zum damaligen Zustand sind keine aktuellen Betriebsanweisungen.
+
+## Ältere Bestandsaufnahme gegenüber der Ein-Datei-Fassung
 
 Geprüft wurde der aktuelle Quellstand in diesem Ordner, nicht `next_level_v8.9.3.html`. Die produktiven Firebase-Regeln, Hosting-Header und die Datenbank wurden nicht gelesen und nicht angefasst. Ob die laufende Datenbank offen ist, ist damit nicht belegt.
 
@@ -30,7 +42,7 @@ Die bisherigen Admin-Passwörter aus der alten Datei gelten als offengelegt. Sie
 
 Ausgeführt wurde `node tests/security.test.js` auf diesem Rechner. Der Test deckt Escaping, Import-Ablehnung, Namenskollision, doppelte Code-Einlösung und Avatar-IDs ab. Nicht ausgeführt: Firebase-Emulator, Produktion, Browser, parallele Schreibvorgänge.
 
-## Bereitstellung
+## Historische Notizen zur Bereitstellung
 
 1. Authentication in der Firebase-Konsole aktivieren. Für den Behördenbetrieb SAML oder OIDC des Hauses verwenden und MFA für privilegierte Konten erzwingen. E-Mail und Passwort sind nur ein persönliches Konto, kein Master-Passwort.
 2. Für die erste Admin-Person per Admin SDK setzen: `admin: true` und für die Timeline zusätzlich `super: true`. Dafür ist ein Dienstkonto nötig. Ein solches Geheimnis liegt nicht im Repository.

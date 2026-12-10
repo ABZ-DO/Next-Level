@@ -2,13 +2,14 @@
   "name": "next-level",
   "version": "1.0.0",
   "description": "Web-App für das Ausbildungszentrum. Onboarding, Challenges, Ränge, Abzeichen, Bestenliste und Admin laufen in einer Seite.",
-  "main": "index.js",
+  "main": "server/firebase-entry.js",
   "directories": {
     "doc": "docs",
     "test": "tests"
   },
   "scripts": {
-    "test": "node tests/security.test.js && node tests/kiosk-account.test.js",
+    "start": "node server/index.js",
+    "test": "node --test",
     "build:avatar": "node tools/emit-avatar-catalog.js && esbuild js/avatar-dicebear-entry.js --bundle --format=iife --outfile=js/vendor/dicebear-avataaars.js --banner:js=\"/* Avataaars von Pablo Stanley, https://avataaars.com/ frei für private und kommerzielle Nutzung. DiceBear @dicebear/core und @dicebear/styles 11.2.0, Core-Lizenz MIT. */\""
   },
   "engines": {
@@ -27,7 +28,9 @@
   "homepage": "https://github.com/ABZ-DO/Next-Level#readme",
   "dependencies": {
     "@dicebear/core": "11.2.0",
-    "@dicebear/styles": "11.2.0"
+    "@dicebear/styles": "11.2.0",
+    "firebase-admin": "^14.6.0",
+    "firebase-functions": "^7.4.0"
   },
   "devDependencies": {
     "esbuild": "0.28.2"

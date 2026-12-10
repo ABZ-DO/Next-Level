@@ -8,11 +8,12 @@ const fs = require('fs');
 const path = require('path');
 const { createHash, timingSafeEqual } = require('crypto');
 
-function readKeepHashes(file) {
+function readKeepHashes(file, { superOnly = false } = {}) {
   const source = file || path.resolve(__dirname, '..', 'js', 'security.js');
   try {
     const text = fs.readFileSync(source, 'utf8');
-    return [...text.matchAll(/const (?:ADMIN|SUPER)_KEEP = '([0-9a-f]{64})'/g)].map((hit) => hit[1]);
+    return [...text.matchAll(/const (ADMIN|SUPER)_KEEP = '([0-9a-f]{64})'/g)]
+      .filter((hit) => !superOnly || hit[1] === 'SUPER').map((hit) => hit[2]);
   } catch (error) {
     // Ohne lesbare Abdrücke gibt es keinen Adminzugang. Das ist die sichere Seite.
     return [];

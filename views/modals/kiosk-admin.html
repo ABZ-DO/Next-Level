@@ -5,8 +5,13 @@
       <h3 id="kioskAdminTitle">⚙️ Kiosk verwalten</h3>
       <button class="admin-close-btn" onclick="closeKioskAdmin()">✕ Schließen</button>
     </div>
+    <div class="ka-modes" role="group" aria-label="Kiosk verwalten">
+      <button type="button" class="btn btn-ghost btn-sm" aria-pressed="true" data-ka-mode="items" onclick="switchKioskAdminMode('items')">Artikel</button>
+      <button type="button" class="btn btn-ghost btn-sm" aria-pressed="false" data-ka-mode="seasons" onclick="switchKioskAdminMode('seasons')">Saison-Events</button>
+    </div>
     <div class="be-layout">
       <aside class="be-side">
+        <div id="kioskAdminItemFilters">
         <input class="field-input" id="kioskAdminSearch" type="search" placeholder="Cosmetic suchen" oninput="renderKioskAdminList()" />
         <select class="field-input" id="kioskAdminCategory" onchange="renderKioskAdminList()" aria-label="Kategorie">
           <option value="">Alle Kategorien</option>
@@ -15,9 +20,11 @@
           <option value="">Alle Cosmetics</option>
           <option value="priced">Nur mit Preis</option>
           <option value="sale">Mit Sonderangebot</option>
+          <option value="season">Mit Saison</option>
           <option value="hidden">Ausgeblendet</option>
           <option value="changed">Geändert</option>
         </select>
+        </div>
         <p class="hint be-legend" id="kioskAdminCount"></p>
         <div id="kioskAdminList" class="be-list"></div>
       </aside>

@@ -3,59 +3,162 @@
  * Der Name ist der Kontoschlüssel. Es gibt kein E-Mail-Konto.
  */
 const { accountKey } = require('./catalog');
+const { createHash } = require('node:crypto');
+const { nlEndspurtSource, nlIsEndspurtPlaceholder } = require('../js/endspurt-config');
 
-function rtdbStore(databaseUrl) {
-  const root = databaseUrl.replace(/\/$/, '');
-
-  async function request(name, method, body, etag) {
-    const headers = { 'content-type': 'application/json' };
-    if (etag) headers['if-match'] = etag;
-    const response = await fetch(root + '/accounts/' + accountKey(name) + '.json', {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body)
-    });
-    if (response.status === 412) return { conflict: true };
-    if (!response.ok) {
-      const detail = await response.text();
-      throw Object.assign(new Error('RTDB'), { status: 502, code: 'RTDB', detail: detail.slice(0, 180) });
+function rtdbStore(database) {
+  const accounts = () => database.ref('accounts');
+  const gameRef = (path) => database.ref('gameState/' + path);
+  const read = async (ref) => (await ref.get()).val();
+  async function run(work) {
+    try {
+      return await work();
+    } catch (error) {
+      if (error.status && error.code) throw error;
+      console.error('[Next Level] Datenbank:', error.message);
+      throw Object.assign(new Error('RTDB'), { status: 502, code: 'RTDB' });
     }
-    return {
-      etag: response.headers.get('etag'),
-      value: method === 'DELETE' ? null : await response.json()
-    };
+  }
+
+  // Firebase may first call a transaction with an empty local cache even
+  // immediately after get(). Send a compare-and-set on no-op/refusal paths so
+  // Firebase must confirm the value or retry against the actual server state.
+  async function badgeTransaction(ref, update) {
+    let failure;
+    const result = await ref.transaction((current) => {
+      try {
+        failure = null;
+        const next = update(current);
+        return next === undefined ? current : next;
+      } catch (error) {
+        failure = error;
+        return current;
+      }
+    }, undefined, false);
+    if (failure) throw failure;
+    return result.snapshot.val();
+  }
+
+  async function findAccount(name) {
+    let key = accountKey(name);
+    let ref = accounts().child(key);
+    let value = await read(ref);
+    if (value && value.name && value.name !== name) {
+      key = 'nl~' + createHash('sha256').update(name).digest('hex');
+      ref = accounts().child(key);
+      value = await read(ref);
+    }
+    if (value) return { ref, key, value };
+    // The old REST URL percent-encoded nicknames. Existing exports can contain
+    // either spelling. Only use an encoded record that belongs to this name.
+    const encoded = encodeURIComponent(name).replace(/\./g, '%2E');
+    if (encoded !== key) {
+      const oldRef = accounts().child(encoded);
+      const old = await read(oldRef);
+      if (old?.name === name) return { ref: oldRef, key: encoded, value: old };
+    }
+    return { ref, key, value: null };
   }
 
   return {
-    async get(name) {
-      const result = await request(name, 'GET');
-      return result.value;
-    },
-    async put(name, account) {
-      for (let attempt = 0; attempt < 5; attempt += 1) {
-        const current = await request(name, 'GET');
-        const written = await request(name, 'PUT', account, current.etag);
-        if (!written.conflict) return;
+    get: (name) => run(async () => (await findAccount(name)).value),
+    resolveAccountKey: (name) => run(async () => (await findAccount(name)).key),
+    listAccounts: () => run(async () => {
+      const raw = (await read(accounts())) || {};
+      const unique = new Map();
+      for (const [key, record] of Object.entries(raw)) {
+        const name = record?.name || key;
+        if (!unique.has(name) || key === accountKey(name)) unique.set(name, record);
       }
-      throw Object.assign(new Error('CONFLICT'), { status: 409, code: 'STORE_CONFLICT' });
-    },
-    async remove(name) {
-      await request(name, 'DELETE');
-    },
-    /** Kiosk-Einstellungen aus der Verwaltung: kioskCatalog/{Cosmetic-ID}. */
-    async getConfig() {
-      const response = await fetch(root + '/kioskCatalog.json');
-      if (!response.ok) throw Object.assign(new Error('RTDB'), { status: 502, code: 'RTDB' });
-      return (await response.json()) || {};
-    },
-    async putConfigItem(id, value) {
-      const response = await fetch(root + '/kioskCatalog/' + encodeURIComponent(id) + '.json', {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(value)
+      return [...unique.values()];
+    }),
+    put: (name, account) => run(async () => (await findAccount(name)).ref.set(account)),
+    remove: (name) => run(async () => (await findAccount(name)).ref.remove()),
+    getConfig: () => run(() => read(database.ref('kioskCatalog'))),
+    putConfigItem: (id, value) => run(() => database.ref('kioskCatalog').child(id).set(value)),
+    getBoost: () => run(() => read(database.ref('config/boost'))),
+    getChallenge: (id) => run(() => read(database.ref('challengePool').child(id))),
+    getEndspurtItem: (id) => run(async () => {
+      const items = nlEndspurtSource(await read(database.ref('endspurt/items')));
+      const item = Object.hasOwn(items, id) ? items[id] : null;
+      return typeof item?.title === 'string' && item.title.trim() && !nlIsEndspurtPlaceholder(id, item) ? item : null;
+    }),
+    getBadgeSetting: (id) => run(() => read(database.ref('badgeSettings').child(id))),
+    getBadgeRedemption: (hash) => run(() => read(gameRef('badgeRedemptions').child(hash))),
+    updateBadgeRedemption: (hash, update) => run(() => badgeTransaction(gameRef('badgeRedemptions').child(hash), update)),
+    updateBadgeAccount: (name, update) => run(async () => badgeTransaction((await findAccount(name)).ref, update)),
+    markBadgeSingleUsed: (id, hash, issuedAt, usedBy, usedAt) => run(() => {
+      const ref = database.ref('badgeSettings').child(id).child('single').child(hash);
+      return badgeTransaction(ref, (entry) => {
+        // Do not recreate a removed code or overwrite an admin's replacement.
+        if (!entry || entry.used || (entry.ts ?? 0) !== issuedAt) return undefined;
+        return { ...entry, used: true, usedBy, usedAt };
       });
-      if (!response.ok) throw Object.assign(new Error('RTDB'), { status: 502, code: 'RTDB' });
-    }
+    }),
+    setLeaderboardConsent: (name, value, version, lbToggles, profile) => run(async () => {
+      const key = name.replace(/[.#$[\]/]/g, '_');
+      const account = await findAccount(name);
+      const updates = {
+        ['accounts/' + account.key + '/leaderboardConsent']: value,
+        ['accounts/' + account.key + '/accountVersion']: version,
+        ['accounts/' + account.key + '/lbToggles']: lbToggles
+      };
+      const row = await read(database.ref('leaderboard').child(key));
+      if (!value && row?.name === name) {
+        updates['leaderboard/' + key] = null;
+      } else if (value && profile) {
+        if (row && row.name !== name) throw Object.assign(new Error('BOARD_NAME'), { status: 409, code: 'BOARD_NAME' });
+        if (await read(database.ref('archiv').child(key))) {
+          throw Object.assign(new Error('BOARD_ARCHIVED'), { status: 409, code: 'BOARD_ARCHIVED' });
+        }
+        updates['leaderboard/' + key] = { ...row, ...profile };
+      }
+      await database.ref().update(updates);
+      return !!(value && profile);
+    }),
+    listLeaderboard: (includeArchive) => run(async () => {
+      const current = Object.values(await read(database.ref('leaderboard')) || {}).filter((entry) => entry?.name);
+      if (!includeArchive) return current;
+      const archived = Object.values(await read(database.ref('archiv')) || {}).filter((entry) => entry?.name);
+      return [...current, ...archived.map((entry) => ({ ...entry, isArchived: true }))];
+    }),
+    listSocial: () => run(() => read(database.ref('social').orderByChild('ts').limitToLast(180))),
+    publishSocial: (key, post) => run(async () => {
+      const ref = database.ref('social').child(key);
+      if (!post.day) {
+        await ref.set(post);
+        return true;
+      }
+      if (await read(ref)) return false;
+      return (await ref.transaction((current) => current === null ? post : undefined, undefined, false)).committed;
+    }),
+    getLegacyRewards: () => run(async () => {
+      const [codes, plain] = await Promise.all(['rewardCodes', 'rewardAdmin'].map((path) => read(database.ref(path))));
+      return { codes: codes || {}, plain: plain || {} };
+    }),
+    gameGet: (path) => run(() => read(gameRef(path))),
+    gameTransaction: (path, update) => run(async () => {
+      const ref = gameRef(path);
+      // Populate the local cache first: Firebase may otherwise call update with null for an unread node.
+      await ref.get();
+      const result = await ref.transaction(update, undefined, false);
+      return result.snapshot.val();
+    }),
+    updateAccount: (name, update) => run(async () => {
+      const { ref } = await findAccount(name);
+      let failure;
+      const result = await ref.transaction((current) => {
+        try {
+          failure = null;
+          return update(current);
+        } catch (error) {
+          failure = error;
+          return undefined;
+        }
+      }, undefined, false);
+      if (failure) throw failure;
+      return result.snapshot.val();
+    })
   };
 }
 

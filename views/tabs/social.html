@@ -1,60 +1,85 @@
 <!-- TAB: Social -->
 <div class="tab-panel" id="tab-social">
   <div class="social-layout">
-    <section class="social-main" aria-label="Feed">
+    <section class="social-main" id="socialCommunity" aria-labelledby="socialCommunityTitle" tabindex="-1">
+      <div class="social-heading">
+        <div>
+          <h2 id="socialCommunityTitle">Community</h2>
+          <p>Fortschritte und Momente aus dem ABZ.</p>
+        </div>
+        <a class="social-jump" href="#socialNews" aria-label="Zu den ABZ-News">News <span aria-hidden="true">↓</span></a>
+      </div>
       <div class="social-composer">
-        <div class="social-face social-face-lg" id="socialMeFace"></div>
+        <div class="social-face social-face-lg social-face-initial" id="socialMeFace" aria-hidden="true">?</div>
         <div class="social-composer-body">
-          <div class="social-composer-lead" id="socialComposerLead">Was gibt’s Neues bei dir?</div>
+          <h3 class="social-composer-lead" id="socialComposerLead">Deinen Fortschritt teilen</h3>
+          <p class="social-composer-note">Ein Klick teilt deinen Stand. Je einmal pro Tag.</p>
           <div class="social-share-row">
-            <button type="button" class="share-chip" id="shareStreakBtn" onclick="shareMyStreak()"></button>
-            <button type="button" class="share-chip" id="shareXpBtn" onclick="shareMyXp()"></button>
-            <button type="button" class="share-chip" id="sharePrestigeBtn" onclick="shareMyPrestige()"></button>
+            <button type="button" class="share-chip" id="shareStreakBtn" onclick="shareMyStreak()" disabled>Streak</button>
+            <button type="button" class="share-chip" id="shareXpBtn" onclick="shareMyXp()" disabled>Gesamt-XP</button>
+            <button type="button" class="share-chip" id="sharePrestigeBtn" onclick="shareMyPrestige()" disabled>Prestige &amp; Rang</button>
           </div>
-          <div class="social-composer-note">Ein Klick teilt deinen Stand mit allen. Jeder Knopf geht einmal am Tag.</div>
         </div>
       </div>
 
-      <div class="social-bar">
-        <div class="social-filters" role="group" aria-label="Feed filtern">
-          <button type="button" class="social-filter active" data-feed="all" onclick="nlSetFeedFilter('all')">Alles</button>
-          <button type="button" class="social-filter" data-feed="news" onclick="nlSetFeedFilter('news')">📣 News</button>
-          <button type="button" class="social-filter" data-feed="posts" onclick="nlSetFeedFilter('posts')">💬 Community</button>
-          <button type="button" class="social-filter" data-feed="mine" onclick="nlSetFeedFilter('mine')">Meine</button>
+      <div class="abzbox-card" id="abzBoxCard">
+        <div class="abzbox-head">
+          <span class="abzbox-emoji" aria-hidden="true">🎁</span>
+          <div>
+            <strong>ABZ-Box</strong>
+            <p class="abzbox-sub" id="abzBoxDescription">Einmal täglich an alle heute Aktiven. Für dich: +50 XP, +10 Kohle. Pro Empfänger*in: +10 XP, +10 Kohle.</p>
+            <div id="abzBoxInfo" class="abzbox-sub" role="status"></div>
+          </div>
         </div>
-        <button type="button" class="btn btn-ghost btn-sm" id="newsGear" onclick="openNewsEditor()" hidden>📣 News schreiben</button>
+        <button type="button" id="abzBoxBtn" class="abzbox-send" onclick="sendAbzBox()" aria-describedby="abzBoxDescription abzBoxInfo" disabled>📦 ABZ-Box verschenken</button>
+      </div>
+
+      <div class="social-filters" role="group" aria-label="Community-Beiträge filtern">
+        <button type="button" class="social-filter active" data-feed="all" aria-pressed="true" onclick="nlSetFeedFilter('all')">Alle Beiträge</button>
+        <button type="button" class="social-filter" data-feed="mine" aria-pressed="false" onclick="nlSetFeedFilter('mine')">Meine</button>
       </div>
 
       <div id="socialFeed" class="social-feed" aria-live="polite"></div>
     </section>
 
-    <aside class="social-rail" aria-label="Rund um den Feed">
-      <div class="abzbox-card" id="abzBoxCard">
-        <div class="abzbox-head">
-          <span class="abzbox-emoji">📦</span>
+    <aside class="social-rail" aria-label="Rund um die Community">
+      <section class="social-news social-panel" id="socialNews" aria-labelledby="socialNewsTitle" tabindex="-1">
+        <div class="social-rail-heading">
           <div>
-            <strong>ABZ-Box</strong>
-            <div class="abzbox-sub">Einmal am Tag an alle aktiven TN verschenken. Du bekommst +50 XP · +10 Kohle. Jede*r Empfänger*in bekommt +10 XP · +10 Kohle.</div>
+            <h2 id="socialNewsTitle">ABZ-News</h2>
+            <p>Mitteilungen vom ABZ-Team</p>
+          </div>
+          <button type="button" class="social-tool social-news-create" id="newsGear" onclick="openNewsEditor()" aria-label="News erstellen" title="News erstellen" hidden>+ <span>Neu</span></button>
+        </div>
+        <div id="newsFeed" class="social-feed" aria-live="polite"></div>
+        <a class="social-jump social-jump-back" href="#socialCommunity">Zum Feed <span aria-hidden="true">↑</span></a>
+      </section>
+
+      <section class="social-panel social-activity" aria-labelledby="socialActivityTitle">
+        <div class="social-rail-heading">
+          <div>
+            <h2 id="socialActivityTitle">Heute aktiv</h2>
+            <p id="socialActivityStatus" role="status">Die Aktivität wird geladen …</p>
           </div>
         </div>
-        <button type="button" id="abzBoxBtn" class="btn btn-gold btn-wide" onclick="sendAbzBox()">📦 ABZ-Box verschenken</button>
-        <div id="abzBoxInfo" class="hint" style="margin-top:6px"></div>
-      </div>
+        <ul class="social-activity-list" id="socialActivityList" aria-label="Heute aktive Empfängerinnen und Empfänger" hidden></ul>
+      </section>
 
-      <div class="social-panel">
-        <h3 class="social-panel-title">Heute im Feed</h3>
-        <div class="social-pulse" id="socialPulse"></div>
-      </div>
-
-      <div class="social-panel" id="socialTopPanel" hidden>
-        <h3 class="social-panel-title">Am meisten gefeiert</h3>
-        <div id="socialTop"></div>
-      </div>
-
-      <div class="social-panel">
-        <h3 class="social-panel-title">Zuletzt dabei</h3>
-        <div class="social-people" id="socialPeople"></div>
-      </div>
+      <details class="social-panel social-overview">
+        <summary>Rund um den Feed</summary>
+        <div class="social-overview-group">
+          <h3 class="social-panel-title">Heute im Feed</h3>
+          <div class="social-pulse" id="socialPulse"></div>
+        </div>
+        <div class="social-overview-group" id="socialTopPanel" hidden>
+          <h3 class="social-panel-title">Am meisten gefeiert</h3>
+          <div id="socialTop"></div>
+        </div>
+        <div class="social-overview-group">
+          <h3 class="social-panel-title">Zuletzt dabei</h3>
+          <div class="social-people" id="socialPeople"></div>
+        </div>
+      </details>
     </aside>
   </div>
 </div>

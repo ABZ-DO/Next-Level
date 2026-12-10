@@ -1,12 +1,27 @@
-<!-- TAB: Umfrage-Ergebnisse (nur Admin) -->
-  <div class="tab-panel" id="tab-umfrage">
-    <div class="tile-title"><span class="icon">📋</span> Umfrage-Ergebnisse</div>
-    <div style="display:flex;gap:8px;margin-bottom:14px">
-<button class="btn btn-ghost btn-sm" onclick="renderUmfrageResults()">🔄 Aktualisieren</button>
-      <button class="btn btn-ghost btn-sm" onclick="adminForceShowSurvey()" style="border-color:var(--warning);color:var(--warning)">🔧 Umfrage anzeigen & testen</button>
-    </div>
-    <div id="umfrageResultsWrap">
-      <p style="color:var(--text-muted);font-size:0.84rem">⏳ Lade Ergebnisse…</p>
+<div class="tab-panel admin-report" id="tab-umfrage">
+  <div class="report-header">
+    <div><h2>Umfrage</h2><p>Bewertungen, Rückmeldungen und einzelne Antworten</p></div>
+    <div class="report-actions">
+      <button type="button" class="btn btn-ghost btn-sm" onclick="renderUmfrageResults()">Aktualisieren</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="adminForceShowSurvey()">Umfrage testen</button>
     </div>
   </div>
+  <form class="report-filters" id="surveyFilters" onsubmit="event.preventDefault(); surveyChangeFilter()">
+    <label>Von<input id="umfrageFrom" type="date" onchange="surveyChangeFilter()"></label>
+    <label>Bis<input id="umfrageTo" type="date" onchange="surveyChangeFilter()"></label>
+    <label class="report-search" id="surveySearchField" hidden>Antworten suchen
+      <input id="surveySearch" type="search" placeholder="Nickname oder Antworttext" oninput="surveyChangeFilter()">
+    </label>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="surveyResetFilters()">Filter zurücksetzen</button>
+  </form>
+  <p class="report-message" id="surveyStatus" role="status"></p>
+  <div class="survey-overview" id="surveyOverview"></div>
+  <div class="survey-modes" role="group" aria-label="Ansicht wechseln">
+    <button type="button" class="tab-btn active" data-survey-mode="overview" onclick="surveySelectMode('overview')" aria-pressed="true">Auswertung</button>
+    <button type="button" class="tab-btn" data-survey-mode="text" onclick="surveySelectMode('text')" aria-pressed="false">Freitext</button>
+    <button type="button" class="tab-btn" data-survey-mode="individual" onclick="surveySelectMode('individual')" aria-pressed="false">Einzelantworten</button>
+  </div>
+  <div id="umfrageBody" tabindex="-1"></div>
+  <nav class="report-pages" id="surveyPages" aria-label="Antwortseiten" hidden></nav>
+</div>
 

@@ -10,16 +10,17 @@
 
   <div id="statsOpen" hidden>
     <div class="stats-filters" id="statsFilters" role="group" aria-label="Zeitraum">
-      <button type="button" data-filter="all" onclick="nlSetStatsFilter('all')">Alle</button>
-      <button type="button" data-filter="year" onclick="nlSetStatsFilter('year')">Dieses Jahr</button>
-      <button type="button" data-filter="lastYear" onclick="nlSetStatsFilter('lastYear')">Letztes Jahr</button>
-      <button type="button" data-filter="month" onclick="nlSetStatsFilter('month')">Dieser Monat</button>
-      <button type="button" data-filter="week" onclick="nlSetStatsFilter('week')">Diese Woche</button>
-      <button type="button" data-filter="today" onclick="nlSetStatsFilter('today')">Heute</button>
+      <button type="button" data-filter="all" aria-pressed="true" onclick="nlSetStatsFilter('all')">Alle</button>
+      <button type="button" data-filter="year" aria-pressed="false" onclick="nlSetStatsFilter('year')">Dieses Jahr</button>
+      <button type="button" data-filter="lastYear" aria-pressed="false" onclick="nlSetStatsFilter('lastYear')">Letztes Jahr</button>
+      <button type="button" data-filter="month" aria-pressed="false" onclick="nlSetStatsFilter('month')">Dieser Monat</button>
+      <button type="button" data-filter="week" aria-pressed="false" onclick="nlSetStatsFilter('week')">Diese Woche</button>
+      <button type="button" data-filter="today" aria-pressed="false" onclick="nlSetStatsFilter('today')">Heute</button>
     </div>
-    <p class="stats-range" id="statsRange"></p>
+    <p class="stats-range" id="statsRange" aria-live="polite"></p>
 
     <div class="stats-cards" id="statsCards"></div>
+    <p class="hint">„Alle“ zählt alle Konten, auch ohne Teilnahme an der Bestenliste. Andere Filter zählen neue Konten nach ihrem gespeicherten Datum. Die Woche beginnt am Montag; es gilt die Berliner Ortszeit.</p>
 
     <div class="stats-grid">
       <section class="stats-panel">
@@ -44,6 +45,6 @@
       <h3>Zeiträume im Überblick</h3>
       <table class="stats-table" id="statsTable"></table>
     </section>
-    <p class="hint">XP und Kohle zählt Next Level seit dem 08.12.2026 tageweise. Was davor verdient wurde, steht unter „Alle“ als „Vorher“. ABZeichen und Achievements haben ihr Freischaltdatum und zählen in jedem Zeitraum.</p>
+    <p class="hint">Ältere XP- und Kohle-Bestände ohne Tagesdatum stehen unter „Alle“ als „Vorher“. ABZeichen und Achievements ohne bekanntes Freischaltdatum zählen nur bei „Alle“.</p>
   </div>
 </div>

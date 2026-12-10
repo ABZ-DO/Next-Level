@@ -4,6 +4,7 @@
  */
 let challengePool = [];
 let challengePoolReady = false;
+let challengePoolLoading = null;
 
 const CHALLENGE_SLOTS = [
   { slot: 'daily', category: 'personal-daily', card: 'dailyChallengeCard', title: 'dailyTitle', desc: 'dailyDesc', hint: 'dailyHint', quiz: 'dailyQuiz', xp: 'dailyXpLabel', doneArea: 'dailyDoneArea', doneMap: 'dailyDone', period: 'day' },
@@ -57,6 +58,40 @@ function challengeSeed() {
     task('mw-3', 'modul-weekly', 'Willkommen', 'Meldet mind. 50 Unionsbürger*innen in ADVIS an.', 35, { module: 'Recht & Ordnung', code: 'ADV1S' }),
     task('mw-4', 'modul-weekly', 'Erstanträge', 'Bearbeitet in dieser Woche 20 Erstanträge auf Schwerbehinderung für das Versorgungsamt.', 40, { module: 'Leistungsverwaltung', code: 'An-Trag' }),
     task('mw-5', 'modul-weekly', 'Checkste?', 'Führt diese Woche mind. fünf Technik-Checkups durch.', 55, { module: 'Digital', code: 'Checke' }),
+    // Übernommen aus der alten Seite (js/app.js) und data/challenges.csv, damit der Pool die echte Liste kennt.
+    task('pd-hallo', 'personal-daily', 'Hallo Tschüüüüüüüss!', 'Sage deinen Ausbilder*innen guten Morgen und verabschiede dich am Feierabend persönlich bei ihnen.', 30, { active: false }),
+    task('pd-stifte', 'personal-daily', 'Stiftehalter', 'Räume deinen Stiftehalter auf und sortiere Stifte aus, die nicht mehr schreiben.', 20, { active: false }),
+    task('pd-fenster', 'personal-daily', 'Fensterplatz', 'Öffne für 10 Minuten das Fenster, egal wie kalt es draußen ist.', 20),
+    task('pw-putzi', 'personal-weekly', 'Putzi Putzi', 'Wische mit einem feuchten Tuch über deinen Schreibtisch, Maus und Tastatur.', 250, {
+      badge: { emoji: '🧹', name: 'Putzi Putzi', desc: 'Schreibtisch, Maus und Tastatur gereinigt.' }
+    }),
+    task('pw-chaos', 'personal-weekly', 'Chaos-Killer', 'Räume deinen aktuellen Arbeitsplatz auf. Entferne Müll und sortiere deine Unterlagen.', 250, {
+      badge: { emoji: '🗑️', name: 'Chaos-Killer', desc: 'Arbeitsplatz aufgeräumt und sortiert.' }
+    }),
+    task('pw-herz', 'personal-weekly', 'Herzensmensch', 'Schreibe einer Person, die du magst, aber zu der du lange keinen Kontakt hattest, eine nette Nachricht.', 250, {
+      badge: { emoji: '💌', name: 'Herzensmensch', desc: 'Einer vermissten Person eine Nachricht geschrieben.' }
+    }),
+    task('pw-buddy', 'personal-weekly', 'Pausenbuddy', 'Verbringe die Mittagspause mit der Nachwuchskraft, mit der du bisher am wenigsten Kontakt hattest.', 250, {
+      badge: { emoji: '🤝', name: 'Pausenbuddy', desc: 'Mittagspause mit neuer Bekanntschaft verbracht.' }
+    }),
+    task('pw-kicker', 'personal-weekly', 'Toooooor!!', 'Spiele in der Pause eine Kickerrunde gegen eine Nachwuchskraft deiner Wahl.', 250, {
+      badge: { emoji: '⚽', name: 'Toooooor!!', desc: 'Eine Kickerrunde in der Pause gespielt.' }
+    }),
+    task('POD-001', 'modul-daily', 'Fachbegriff des Tages', 'Schlage heute einen Fachbegriff aus dem Bereich P&O nach und erkläre ihn deiner Sitznachbar*in.', 75, { module: 'Personal & Organisation', code: 'POD-001' }),
+    task('POD-002', 'modul-daily', 'Formular-Check', 'Prüfe ein Formular aus deinem aktuellen Arbeitsbereich auf Vollständigkeit.', 75, { module: 'Personal & Organisation', code: 'POD-002' }),
+    task('POW-001', 'modul-weekly', 'Organigramm zeichnen', 'Zeichne das Organigramm deiner Abteilung aus dem Gedächtnis und vergleiche es mit dem Original.', 250, { module: 'Personal & Organisation', code: 'POW-001' }),
+    task('FD-001', 'modul-daily', 'Kontenrahmen', 'Benenne heute 5 Konten aus dem Kontenrahmen und erkläre ihre Funktion.', 75, { module: 'Finanzen', code: 'FD-001' }),
+    task('FD-002', 'modul-daily', 'Buchungssatz', 'Erstelle einen vollständigen Buchungssatz zu einem echten Vorgang aus deinem Arbeitsalltag.', 75, { module: 'Finanzen', code: 'FD-002' }),
+    task('FW-001', 'modul-weekly', 'Haushaltsplan', 'Erkläre jemandem den Unterschied zwischen Verwaltungs- und Vermögenshaushalt.', 250, { module: 'Finanzen', code: 'FW-001' }),
+    task('ROD-001', 'modul-daily', 'Paragrafen-Jagd', 'Finde heute den passenden Paragrafen zu einer Frage, die dir in der Praxis begegnet ist.', 75, { module: 'Recht & Ordnung', code: 'ROD-001' }),
+    task('ROD-002', 'modul-daily', 'Bescheid lesen', 'Lies einen Verwaltungsbescheid und benenne die drei Pflichtbestandteile.', 75, { module: 'Recht & Ordnung', code: 'ROD-002' }),
+    task('ROW-001', 'modul-weekly', 'Widerspruch', 'Erkläre den Ablauf eines Widerspruchsverfahrens in eigenen Worten.', 250, { module: 'Recht & Ordnung', code: 'ROW-001' }),
+    task('LVD-001', 'modul-daily', 'Antrag prüfen', 'Prüfe heute einen Antrag auf Vollständigkeit und Anspruchsvoraussetzungen.', 75, { module: 'Leistungsverwaltung', code: 'LVD-001' }),
+    task('LVD-002', 'modul-daily', 'Bescheidkunde', 'Benenne alle Pflichtbestandteile eines Leistungsbescheids.', 75, { module: 'Leistungsverwaltung', code: 'LVD-002' }),
+    task('LVW-001', 'modul-weekly', 'Fallakte', 'Bearbeite einen vollständigen Leistungsfall von Antrag bis Bescheid.', 250, { module: 'Leistungsverwaltung', code: 'LVW-001' }),
+    task('DD-001', 'modul-daily', 'Prompt des Tages', 'Schreibe heute einen nützlichen Prompt für eine KI zu einer Aufgabe aus deinem Alltag.', 75, { module: 'Digital', code: 'DD-001', mobile: true }),
+    task('DD-002', 'modul-daily', 'Tastenkürzel', 'Lerne heute 3 neue Tastenkürzel in einer Anwendung, die du täglich nutzt.', 75, { module: 'Digital', code: 'DD-002', mobile: true }),
+    task('DW-001', 'modul-weekly', 'Prozess digitalisieren', 'Beschreibe einen manuellen Arbeitsschritt aus deinem Alltag und skizziere, wie er digital abgebildet werden könnte.', 250, { module: 'Digital', code: 'DW-001', mobile: true }),
     task('pq-1', 'personal-daily', 'Wochentag', 'Welcher Tag liegt in einer Arbeitswoche zuerst?', 20, {
       kind: 'quiz',
       mobile: true,
@@ -188,6 +223,16 @@ function ensureChallengeAssign() {
   return true;
 }
 
+/* Kennungen des allerersten Startbestands. Steht im Browser genau diese Liste ohne eigene
+   Einträge, wird sie durch die gewachsene Liste ersetzt. Eigene Einträge bleiben immer erhalten. */
+const CHALLENGE_FIRST_SEED_IDS = [
+  'pd-1', 'pd-2', 'pd-3', 'pd-4', 'pd-5',
+  'pw-1', 'pw-2', 'pw-3', 'pw-4', 'pw-5',
+  'md-1', 'md-2', 'md-3', 'md-4', 'md-5',
+  'mw-1', 'mw-2', 'mw-3', 'mw-4', 'mw-5',
+  'pq-1'
+];
+
 async function loadChallengePool() {
   let remote = null;
   try {
@@ -201,15 +246,24 @@ async function loadChallengePool() {
   if (remote && typeof remote === 'object') {
     challengePool = Object.keys(remote).map((key) => normalizeChallenge(remote[key]));
   } else {
-    const stored = localStorage.getItem('nlChallengePool');
-    challengePool = stored ? JSON.parse(stored).map(normalizeChallenge) : challengeSeed().map(normalizeChallenge);
+    let parsed = null;
+    try {
+      const stored = JSON.parse(localStorage.getItem('nlChallengePool'));
+      if (Array.isArray(stored)) parsed = stored.map(normalizeChallenge);
+    } catch (error) {
+      console.warn('Lokaler Challenge-Pool:', error);
+    }
+    if (parsed && parsed.length && parsed.every((entry) => CHALLENGE_FIRST_SEED_IDS.includes(entry.id))) parsed = null;
+    challengePool = parsed || challengeSeed().map(normalizeChallenge);
     if (window.NLSecurity && NLSecurity.isAdmin() && typeof firebase !== 'undefined') {
       saveChallengePool();
     }
   }
   challengePoolReady = true;
   localStorage.setItem('nlChallengePool', JSON.stringify(challengePool));
+  const previousAssignment = JSON.stringify(state.challengeAssign);
   renderChallenges();
+  if (previousAssignment !== JSON.stringify(state.challengeAssign)) saveState();
 }
 
 async function saveChallengePool() {
@@ -219,20 +273,28 @@ async function saveChallengePool() {
   });
   localStorage.setItem('nlChallengePool', JSON.stringify(challengePool));
   if (typeof firebase === 'undefined' || !firebase.database) return;
+  if (typeof nlSyncFirebaseSession === 'function' && !(await nlSyncFirebaseSession())) throw new Error('FIREBASE_AUTH');
   await firebase.database().ref('challengePool').set(packed);
 }
 
 function renderChallenges() {
   const gear = document.getElementById('challengeGear');
-  if (gear) gear.hidden = !(window.NLSecurity && NLSecurity.isAdmin());
+  if (gear) gear.hidden = !(window.NLSecurity && NLSecurity.isAdmin() && !state.adminPreview);
   const place = document.getElementById('challengePlace');
-  const ready = ensureChallengeAssign();
-  if (place) place.hidden = ready;
-  document.querySelectorAll('#tab-challenges .challenge-section-title, #tab-challenges .challenge-card, #tab-challenges .modul-challenge-counter').forEach((el) => {
+  const placeChosen = state.challengeAssign?.day === getTodayStr() && !!state.challengeAssign.place;
+  const ready = challengePoolReady && ensureChallengeAssign();
+  if (place) place.hidden = placeChosen;
+  const loading = document.getElementById('challengeLoading');
+  if (loading) loading.hidden = !placeChosen || challengePoolReady;
+  document.querySelectorAll('#tab-challenges .challenge-section-title, #tab-challenges .challenge-deck, #tab-challenges .modul-challenge-counter').forEach((el) => {
     el.hidden = !ready;
   });
   if (!ready) return;
   if (typeof nlReportChallenges === 'function') nlReportChallenges();
+  const date = getTodayStr().split('-').reverse().join('.');
+  const week = getWeekKey().replace(/^(\d{4})-W(\d+)$/, 'KW $2 · $1');
+  ['dailyDateLabel', 'modulDailyDateLabel'].forEach((id) => _setEl(id, date));
+  ['weekLabel', 'modulWeekLabel'].forEach((id) => _setEl(id, week));
   CHALLENGE_SLOTS.forEach(renderChallengeSlot);
   if (typeof _updateModulCounter === 'function') _updateModulCounter();
 }
@@ -268,7 +330,19 @@ function renderChallengeSlot(meta) {
     placeNote.hidden = !onSiteOnly;
     placeNote.textContent = onSiteOnly ? 'Geht nur vor Ort im ZAK. Die Aufgabe bleibt bis zum Ende der Woche stehen.' : '';
   }
-  _setEl(meta.xp, entry ? rewardLabel(entry.xp) + (meta.slot === 'weekly' && entry.badge ? ' + Abzeichen' : '') : '');
+  const xp = document.getElementById(meta.xp);
+  if (xp) xp.textContent = entry ? String(entry.xp) : '';
+  const stats = card?.querySelector('.challenge-card-stats');
+  if (stats) stats.hidden = !entry;
+  const reward = stats?.querySelector('.challenge-card-reward');
+  if (reward) {
+    const coal = entry ? kohleFromXp(entry.xp) : 0;
+    const extras = [];
+    if (coal > 0) extras.push('+' + coal + ' Kohle');
+    if (entry?.badge && meta.slot === 'weekly') extras.push('Abzeichen');
+    reward.textContent = extras.join(' · ');
+    reward.hidden = !extras.length;
+  }
   const hint = document.getElementById(meta.hint);
   if (hint) {
     hint.hidden = !(entry && entry.hint);
@@ -280,7 +354,14 @@ function renderChallengeSlot(meta) {
   if (doneArea) doneArea.style.display = showTask ? 'block' : 'none';
   const doneMsg = document.getElementById(meta.doneArea.replace('DoneArea', 'DoneMsg'));
   if (doneMsg) doneMsg.style.display = done ? 'flex' : 'none';
-  if (quiz) quiz.innerHTML = entry && entry.kind === 'quiz' && !done ? quizMarkup(meta.slot, entry, assign[meta.slot + 'Order']) : '';
+  if (quiz) {
+    const markup = entry && entry.kind === 'quiz' && !done ? quizMarkup(meta.slot, entry, assign[meta.slot + 'Order']) : '';
+    // Ein unverändertes Quiz behält Fokus und bereits ausgewählte Antworten.
+    if (quiz._challengeMarkup !== markup) {
+      quiz.innerHTML = markup;
+      quiz._challengeMarkup = markup;
+    }
+  }
   if (entry && meta.slot === 'modulDaily') {
     state._pendingChallenges.dailyModulCode = entry.code || '';
     state._pendingChallenges.dailyModulXP = entry.xp;
@@ -328,16 +409,19 @@ function chooseChallengePlace(place) {
   CHALLENGE_SLOTS.forEach((meta) => {
     // Tagesaufgaben richten sich nach dem heutigen Ort und werden neu gezogen.
     // Eine schon zugeteilte Wochenaufgabe bleibt: Sonst gäbe es jeden Tag eine andere und der Fortschritt wäre weg.
-    const keepWeekly =
-      meta.period === 'week' && assign[meta.slot + 'Stamp'] === week && !!challengeById(assign[meta.slot + 'Id']);
+    const id = assign[meta.slot + 'Id'];
+    const keepWeekly = meta.period === 'week' && assign[meta.slot + 'Stamp'] === week &&
+      !!id && (!challengePoolReady || !!challengeById(id));
     if (!keepWeekly) assign[meta.slot + 'Stamp'] = '';
   });
-  ensureChallengeAssign();
+  if (challengePoolReady) ensureChallengeAssign();
   saveState();
   renderChallenges();
 }
 
 function moveQuizRow(slot, position, delta) {
+  const meta = CHALLENGE_SLOTS.find((item) => item.slot === slot);
+  if (!meta) return;
   const assign = state.challengeAssign || {};
   const order = (assign[slot + 'Order'] || []).slice();
   const next = position + delta;
@@ -346,7 +430,7 @@ function moveQuizRow(slot, position, delta) {
   order[position] = order[next];
   order[next] = hold;
   assign[slot + 'Order'] = order;
-  renderChallenges();
+  renderChallengeSlot(meta);
 }
 
 function submitChallengeQuiz(slot) {
@@ -663,19 +747,14 @@ confirmChallengeDone = function () {
     _completeModulChallengeByCode(isDaily ? 'daily' : 'weekly', null, null);
     return;
   }
-  const savedDaily = DAILY_CHALLENGES.slice();
-  const savedWeekly = WEEKLY_CHALLENGES.slice();
-  if (type === 'daily' && entry) DAILY_CHALLENGES.splice(0, DAILY_CHALLENGES.length, entry);
-  if (type === 'weekly' && entry) WEEKLY_CHALLENGES.splice(0, WEEKLY_CHALLENGES.length, entry);
-  try {
-    _confirmChallengeDoneBase();
-  } finally {
-    DAILY_CHALLENGES.splice(0, DAILY_CHALLENGES.length, ...savedDaily);
-    WEEKLY_CHALLENGES.splice(0, WEEKLY_CHALLENGES.length, ...savedWeekly);
-  }
+  return _confirmChallengeDoneBase(entry);
 };
 
 function syncChallengesFromSheets() {
-  if (!challengePoolReady) loadChallengePool();
-  else renderChallenges();
+  if (challengePoolReady) {
+    renderChallenges();
+  } else if (!challengePoolLoading) {
+    renderChallenges();
+    challengePoolLoading = loadChallengePool().finally(() => { challengePoolLoading = null; });
+  }
 }

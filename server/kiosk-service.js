@@ -3,7 +3,9 @@
  * Die Sitzung nennt den Namen. Der Aufrufer darf keine andere Konto-ID mitgeben.
  */
 const { scryptSync, randomBytes, timingSafeEqual } = require('crypto');
-const { BY_ID, DEFAULT_AVATAR, UNLOCK_XP, CATEGORIES, ITEMS, migrateAvatar } = require('./catalog');
+const { BY_ID, DEFAULT_AVATAR, STARTER_AVATAR_CHOICES, UNLOCK_XP, CATEGORIES, ITEMS, migrateAvatar } = require('./catalog');
+const AVATAR_GENDERS = new Set(['male', 'female', 'divers']);
+const KIOSK_ACHIEVEMENTS = ['avatar_anlegen', 'buy_1', 'buy_5', 'buy_10', 'spend_100', 'spend_1k', 'spend_10k'];
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value));
@@ -56,6 +58,7 @@ function offerOf(item, nowMs) {
     percent: item.isCore ? 0 : percent,
     permanent: !!(active && discount && discount.permanent),
     endsAt: active && discount && !discount.permanent ? discount.endsAt : null,
+    ...(item.season ? { season: { name: item.season.name, endsAt: item.season.endsAt } } : {}),
     version: item.version
   };
 }
@@ -65,13 +68,20 @@ function blankAccount(nowMs) {
     kohle: 0,
     kohleMigrated: false,
     xp: 0,
+    totalXP: 0,
     prestige: 0,
+    totalKohleSpent: 0,
+    accountActivityXP: 0,
+    accountActivityKohle: 0,
     kioskUnlockedAt: null,
     kioskUnlockAcknowledgedAt: null,
     owned: {},
     avatar: null,
     avatarVersion: 0,
     purchases: {},
+    grants: {},
+    grantDay: '',
+    grantDayXp: 0,
     discounts: {},
     pinHash: null,
     updatedAt: nowMs
@@ -80,6 +90,18 @@ function blankAccount(nowMs) {
 
 function baseAvatar() {
   return { ...clone(DEFAULT_AVATAR), version: 1, updatedAt: 0 };
+}
+
+function applyStarterAvatar(account, input, nowMs) {
+  const draft = input?.starterAvatar;
+  if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return;
+  for (const [slot, choices] of Object.entries(STARTER_AVATAR_CHOICES)) {
+    const id = draft[slot];
+    if (id === undefined || id === DEFAULT_AVATAR[slot]) continue;
+    if (!choices.includes(id) || BY_ID[id]?.slot !== slot) throw fail(400, 'STARTER_AVATAR');
+    account.avatar[slot] = id;
+    if (!BY_ID[id].isCore) account.owned[id] = { acquiredAt: nowMs, source: 'starter' };
+  }
 }
 
 function owns(account, id) {
@@ -92,14 +114,9 @@ function eligible(account) {
 }
 
 function applyProgress(account, input, nowMs) {
-  const xp = Math.max(0, Math.min(5000000, Math.trunc(Number(input.xp) || 0)));
-  const prestige = Math.max(0, Math.min(5, Math.trunc(Number(input.prestige) || 0)));
-  const clientRevision = Math.max(0, Math.trunc(Number(input.adminRevision) || 0));
-  const locked = (account.adminRevision || 0) > clientRevision;
-  if (!locked) {
-    account.xp = Math.max(account.xp || 0, xp);
-    account.prestige = Math.max(account.prestige || 0, prestige);
-  }
+  // XP und Prestige kommen nicht aus dem Browser. Der Server hebt sie nur über geprüfte Gutschriften an.
+  const clientRevision = Math.max(0, Math.trunc(Number(input && input.adminRevision) || 0));
+  if ((account.adminRevision || 0) > clientRevision) return;
   if ((account.xp >= UNLOCK_XP || account.prestige >= 1) && !account.kioskUnlockedAt) {
     account.kioskUnlockedAt = nowMs;
   }
@@ -166,11 +183,132 @@ function accountExists(account) {
   return !!(account.kohleMigrated || account.avatar || account.pinHash);
 }
 
-function seedKohle(account, input) {
+function seedKohle(account) {
   if (account.kohleMigrated) return;
-  const seed = Math.max(0, Math.min(5000000, Math.trunc(Number(input.seedKohle) || 0)));
-  account.kohle = seed;
+  account.kohle = 0;
   account.kohleMigrated = true;
+}
+
+const GRANT_MAX = 500;
+const GRANT_DAY_CAP = 1500;
+const PRESTIGE_XP = 5360;
+const localDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' });
+
+function dayKey(nowMs) {
+  return new Date(nowMs).toISOString().slice(0, 10);
+}
+
+function weekKey(nowMs) {
+  const date = new Date(localDay.format(nowMs) + 'T00:00:00Z');
+  const thursday = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  thursday.setUTCDate(thursday.getUTCDate() + 4 - (thursday.getUTCDay() || 7));
+  const yearStart = new Date(Date.UTC(thursday.getUTCFullYear(), 0, 1));
+  const week = Math.ceil(((thursday - yearStart) / 86400000 + 1) / 7);
+  return thursday.getUTCFullYear() + '-W' + String(week).padStart(2, '0');
+}
+
+function boostFactor(value) {
+  const factor = Number(value);
+  return Number.isFinite(factor) && factor >= 0.1 && factor <= 10 ? factor : 1;
+}
+
+/** Unabhängige Faktoren auf die Basisbelohnung; Beträge kommen nicht aus einem Kohle-Feld im Browser. */
+function resolveGrant(body, nowMs, boost, badge, configured) {
+  const kind = String((body && body.kind) || '');
+  const xp = Math.trunc(Number(body && body.xp) || 0);
+  const id = String((body && body.id) || '');
+  const coalOf = (value) => Math.floor(value / 10);
+  const reward = (key, base = xp, coal = coalOf(base)) => ({
+    id: key,
+    base,
+    xp: base > 0 ? Math.max(1, Math.round(base * boostFactor(boost?.xp))) : 0,
+    kohle: Math.round(coal * boostFactor(boost?.kohle))
+  });
+  if (kind === 'endspurt' || (kind === 'challenge' && body.slot)) {
+    const challenge = kind === 'challenge';
+    const slots = { daily: 'personal-daily', weekly: 'personal-weekly', modulDaily: 'modul-daily', modulWeekly: 'modul-weekly' };
+    if (challenge && (!Object.hasOwn(slots, body.slot) || (configured && configured.category !== slots[body.slot]))) return null;
+    if (!/^[A-Za-z0-9_-]{1,60}$/.test(id)) return null;
+    const max = challenge ? 5000 : 1000;
+    const base = configured ? configured.xp : xp;
+    if (!Number.isInteger(base) || base < 0 || base > (configured ? max : GRANT_MAX)) return null;
+    if (!challenge) return { ...reward('play:endspurt-' + id, base), direct: true, trusted: !!configured };
+    const period = body.slot === 'weekly' || body.slot === 'modulWeekly' ? weekKey(nowMs) : localDay.format(nowMs);
+    const legacy = body.slot === 'daily' || body.slot === 'weekly'
+      ? ['play:' + body.slot + '-' + period] : [];
+    return { ...reward(body.slot + ':' + period, base), direct: true, trusted: !!configured, legacy };
+  }
+  if (kind === 'daily' && xp === 75) return reward('daily:' + localDay.format(nowMs));
+  if (kind === 'weekly' && xp === 250) return reward('weekly:' + weekKey(nowMs));
+  if (kind === 'survey' && xp === 200) return reward('survey');
+  if (kind === 'prestige' && xp === 0 && /^[1-5]$/.test(id)) return { id: 'prestige:' + id, prestige: Number(id) };
+  if (kind === 'badge' && /^[A-Za-z0-9_-]{1,100}$/.test(body.badgeId || '') &&
+      id === body.badgeId && !/^[a-f0-9]{64}$/i.test(id)) {
+    if (badge?.deleted) return null;
+    const base = badge && Number.isInteger(badge.xp) && badge.xp >= 0 && badge.xp <= 5000
+      ? badge.xp : Math.min(GRANT_MAX, Math.max(0, xp));
+    const kohle = badge && Number.isInteger(badge.kohle) && badge.kohle >= 0 && badge.kohle <= 5000
+      ? badge.kohle : coalOf(base);
+    return reward('badge:' + id, base, kohle);
+  }
+  if (kind === 'revoke' && xp >= 1 && xp <= GRANT_MAX && /^[A-Za-z0-9:_-]{4,80}$/.test(id)) {
+    return { id: 'revoke:' + id, xp, kohle: coalOf(xp), revoke: true };
+  }
+  if (
+    (kind === 'code' || kind === 'achievement' || kind === 'easter' || kind === 'challenge' || kind === 'play') &&
+    xp >= 1 &&
+    xp <= GRANT_MAX &&
+    /^[A-Za-z0-9:_-]{4,80}$/.test(id)
+  ) {
+    return reward(kind + ':' + id);
+  }
+  return null;
+}
+
+function rememberUnlock(account, nowMs) {
+  if ((account.xp >= UNLOCK_XP || account.prestige >= 1) && !account.kioskUnlockedAt) {
+    account.kioskUnlockedAt = nowMs;
+  }
+}
+
+function applyGrant(account, grant, nowMs, { trusted = false } = {}) {
+  if (!account.grants) account.grants = {};
+  if (grant.revoke) {
+    if (account.grants[grant.id]) return;
+    account.xp = Math.max(0, (account.xp || 0) - grant.xp);
+    account.totalXP = Math.max(account.xp, account.totalXP - grant.xp);
+    account.kohle = Math.max(0, (account.kohle || 0) - grant.kohle);
+    account.grants[grant.id] = { xp: grant.xp, kohle: grant.kohle, revoked: true };
+    return;
+  }
+  if (account.grants[grant.id]) return;
+  if (grant.prestige) {
+    if ((account.xp || 0) < PRESTIGE_XP || grant.prestige !== (account.prestige || 0) + 1) throw fail(403, 'PRESTIGE');
+    account.prestige = grant.prestige;
+    account.xp = 0;
+    account.grants[grant.id] = { xp: 0, kohle: 0 };
+    rememberUnlock(account, nowMs);
+    return;
+  }
+  if (!trusted) {
+    const day = localDay.format(nowMs);
+    const base = grant.base ?? grant.xp;
+    if (account.grantDay !== day) {
+      account.grantDay = day;
+      account.grantDayXp = 0;
+    }
+    if ((account.grantDayXp || 0) + Math.min(base, GRANT_DAY_CAP) > GRANT_DAY_CAP) throw fail(429, 'CAP');
+    account.grantDayXp += Math.min(base, GRANT_DAY_CAP);
+  }
+  if (trusted) {
+    account.accountActivityXP = (account.accountActivityXP || 0) + grant.xp;
+    account.accountActivityKohle = (account.accountActivityKohle || 0) + grant.kohle;
+  }
+  account.xp = Math.min(5000000, (account.xp || 0) + grant.xp);
+  account.totalXP = Math.min(5000000, account.totalXP + grant.xp);
+  account.kohle = Math.min(5000000, (account.kohle || 0) + grant.kohle);
+  account.grants[grant.id] = { xp: grant.xp, kohle: grant.kohle };
+  rememberUnlock(account, nowMs);
 }
 
 function publicAccount(account, nowMs) {
@@ -178,17 +316,51 @@ function publicAccount(account, nowMs) {
     name: account.name,
     kohle: account.kohle,
     xp: account.xp,
+    totalXP: account.totalXP,
     prestige: account.prestige,
+    createdAt: account.createdAt || null,
+    lastLoginAt: account.lastLoginAt || null,
     module: account.module || '',
+    gender: account.gender || null,
+    avatarGender: account.avatarGender || null,
+    avatarCreated: !!account.avatarCreated,
+    leaderboardConsent: typeof account.leaderboardConsent === 'boolean' ? account.leaderboardConsent : null,
+    lbToggles: Number.isSafeInteger(account.lbToggles) ? account.lbToggles : null,
+    undercoverUnlocked: !!account.grants?.['achievement:ach-undercover'],
+    shareKiosk: typeof account.shareKiosk === 'boolean' ? account.shareKiosk : null,
+    kioskAchievementIds: KIOSK_ACHIEVEMENTS.filter((id) => account.grants?.['achievement:ach-' + id]),
+    accountActivityXP: account.accountActivityXP || 0,
+    accountActivityKohle: account.accountActivityKohle || 0,
     adminRevision: account.adminRevision || 0,
     kioskUnlockedAt: account.kioskUnlockedAt,
     kioskUnlockAcknowledgedAt: account.kioskUnlockAcknowledgedAt,
     showUnlockPopup: !!(account.kioskUnlockedAt && !account.kioskUnlockAcknowledgedAt),
     ownedIds: Object.keys(account.owned),
+    purchasedIds: Object.keys(account.owned).filter((id) => !!account.owned[id]?.purchaseId),
+    totalKohleSpent: account.totalKohleSpent ??
+      Object.values(account.purchases || {}).reduce((sum, purchase) => sum + (Number(purchase?.result?.price) || 0), 0),
     coreIds: ITEMS.filter((entry) => entry.isCore).map((entry) => entry.id),
     avatar: clone(account.avatar),
     avatarVersion: account.avatarVersion,
-    serverTime: nowMs
+    serverTime: nowMs,
+    accountVersion: account.accountVersion || 0
+  };
+}
+
+function leaderboardProfile(account, input, nowMs) {
+  const text = (value, limit) => typeof value === 'string'
+    ? value.replace(/[\u0000-\u001f\u007f<>]/g, '').slice(0, limit) : '';
+  const stat = (value) => Math.max(0, Math.min(5000000, Math.trunc(Number(value) || 0)));
+  return {
+    name: account.name, xp: stat(account.xp), totalXP: stat(account.totalXP), kohle: stat(account.kohle),
+    prestige: stat(account.prestige), gender: AVATAR_GENDERS.has(account.gender) ? account.gender : 'female',
+    avatar: account.avatar || null, updated: nowMs,
+    ...Object.fromEntries(['rank', 'module', 'moduleFull', 'activeTitle', 'activeTitleId', 'titlePos']
+      .map((key) => [key, text(input[key], 80)])),
+    ...Object.fromEntries(['badges', 'achievements', 'streakFactor', 'streakMax', 'activityPos', 'streakCount',
+      'weeklyCount', 'officeMapStreak', 'officeMapTotal'].map((key) => [key, stat(input[key])])),
+    showcase: Array.isArray(input.showcase) ? input.showcase.slice(0, 3).filter((item) => item?.id && item?.name)
+      .map((item) => ({ id: text(item.id, 80), emoji: text(item.emoji, 16), name: text(item.name, 80) })) : []
   };
 }
 
@@ -227,6 +399,23 @@ function isPriced(item) {
   return !item.isCore && item.basePrice > 0;
 }
 
+const SEASON_KEY = /^season-[a-f0-9]{16}$/;
+
+function cleanSeasonWindow(raw) {
+  const { startsAt, endsAt } = raw || {};
+  const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+  if (typeof startsAt !== 'string' || typeof endsAt !== 'string' || !iso.test(startsAt) || !iso.test(endsAt)) return null;
+  const start = Date.parse(startsAt);
+  const end = Date.parse(endsAt);
+  return Number.isFinite(start) && Number.isFinite(end) && end > start &&
+    new Date(start).toISOString() === startsAt && new Date(end).toISOString() === endsAt ? { startsAt, endsAt } : null;
+}
+
+function cleanSeasonAssignment(raw) {
+  if (typeof raw?.eventId === 'string' && SEASON_KEY.test(raw.eventId)) return { eventId: raw.eventId };
+  return cleanSeasonWindow(raw);
+}
+
 /**
  * Gespeicherte Einstellung auf das Erlaubte kürzen. Läuft auch beim Lesen aus der Datenbank,
  * damit ein fremder Eintrag dort weder Preise unter 1 noch Markup in den Kiosk bringt.
@@ -245,6 +434,8 @@ function cleanOverride(item, raw) {
     if (price >= 1 && price <= PRICE_MAX) next.basePrice = price;
     const discount = cleanDiscount(raw.discount);
     if (discount) next.discount = discount;
+    const season = cleanSeasonAssignment(raw.season);
+    if (season) next.season = season;
   }
   const updatedAt = Math.trunc(Number(raw.updatedAt) || 0);
   if (updatedAt > 0) next.updatedAt = updatedAt;
@@ -255,6 +446,12 @@ function cleanConfig(raw) {
   const out = {};
   if (!raw || typeof raw !== 'object') return out;
   for (const id of Object.keys(raw)) {
+    if (SEASON_KEY.test(id)) {
+      const name = cleanText(raw[id]?.name, 60);
+      const window = cleanSeasonWindow(raw[id]);
+      if (name && window) out[id] = { id, name, ...window };
+      continue;
+    }
     const item = BY_ID[id];
     if (!item) continue;
     const entry = cleanOverride(item, raw[id]);
@@ -274,22 +471,37 @@ function effectiveItem(item, config) {
   if (set.isVisible === false) next.isVisible = false;
   if (set.basePrice) next.basePrice = set.basePrice;
   if (set.discount) next.discount = set.discount;
+  if (set.season) {
+    next.season = set.season.eventId
+      ? config[set.season.eventId] || { name: 'Saisonartikel', startsAt: null, endsAt: null }
+      : { name: 'Saisonartikel', ...set.season };
+  }
   return next;
+}
+
+function seasonalItem(item, nowMs) {
+  if (!item.season) return item;
+  return { ...item, isVisible: item.isVisible && discountIsActive(item.season, nowMs) };
 }
 
 function catalogPayload(account, nowMs, config) {
   const discounts = account.discounts || {};
   const avatar = account.avatar || {};
+  let nextAvailabilityAt = null;
+  const items = ITEMS.map((entry) => {
+    const item = effectiveItem(entry, config);
+    if (item.isVisible && item.season) {
+      for (const time of [Date.parse(item.season.startsAt), Date.parse(item.season.endsAt)]) {
+        if (time > nowMs && (nextAvailabilityAt === null || time < nextAvailabilityAt)) nextAvailabilityAt = time;
+      }
+    }
+    return offerOf({ ...seasonalItem(item, nowMs), discount: discounts[entry.id] || item.discount || null }, nowMs);
+  }).filter((entry) => entry.isVisible || entry.isCore || !!account.owned[entry.id] || avatar[entry.slot] === entry.id);
   return {
     serverTime: nowMs,
+    nextAvailabilityAt,
     categories: CATEGORIES,
-    items: ITEMS.map((entry) => {
-      const item = effectiveItem(entry, config);
-      return offerOf({ ...item, discount: discounts[entry.id] || item.discount || null }, nowMs);
-    }).filter(
-      // Ausgeblendetes sieht nur, wer es gekauft hat oder gerade trägt. Sonst ließe sich der Avatar nicht mehr speichern.
-      (entry) => entry.isVisible || entry.isCore || !!account.owned[entry.id] || avatar[entry.slot] === entry.id
-    )
+    items
   };
 }
 
@@ -308,6 +520,8 @@ function adminItem(entry, config, nowMs) {
     icon: item.icon || '',
     basePrice: item.basePrice,
     isVisible: item.isVisible,
+    season: set?.season || null,
+    seasonActive: !!item.season && discountIsActive(item.season, nowMs),
     discount: item.discount || null,
     discountActive: offer.percent > 0,
     price: offer.price,
@@ -340,11 +554,16 @@ function createKioskService(store, options) {
     account.discounts = account.discounts || {};
     account.purchases = account.purchases || {};
     account.owned = account.owned || {};
+    // Older accounts did not store their lifetime total. Recover at least the thresholds already reached.
+    if (!Number.isFinite(account.totalXP)) {
+      account.totalXP = Math.min(5000000, (account.prestige || 0) * PRESTIGE_XP + (account.xp || 0));
+    }
     return account;
   }
 
   async function save(account) {
     account.updatedAt = now();
+    account.accountVersion = (account.accountVersion || 0) + 1;
     await store.put(account.name, account);
     return account;
   }
@@ -379,20 +598,44 @@ function createKioskService(store, options) {
     return config;
   }
 
-  function writeOverride(id, next) {
+  function withConfigWrite(write) {
     const run = configQueue.then(async () => {
       const current = await loadConfig(true);
-      const entry = { ...next, rev: ((current[id] && current[id].rev) || 0) + 1, updatedAt: now() };
-      if (typeof store.putConfigItem === 'function') await store.putConfigItem(id, entry);
-      config = { ...current, [id]: entry };
-      configAt = Date.now();
-      return adminItem(BY_ID[id], config, now());
+      return write(current);
     });
     configQueue = run.then(
       () => undefined,
       () => undefined
     );
     return run;
+  }
+
+  async function saveConfigEntry(current, id, entry) {
+    if (typeof store.putConfigItem === 'function') await store.putConfigItem(id, entry);
+    config = { ...current, [id]: entry };
+    configAt = Date.now();
+    return config;
+  }
+
+  function writeOverride(id, next, { preserveSeason = false } = {}) {
+    return withConfigWrite(async (current) => {
+      const previous = current[id];
+      const entry = { ...next, rev: (previous?.rev || 0) + 1, updatedAt: now() };
+      if (preserveSeason && previous?.season) entry.season = previous.season;
+      if (entry.season?.eventId && !current[entry.season.eventId]) throw fail(400, 'SEASON_EVENT');
+      return adminItem(BY_ID[id], await saveConfigEntry(current, id, entry), now());
+    });
+  }
+
+  function adminCatalogPayload(current) {
+    const time = now();
+    return {
+      serverTime: time,
+      categories: CATEGORIES,
+      seasons: Object.values(current).filter((entry) => entry.id && SEASON_KEY.test(entry.id))
+        .sort((a, b) => b.startsAt.localeCompare(a.startsAt) || a.name.localeCompare(b.name, 'de')),
+      items: ITEMS.map((entry) => adminItem(entry, current, time))
+    };
   }
 
   return {
@@ -443,6 +686,18 @@ function createKioskService(store, options) {
         seedKohle(account, input || {});
         applyProgress(account, input || {}, now());
         ensureAvatar(account, now());
+        const loginAt = now();
+        if (created) {
+          applyStarterAvatar(account, input, loginAt);
+          if (AVATAR_GENDERS.has(input?.gender)) {
+            account.gender = input.gender;
+            account.avatarGender = input.gender;
+          }
+          account.avatarCreated = !!input?.starterAvatar && typeof input.starterAvatar === 'object' &&
+            !Array.isArray(input.starterAvatar);
+          account.createdAt = loginAt;
+        }
+        account.lastLoginAt = loginAt;
         await save(account);
         return {
           created,
@@ -457,8 +712,56 @@ function createKioskService(store, options) {
       return withName(name, async () => {
         const account = await load(name);
         if (!account.kohleMigrated && !account.avatar) throw fail(404, 'NO_ACCOUNT');
-        return { ...publicAccount(account, now()), catalog: catalogPayload(account, now(), await loadConfig()) };
+        return { pinSet: !!account.pinHash, ...publicAccount(account, now()), catalog: catalogPayload(account, now(), await loadConfig()) };
       });
+    },
+
+    async progressSnapshot(name) {
+      const account = await load(name);
+      if (!accountExists(account)) throw fail(404, 'NO_ACCOUNT');
+      return publicAccount(account, now());
+    },
+
+    async setLeaderboardConsent(name, participate, { legacyToggles, profile } = {}) {
+      if (typeof participate !== 'boolean') throw fail(400, 'CONSENT');
+      if (typeof store.setLeaderboardConsent !== 'function') throw fail(503, 'CONSENT_UNAVAILABLE');
+      return withName(name, async () => {
+        const account = await load(name);
+        if (!accountExists(account)) throw fail(404, 'NO_ACCOUNT');
+        const savedToggles = Number.isSafeInteger(account.lbToggles)
+          ? account.lbToggles : Math.max(0, Math.min(10, Math.trunc(Number(legacyToggles) || 0)));
+        const lbToggles = savedToggles + Number((account.leaderboardConsent === true) !== participate);
+        const accountVersion = (account.accountVersion || 0) + 1;
+        const published = await store.setLeaderboardConsent(name, participate, accountVersion, lbToggles,
+          participate && profile ? leaderboardProfile(account, profile, now()) : null);
+        return { leaderboardConsent: participate, lbToggles, accountVersion, published: published === true };
+      });
+    },
+
+    async adminAccountActivity(name) {
+      const account = await store.get(name);
+      if (!account || !accountExists(account)) throw fail(404, 'NO_ACCOUNT');
+      return { createdAt: account.createdAt || null, lastLoginAt: account.lastLoginAt || null };
+    },
+
+    async accountStats() {
+      if (typeof store.listAccounts !== 'function') throw fail(503, 'STATS_UNAVAILABLE');
+      const byDay = {};
+      let total = 0;
+      for (const account of await store.listAccounts()) {
+        if (!account || !accountExists(account)) continue;
+        total++;
+        if (!(account.createdAt > 0) || !Number.isFinite(account.createdAt)) continue;
+        const key = localDay.format(account.createdAt);
+        byDay[key] = (byDay[key] || 0) + 1;
+      }
+      return { total, byDay };
+    },
+
+    async accountNames() {
+      if (typeof store.listAccounts !== 'function') throw fail(503, 'ACCOUNTS_UNAVAILABLE');
+      return (await store.listAccounts()).filter((account) => account && accountExists(account) && account.name)
+        .map((account) => account.name);
     },
 
     async acknowledgeUnlock(name) {
@@ -471,10 +774,10 @@ function createKioskService(store, options) {
       });
     },
 
-    async purchase(name, body) {
+    async purchase(name, body, admin = false) {
       return withName(name, async () => {
         const account = await load(name);
-        if (!eligible(account)) throw fail(403, 'LOCKED');
+        if (!admin && !eligible(account)) throw fail(403, 'LOCKED');
         const listed = BY_ID[body && body.cosmeticId];
         if (!listed) throw fail(404, 'UNKNOWN');
         // Name, Preis, Sichtbarkeit und Rabatt kommen aus der Kiosk-Verwaltung.
@@ -492,7 +795,9 @@ function createKioskService(store, options) {
           return { alreadyOwned: true, account: publicAccount(account, now()) };
         }
         if (!item.isVisible) throw fail(403, 'HIDDEN');
-        const offer = offerOf({ ...item, discount: account.discounts[item.id] || item.discount || null }, now());
+        const time = now();
+        if (!seasonalItem(item, time).isVisible) throw fail(403, 'SEASON_CLOSED');
+        const offer = offerOf({ ...item, discount: account.discounts[item.id] || item.discount || null }, time);
         if (offer.version !== Math.trunc(Number(body.catalogVersion))) {
           throw fail(409, 'PRICE_CHANGED', { offer });
         }
@@ -501,6 +806,7 @@ function createKioskService(store, options) {
         }
         if (account.kohle < offer.price) throw fail(402, 'FUNDS');
         account.kohle -= offer.price;
+        account.totalKohleSpent = publicAccount(account, time).totalKohleSpent + offer.price;
         const purchaseId = key;
         account.owned[item.id] = { acquiredAt: now(), purchaseId };
         const result = { cosmeticId: item.id, price: offer.price, purchaseId, kohle: account.kohle };
@@ -512,7 +818,7 @@ function createKioskService(store, options) {
       });
     },
 
-    async saveAvatar(name, body) {
+    async saveAvatar(name, body, admin = false) {
       return withName(name, async () => {
         const account = await load(name);
         const incoming = body && body.avatar;
@@ -531,14 +837,18 @@ function createKioskService(store, options) {
           const item = BY_ID[id];
           if (!item || item.slot !== slot) throw fail(400, 'SLOT');
           if (!owns(account, id)) throw fail(403, 'NOT_OWNED');
-          if (item.basePrice > 0) paid = true;
+          if (item.basePrice > 0 && account.owned[id]?.source !== 'starter' && account.avatar?.[slot] !== id) paid = true;
           next[slot] = id;
         }
-        if (paid && !eligible(account)) throw fail(403, 'LOCKED');
+        if (paid && !admin && !eligible(account)) throw fail(403, 'LOCKED');
         next.version = account.avatarVersion + 1;
         next.updatedAt = now();
         account.avatar = next;
         account.avatarVersion = next.version;
+        if (AVATAR_GENDERS.has(body.avatarGender)) {
+          account.avatarGender = body.avatarGender;
+          account.avatarCreated = true;
+        }
         await save(account);
         return publicAccount(account, now());
       });
@@ -548,6 +858,13 @@ function createKioskService(store, options) {
       return withName(name, async () => {
         const account = await load(name);
         if (!accountExists(account)) throw fail(404, 'NO_ACCOUNT');
+        if (AVATAR_GENDERS.has(body?.gender)) account.gender = body.gender;
+        if (typeof body?.shareKiosk === 'boolean' && (body.migrateShareKiosk !== true || account.shareKiosk == null)) {
+          account.shareKiosk = body.shareKiosk;
+        }
+        if (!Number.isSafeInteger(account.lbToggles) && Number.isSafeInteger(body?.migrateLbToggles) && body.migrateLbToggles > 0) {
+          account.lbToggles = Math.min(10, body.migrateLbToggles);
+        }
         applyProgress(account, body || {}, now());
         await save(account);
         return publicAccount(account, now());
@@ -557,18 +874,104 @@ function createKioskService(store, options) {
     async credit(name, body) {
       return withName(name, async () => {
         const account = await load(name);
-        const xp = Math.trunc(Number(body && body.xp));
-        const key = String((body && body.idempotencyKey) || '');
-        if (xp < 1 || xp > 5000 || !/^[A-Za-z0-9_-]{8,80}$/.test(key)) throw fail(400, 'CREDIT');
-        if (account.purchases['credit:' + key]) return publicAccount(account, now());
-        const amount =
-          body.kohle === undefined
-            ? Math.floor(xp / 10)
-            : Math.max(-500, Math.min(500, Math.trunc(Number(body.kohle))));
-        account.kohle = Math.max(0, Math.min(5000000, account.kohle + amount));
-        account.purchases['credit:' + key] = { cosmeticId: '', expectedPrice: amount, result: { kohle: account.kohle } };
+        if (!accountExists(account)) throw fail(404, 'NO_ACCOUNT');
+        const boost = !['prestige', 'revoke'].includes(body?.kind) && typeof store.getBoost === 'function'
+          ? await store.getBoost() : null;
+        const badge = body?.kind === 'badge' && /^[A-Za-z0-9_-]{1,100}$/.test(body.badgeId || '') &&
+          typeof store.getBadgeSetting === 'function' ? await store.getBadgeSetting(body.badgeId) : null;
+        const validId = /^[A-Za-z0-9_-]{1,60}$/.test(body?.id || '');
+        const configured = !validId ? null : body.kind === 'endspurt' ? await store.getEndspurtItem?.(body.id) :
+          body.kind === 'challenge' && body.slot ? await store.getChallenge?.(body.id) : null;
+        const time = now();
+        const grant = resolveGrant(body, time, boost, badge, configured);
+        if (!grant) throw fail(400, 'CREDIT');
+        if (body.kind === 'achievement') {
+          const threshold = { 'ach-buy_1': 1, 'ach-buy_5': 5, 'ach-buy_10': 10 }[body.id];
+          if (threshold && publicAccount(account, time).purchasedIds.length < threshold) throw fail(403, 'PURCHASE_COUNT');
+          if (body.id === 'ach-undercover' && (account.lbToggles || 0) < 10) throw fail(403, 'CONSENT_COUNT');
+        }
+        const prior = account.grants?.[grant.id] || grant.legacy?.map((id) => account.grants?.[id]).find(Boolean);
+        if (!prior || !grant.direct) {
+          applyGrant(account, grant, time, { trusted: grant.trusted === true });
+          if (grant.direct && !grant.trusted) {
+            account.accountActivityXP = (account.accountActivityXP || 0) + grant.xp;
+            account.accountActivityKohle = (account.accountActivityKohle || 0) + grant.kohle;
+          }
+        }
         await save(account);
-        return publicAccount(account, now());
+        const response = publicAccount(account, now());
+        return grant.direct ? { ...response, reward: prior || account.grants[grant.id], replay: !!prior } : response;
+      });
+    },
+
+    async creditActivity(name, grant) {
+      if (!/^[A-Za-z0-9:_.-]{4,160}$/.test(grant?.id || '') ||
+          ![grant.xp, grant.kohle].every((value) => Number.isInteger(value) && value >= 0 && value <= 5000)) {
+        throw fail(400, 'CREDIT');
+      }
+      return withName(name, async () => {
+        const time = now();
+        const apply = (account) => {
+          if (!account || !accountExists(account)) throw fail(404, 'NO_ACCOUNT');
+          if (account.grants?.[grant.id]) return account;
+          if (!Number.isFinite(account.totalXP)) {
+            account.totalXP = (account.prestige || 0) * PRESTIGE_XP + (account.xp || 0);
+          }
+          applyGrant(account, grant, time, { trusted: true });
+          account.updatedAt = time;
+          account.accountVersion = (account.accountVersion || 0) + 1;
+          return account;
+        };
+        let account;
+        if (typeof store.updateAccount === 'function') account = await store.updateAccount(name, apply);
+        else {
+          account = apply(await store.get(name));
+          await store.put(name, account);
+        }
+        account.owned ||= {};
+        return publicAccount(account, time);
+      });
+    },
+
+    async badgeRedemptionAccount(name) {
+      return withName(name, async () => {
+        const id = randomBytes(16).toString('hex');
+        const identify = (account) => {
+          if (!account || !accountExists(account)) throw fail(404, 'NO_ACCOUNT');
+          return account.badgeRedemptionId ? undefined : { ...account, badgeRedemptionId: id };
+        };
+        const account = await store.updateBadgeAccount(name, identify);
+        return account.badgeRedemptionId;
+      });
+    },
+
+    async creditSingleBadge(name, hash, claim) {
+      return withName(name, async () => {
+        const time = now();
+        const account = await store.updateBadgeAccount(name, (current) => {
+          if (!current || current.badgeRedemptionId !== claim.owner) throw fail(409, 'BADGE_ACCOUNT');
+          if (current.badgeSingleReceipts?.[hash]) return undefined;
+          const receipts = current.badgeSingleReceipts ||= {};
+          if (!claim.repeatable && (current.grants?.['badge:' + claim.badgeId] ||
+              Object.values(receipts).some((receipt) => receipt.badgeId === claim.badgeId))) {
+            throw fail(409, 'BADGE_OWNED');
+          }
+          if (!Number.isFinite(current.totalXP)) {
+            current.totalXP = (current.prestige || 0) * PRESTIGE_XP + (current.xp || 0);
+          }
+          const { xp, kohle, badgeId, badge } = claim;
+          applyGrant(current, { id: 'badge-single:' + hash, xp, kohle }, time, { trusted: true });
+          receipts[hash] = { hash, badgeId, xp, kohle, ts: time, ...(badge ? { badge } : {}) };
+          current.accountVersion = (current.accountVersion || 0) + 1;
+          current.updatedAt = time;
+          return current;
+        });
+        const redemption = account?.badgeSingleReceipts?.[hash];
+        if (!redemption) throw fail(503, 'BADGE_RETRY');
+        const count = claim.repeatable
+          ? Object.values(account.badgeSingleReceipts).filter((receipt) => receipt.badgeId === claim.badgeId).length
+          : 0;
+        return { account: publicAccount({ ...account, owned: account.owned || {} }, time), redemption: { ...redemption, count } };
       });
     },
 
@@ -590,11 +993,18 @@ function createKioskService(store, options) {
         if (body && body.module) account.module = String(body.module).slice(0, 80);
         if (body && body.xpDelta !== undefined && body.xpDelta !== null && body.xpDelta !== '') {
           const delta = Math.max(-5000000, Math.min(5000000, Math.trunc(Number(body.xpDelta) || 0)));
+          const before = account.xp || 0;
           account.xp = Math.max(0, Math.min(5000000, (account.xp || 0) + delta));
+          account.totalXP = Math.max(account.xp, Math.min(5000000, account.totalXP + account.xp - before));
+          if ((account.xp >= UNLOCK_XP || account.prestige >= 1) && !account.kioskUnlockedAt) {
+            account.kioskUnlockedAt = now();
+          }
         }
         if (body && body.unlockKiosk) {
           // Nur die Freischaltung: Der Spielstand am Gerät bleibt maßgeblich, daher keine neue Revision.
+          // Das YEAHH-Fenster bleibt Azubis vorbehalten, die Rang 7 wirklich erreichen.
           if (!account.kioskUnlockedAt) account.kioskUnlockedAt = now();
+          if (!account.kioskUnlockAcknowledgedAt) account.kioskUnlockAcknowledgedAt = account.kioskUnlockedAt;
         } else {
           account.adminRevision = (account.adminRevision || 0) + 1;
         }
@@ -624,6 +1034,11 @@ function createKioskService(store, options) {
         if (!entry || entry.used) throw fail(404, 'UNKNOWN');
         entry.used = true;
         account.xp = Math.min(5000000, (account.xp || 0) + entry.xp);
+        account.totalXP = Math.min(5000000, account.totalXP + entry.xp);
+        account.kohle = Math.min(5000000, (account.kohle || 0) + Math.floor(entry.xp / 10));
+        if ((account.xp >= UNLOCK_XP || account.prestige >= 1) && !account.kioskUnlockedAt) {
+          account.kioskUnlockedAt = now();
+        }
         account.adminRevision = (account.adminRevision || 0) + 1;
         await save(account);
         return { granted: entry.xp, ...publicAccount(account, now()) };
@@ -666,12 +1081,20 @@ function createKioskService(store, options) {
 
     /** Kiosk-Verwaltung: alle Cosmetics mit Auslieferungsstand und aktueller Einstellung. */
     async adminCatalog() {
-      const current = await loadConfig(true);
-      return {
-        serverTime: now(),
-        categories: CATEGORIES,
-        items: ITEMS.map((entry) => adminItem(entry, current, now()))
-      };
+      return adminCatalogPayload(await loadConfig(true));
+    },
+
+    async adminSaveSeason(id, body) {
+      const name = cleanText(body?.name, 60);
+      if (!name) throw fail(400, 'NAME');
+      const window = cleanSeasonWindow(body);
+      if (!window) throw fail(400, 'SEASON_WINDOW');
+      return withConfigWrite(async (current) => {
+        if (id !== null && (!SEASON_KEY.test(id) || !current[id])) throw fail(404, 'SEASON_EVENT');
+        const key = id || 'season-' + randomBytes(8).toString('hex');
+        const updated = await saveConfigEntry(current, key, { id: key, name, ...window });
+        return { ...adminCatalogPayload(updated), savedSeasonId: key };
+      });
     },
 
     /** Kiosk-Verwaltung: Name, Beschreibung, Icon, Preis, Sichtbarkeit und Sonderangebot eines Cosmetics. */
@@ -700,8 +1123,15 @@ function createKioskService(store, options) {
           if (!discount) throw fail(400, 'DISCOUNT');
           next.discount = discount;
         }
+        if (input.season != null) {
+          const season = cleanSeasonAssignment(input.season);
+          if (!season) throw fail(400, 'SEASON_WINDOW');
+          next.season = season;
+        }
+      } else if (input.season != null) {
+        throw fail(403, 'CORE');
       }
-      return writeOverride(id, next);
+      return writeOverride(id, next, { preserveSeason: !Object.hasOwn(input, 'season') });
     },
 
     /** Kiosk-Verwaltung: zurück auf den Auslieferungsstand. */
@@ -714,6 +1144,7 @@ function createKioskService(store, options) {
 
 module.exports = {
   createKioskService,
+  boostFactor,
   discountIsActive,
   finalPrice,
   blankAccount,

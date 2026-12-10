@@ -1,8 +1,8 @@
   <!-- TAB: Achievements -->
   <div class="tab-panel" id="tab-achievements">
     <div class="tile-title"><span class="icon">🏆</span> Achievements</div>
-    <div class="title-selector-section">
-      <div class="title-selector-label">🏷️ Aktiver Titel</div>
+    <div class="title-selector-section" id="titleSelectorSection" hidden>
+      <label class="title-selector-label" for="titleSelect">🏷️ Aktiver Titel</label>
       <select id="titleSelect" class="title-select" onchange="setActiveTitle(this.value)">
         <option value="">Kein Titel</option>
       </select>
