@@ -11,6 +11,7 @@ const hashOf = (code) => createHash('sha256').update(code).digest('hex');
 const oldCode = (number) => `BONUS-${number.toString(32).toUpperCase().padStart(8, 'A').replaceAll('0', 'Y').replaceAll('1', 'Z')}`;
 const extras = readFileSync(join(__dirname, '../js/extras.js'), 'utf8');
 const bonusScript = extras.split('Bonus-Codes ============================== */')[1].split('/* ============================== Endspurt')[0];
+const customScript = readFileSync(join(__dirname, '../js/custom-reward-codes.js'), 'utf8');
 
 function fixture(legacy = { codes: {}, plain: {} }) {
   const rows = new Map();
@@ -259,45 +260,166 @@ test('client uses the account response and records successful retries only once'
   assert.equal(ctx._modalQueue.length, 1);
 });
 
-test('admin history renders only 100 rows and only deletes on request', async () => {
-  const nodes = {
-    rewardCount: {},
-    rewardHistory: {},
-    rewardXp: { value: '0' },
-    rewardKohle: { value: '5000' },
-    rewardMsg: { value: 'Danke' }
+function element(tag) {
+  const node = {
+    tag, childNodes: [], hidden: false,
+    append(...children) { this.childNodes.push(...children.flatMap((child) => child?.tag === '#fragment' ? child.childNodes : [child])); },
+    replaceChildren(...children) { this.childNodes = []; this.append(...children); },
+    contains(child) { return this.childNodes.includes(child); },
+    setAttribute() {},
+    focus() { this.focused = true; },
+    set textContent(value) { this.replaceChildren(value); },
+    get textContent() { return this.childNodes.map((child) => child?.textContent ?? child).join(''); }
   };
+  return node;
+}
+
+function rewardAdminFixture({ direct = false, ...overrides } = {}) {
+  const nodes = {
+    rewardCount: element('p'), rewardHistory: element('div'), rewardResult: element('div'),
+    rewardMsg: { value: 'Danke' }, adminPaneRewards: { hidden: true },
+    adminCustomRewardForm: { hidden: false },
+    adminCustomRewardModal: { classList: { contains: () => false } },
+    customRewardResult: element('p'), customRewardSave: element('button'), customRewardCopy: element('button'),
+    customRewardAudience: { value: 'all' }, customRewardEffect: { value: 'amount' },
+    customRewardCode: { value: '' }, customRewardTotal: { value: '1' },
+    customRewardXp: { value: '0' }, customRewardKohle: { value: '5000' }, customRewardMessage: { value: 'Manuell' }
+  };
+  const context = vm.createContext({
+    document: {
+      getElementById: (id) => nodes[id],
+      querySelectorAll: () => [],
+      createElement: element,
+      createDocumentFragment: () => element('#fragment')
+    },
+    confirm: () => true,
+    nlAdminView: () => true,
+    nlUsesDirectFirebase: () => direct,
+    nlNum: String,
+    nlWhen: String,
+    showToast: assert.fail,
+    ...overrides
+  });
+  vm.runInContext(bonusScript + customScript, context);
+  return { context, nodes };
+}
+
+test('the tab offers presets and exactly one manual entry, reusing the custom reward form', () => {
+  const views = readFileSync(join(__dirname, '../views/tabs/admin.html'), 'utf8');
+  const pane = views.split('id="adminPaneRewards"')[1].split('</section>')[0];
+  assert.equal(Array.from(pane.matchAll(/openCustomRewardCode\(false\)/g)).length, 1);
+  assert.match(pane, /id="rewardSets"/);
+  assert.match(pane, /id="rewardHistory"/);
+  assert.doesNotMatch(pane, /rewardXp|rewardKohle|customRewardAdminCard|letzten 100/);
+  const modal = readFileSync(join(__dirname, '../views/modals/admin-user-editor.html'), 'utf8');
+  for (const id of ['customRewardCode', 'customRewardXp', 'customRewardKohle', 'customRewardAudience', 'customRewardTarget',
+    'customRewardBoostMinutes', 'customRewardTotal', 'customRewardPerUser', 'customRewardMessage']) {
+    assert.match(modal, new RegExp(`id="${id}"`));
+  }
+});
+
+test('hosted history paginates all rows and only deletes on request', async () => {
   const rows = Array.from({ length: 102 }, (_, index) => {
     const code = oldCode(index + 100);
     return { code, hash: hashOf(code), xp: 25, kohle: 5, ts: index, used: false, pending: index === 1 };
   });
   const calls = [];
-  const ctx = vm.createContext({
-    document: { getElementById: (id) => nodes[id] },
-    confirm: () => true,
+  const { context: ctx, nodes } = rewardAdminFixture({
     kioskAdminApi: async (path, method, body) => {
       calls.push({ path, method, body: body && { ...body } });
+      if (method === 'DELETE') rows.splice(rows.findIndex(({ hash }) => path.endsWith(hash)), 1);
       return method === 'POST' ? rows[0] : rows;
-    },
-    nlAdmin: () => true,
-    nlEsc: String,
-    nlNum: String,
-    nlWhen: String,
-    showToast: assert.fail
+    }
   });
-  vm.runInContext(bonusScript, ctx);
   await ctx.nlLoadRewards();
-  assert.match(nodes.rewardCount.textContent, /^100 Codes · 99 offen/);
-  assert.equal(nodes.rewardHistory.innerHTML.includes(rows[99].code), true);
-  assert.equal(nodes.rewardHistory.innerHTML.includes(rows[100].code), false);
-  assert.equal(nodes.rewardHistory.innerHTML.includes(`nlDeleteReward('${rows[1].hash}')`), false);
-  await ctx.nlMakeReward();
-  await ctx.nlDeleteReward(rows[0].hash);
+  const history = nodes.rewardHistory;
+  const pager = () => history.childNodes[0].childNodes;
+  const items = () => history.childNodes[1].childNodes;
+  assert.match(nodes.rewardCount.textContent, /^102 Codes · 101 offen/);
+  assert.equal(items().length, 10);
+  assert.equal(items()[1].childNodes[2].textContent, 'Kopieren', 'pending code cannot be deleted');
+  for (let i = 0; i < 10; i++) pager()[2].onclick();
+  assert.match(pager()[1].textContent, /Seite 11 von 11/);
+  assert.equal(pager()[2].disabled, true);
+  assert.equal(items().length, 2);
+  assert.match(items()[1].textContent, new RegExp(rows[101].code));
+  assert.equal(calls.length, 1, 'turning pages uses the loaded history snapshot');
+  const { hash } = rows[101];
+  await items()[1].childNodes[2].childNodes[1].onclick();
+  assert.match(pager()[1].textContent, /101–101 von 101/);
+  assert.equal(items().length, 1);
   assert.deepEqual(calls, [
     { path: '/api/admin/bonus-codes', method: 'GET', body: undefined },
-    { path: '/api/admin/bonus-codes', method: 'POST', body: { xp: 0, kohle: 5000, msg: 'Danke' } },
-    { path: '/api/admin/bonus-codes', method: 'GET', body: undefined },
-    { path: `/api/admin/bonus-codes/${rows[0].hash}`, method: 'DELETE', body: undefined },
+    { path: `/api/admin/bonus-codes/${hash}`, method: 'DELETE', body: undefined },
     { path: '/api/admin/bonus-codes', method: 'GET', body: undefined }
   ]);
+});
+
+test('hosted presets and the shared manual form preserve the existing API payloads', async () => {
+  const calls = [];
+  const { context, nodes } = rewardAdminFixture({
+    kioskAdminApi: async (path, method, body) => {
+      if (method === 'GET') return [];
+      calls.push({ path, method, body: { ...body } });
+      return { code: oldCode(calls.length), xp: 50, kohle: 10 };
+    }
+  });
+  await context.nlMakeReward('M');
+  assert.match(nodes.rewardResult.textContent, new RegExp(oldCode(1)));
+  await context.saveCustomRewardCode();
+  assert.match(nodes.customRewardResult.textContent, new RegExp(oldCode(2)));
+  assert.deepEqual(calls, [
+    { path: '/api/admin/bonus-codes', method: 'POST', body: { set: 'M', msg: 'Danke' } },
+    { path: '/api/admin/bonus-codes', method: 'POST', body: { xp: 0, kohle: 5000, msg: 'Manuell' } }
+  ]);
+});
+
+test('direct tab creates presets and pages Firebase history without the hosted API', async () => {
+  const rows = Object.fromEntries(Array.from({ length: 101 }, (_, index) => [
+    hashOf(`OLD-${index}`), { xp: 50, kohle: 0, target: '', total: 1, perUser: 1, used: 0, createdAt: index }
+  ]));
+  const storage = new Map();
+  const db = { ref(path) {
+    return {
+      async once() {
+        if (path.startsWith('rewardCodes/')) throw Object.assign(new Error(), { code: 'PERMISSION_DENIED' });
+        return { val: () => path === 'customRewardCodes' ? rows : null };
+      },
+      async transaction(update) {
+        assert.match(path, /^customRewardCodes\//);
+        const key = path.split('/')[1];
+        const row = update(rows[key] ?? null);
+        if (row === undefined) return { committed: false };
+        rows[key] = row;
+        return { committed: true };
+      }
+    };
+  } };
+  const { context, nodes } = rewardAdminFixture({
+    direct: true,
+    CODES: [], NL_BASE_CODES: [],
+    NLSecurity: { sha256: hashOf, isAdminCode: () => false },
+    localStorage: { getItem: (key) => storage.get(key), setItem: (key, value) => storage.set(key, value) },
+    nlDb: () => db,
+    nlRandom: () => 'AXXX123ABCDE',
+    nlReservedHashes: () => new Set(),
+    nlLegacySettings: () => ({}),
+    nlPermaReserved: (code) => code.startsWith('BONUS-'),
+    nlNetworkDeadline: (promise) => promise,
+    kioskAdminApi: () => assert.fail('direct Firebase must not call the hosted API')
+  });
+  context.nlRememberCustomRewardCode('OLD-0', '');
+  await context.nlMakeReward('L');
+  const code = 'BONUS_AXXX123ABCDE';
+  const row = rows[hashOf(code)];
+  assert.deepEqual([row.xp, row.kohle, row.total, row.perUser], [100, 25, 1, 1]);
+  assert.match(nodes.rewardResult.textContent, new RegExp(code));
+  assert.equal(context.nlKnownCustomRewardCode(hashOf(code)).code, code);
+  assert.match(nodes.rewardCount.textContent, /^102 Codes · 102 offen/);
+  const history = nodes.rewardHistory;
+  assert.match(history.textContent, new RegExp(code));
+  for (let i = 0; i < 10; i++) history.childNodes[0].childNodes[2].onclick();
+  assert.match(history.textContent, /Seite 11 von 11/);
+  assert.match(history.textContent, /OLD-0/);
+  assert.doesNotMatch(history.textContent, new RegExp(code));
 });

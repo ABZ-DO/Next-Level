@@ -15,6 +15,18 @@
         ".validate": "newData.child('name').isString() && newData.child('name').val().length <= 80 && newData.child('xp').isNumber() && newData.child('xp').val() >= 0 && newData.child('xp').val() <= 5000000 && newData.child('totalXP').isNumber() && newData.child('totalXP').val() >= 0 && newData.child('totalXP').val() <= 5000000"
       }
     },
+    "bootcampLeaderboard": {
+      ".read": true,
+      "$id": {
+        ".write": "auth != null && (auth.token.admin == true || auth.token.super == true)",
+        ".validate": "$id.matches(/^[A-Za-z0-9_-]{1,80}$/) && newData.hasChildren(['team', 'seconds', 'date', 'tips'])",
+        "team": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80" },
+        "seconds": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 359999 && newData.val() % 1 == 0" },
+        "date": { ".validate": "newData.isString() && newData.val().matches(/^[1-9][0-9]{3}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/)" },
+        "tips": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 99999 && newData.val() % 1 == 0" },
+        "$other": { ".validate": false }
+      }
+    },
     "users": {
       "$uid": {
         ".read": "auth != null && (auth.uid == $uid || auth.token.admin == true)",
@@ -50,7 +62,13 @@
       ".read": true,
       "$id": {
         ".write": "auth != null && (auth.token.admin == true || auth.token.super == true)",
-        ".validate": "($id == '_pinned' && newData.child('key').isString() && newData.child('key').val().matches(/^[A-Za-z0-9_-]{1,40}$/) && newData.child('key').val() != '_pinned') || ($id != '_pinned' && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 500 && newData.child('ts').isNumber())"
+        ".validate": "($id == '_pinned' && newData.child('key').isString() && newData.child('key').val().matches(/^[A-Za-z0-9_-]{1,40}$/) && newData.child('key').val() != '_pinned' && !newData.child('reactions').exists()) || ($id != '_pinned' && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 500 && newData.child('ts').isNumber())",
+        "reactions": {
+          "$uid": {
+            ".write": "auth != null && auth.token.nlName != null && auth.uid == $uid && $uid.matches(/^nl_[a-f0-9]{64}$/) && $id != '_pinned' && root.child('news').child($id).child('text').isString()",
+            ".validate": "newData.isString() && (newData.val() == '♥️' || newData.val() == '👍' || newData.val() == '🎉' || newData.val() == '🔥' || newData.val() == '😂' || newData.val() == '👏')"
+          }
+        }
       }
     },
     "social": {
@@ -81,6 +99,19 @@
       }
     },
     "config": {
+      "rarity": {
+        ".read": true,
+        ".write": "auth != null && (auth.token.admin == true || auth.token.super == true)",
+        ".validate": "newData.hasChildren(['badge', 'achievement'])",
+        "$type": {
+          ".validate": "($type == 'badge' || $type == 'achievement') && newData.child('total').isNumber() && newData.child('total').val() >= 0",
+          "counts": {
+            "$award": {
+              ".validate": "$award.matches(/^[a-f0-9]{64}$/) && newData.isNumber() && newData.val() > 0 && newData.val() <= newData.parent().parent().child('total').val()"
+            }
+          }
+        }
+      },
       "boost": {
         ".read": true,
         ".write": "auth != null && (auth.token.admin == true || auth.token.super == true)",

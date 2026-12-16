@@ -13,7 +13,7 @@ const CATEGORIES = [
   { id: 'hair', label: 'Frisuren', hint: 'Frisur und Haarfarbe. Eine Kopfbedeckung ersetzt die Frisur nur in der Ansicht.', groups: [{ slot: 'hairStyle', label: 'Frisur' }, { slot: 'hairColor', label: 'Haarfarbe' }] },
   { id: 'beard', label: 'Bärte', hint: 'Bartform und Bartfarbe.', groups: [{ slot: 'beardStyle', label: 'Bartform' }, { slot: 'beardColor', label: 'Bartfarbe' }] },
   { id: 'headwear', label: 'Kopfbedeckung', hint: 'Hut, Hijab und Mützen sind Frisur-Varianten. Die gewählte Frisur bleibt gespeichert.', groups: [{ slot: 'headwearStyle', label: 'Art' }, { slot: 'headwearColor', label: 'Farbe' }] },
-  { id: 'top', label: 'Oberteil', hint: 'Farbe und Motiv. Der Schnitt sitzt unter Körper. Motive sind weiß, auf einem weißen Shirt sieht man sie nicht.', groups: [{ slot: 'clothesColor', label: 'Farbe' }, { slot: 'clothesGraphic', label: 'Motiv' }] },
+  { id: 'top', label: 'Oberteil', hint: 'Farbe und Motiv. Motive passen auch auf das kostenlose Basisshirt.', groups: [{ slot: 'clothesColor', label: 'Farbe' }, { slot: 'clothesGraphic', label: 'Motiv' }] },
   { id: 'accessory', label: 'Accessoires', hint: 'Brillen, Ohrringe und Piercings. Kappen und Mützen findest du unter Kopfbedeckung.', groups: [{ slot: 'glasses', label: 'Brille' }, { slot: 'jewelry', label: 'Schmuck' }] },
   { id: 'costume', label: 'Kostüme', hint: 'Saisonale Kostüme. Ein Kostüm liegt über Bart, Kleidung oder Kopfbedeckung, die Auswahl darunter bleibt gespeichert. Die einzelne Weihnachtsmütze gibt es unter Kopfbedeckung.', groups: [{ slot: 'costume', label: 'Kostüm' }] },
   { id: 'frame', label: 'Rahmen', hint: 'Rahmen um deinen Avatar: Jahreszeiten, Gold und Glow.', groups: [{ slot: 'frame', label: 'Rahmen' }] },
@@ -110,7 +110,7 @@ const CLOTHES = [
   ['clothes-scoop', 'shirtScoopNeck', 'Shirt mit Rundausschnitt', '', 0, false],
   ['clothes-v', 'shirtVNeck', 'Shirt mit V-Ausschnitt', '', 0, false]
 ];
-// Aufdrucke für das „Shirt mit Motiv“ (graphicShirt). Auf anderen Oberteilen zeichnet Avataaars sie nicht.
+// Aufdrucke nutzt der Renderer beim Basisshirt und beim Schnitt „Shirt mit Motiv“.
 const SHIRT_GRAPHICS = [
   ['bat', 'Fledermaus'], ['bear', 'Bär'], ['cumbia', 'Cumbia'], ['deer', 'Hirsch'], ['diamond', 'Diamant'],
   ['hola', 'Hola'], ['pizza', 'Pizza'], ['resist', 'Resist'], ['skull', 'Totenkopf'], ['skullOutline', 'Totenkopf-Umriss']

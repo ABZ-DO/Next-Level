@@ -18,7 +18,8 @@ function setup({ admin = false, reduced = false, database = false } = {}) {
     endspurtGrid: grid, endspurtProgress: {}, endspurtFill: {}, endspurtGoal: {}, endspurtGear: {},
     endspurtAdmin: { hidden: true }, endspurtAdminList: {}, endspurtNote: {},
     endspurtHero: { dataset: {} }, endspurtTitle: {}, endspurtLaunch: {}, endspurtBoard: {},
-    endspurtTasks: { focus: () => focuses.push('tasks') },
+    endspurtTasks: { focus: () => focuses.push('tasks') }, endspurtConfirmTask: {},
+    endspurtConfirmCancel: { focus: () => focuses.push('cancel') },
     'tab-endspurt': { classList: { contains: () => true } },
     endspurtEditorTitle: {}, esTitle: { focus: noop }, esDesc: {}, esXp: {}, esOrder: {}, esDeleteBtn: {}
   };
@@ -187,6 +188,28 @@ test('a failed Endspurt reward leaves the same step available for retry', async 
   await run(`nlEndspurtDone('one')`);
   assert.ok(context.state.x.endspurt.done.one > 0);
   assert.equal(context.state.logbuch[0].reward, '750 XP / 75 Kohle');
+});
+
+test('Endspurt cards require confirmation and cancelling or changing profile does not pay', async () => {
+  const { run, context, grid, fields, grants, focuses } = setup();
+  run(`_nlEndspurtRemote = {
+    one: { title: 'Eine Aufgabe', xp: 50, order: 1 },
+    two: { title: 'Zweite Aufgabe', xp: 50, order: 2 }
+  }; nlStartEndspurt()`);
+  assert.match(grid.innerHTML, /nlAskEndspurtDone\('one'\)/);
+  run("nlAskEndspurtDone('one')");
+  assert.match(fields.endspurtConfirmTask.textContent, /Eine Aufgabe/);
+  assert.equal(focuses.at(-1), 'cancel');
+  run('nlCloseEndspurtConfirm()');
+  await run('nlConfirmEndspurtDone()');
+  run("nlAskEndspurtDone('one'); state.name = 'Andere Person'");
+  await run('nlConfirmEndspurtDone()');
+  assert.equal(context.state.x.endspurt.done.one, undefined);
+  assert.deepEqual(grants, []);
+  await run("nlAskEndspurtDone('one'); nlConfirmEndspurtDone()");
+  await run('nlConfirmEndspurtDone()');
+  assert.ok(context.state.x.endspurt.done.one);
+  assert.deepEqual(grants, [{ kind: 'endspurt', id: 'one', xp: 50 }]);
 });
 
 test('Admin can edit, add and delete items while retaining the default data and optional flag', async () => {

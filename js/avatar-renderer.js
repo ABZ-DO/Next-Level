@@ -90,6 +90,14 @@ function avatarOptions(avatar) {
     const spec = renderSpec(look[slot]);
     if (spec) Object.assign(options, spec);
   });
+  // Das Basisshirt trägt Aufdrucke ohne einen zusätzlichen Shopartikel.
+  if (options.clothesGraphicProbability > 0) {
+    if (look.clothes === 'top-tee') options.clothesVariant = 'graphicShirt';
+    if (options.clothesVariant === 'graphicShirt' && look.clothesColor === 'top-color-white') {
+      // Der Aufdruck ist weiß; der Kontrast gehört zur Darstellung, nicht zum Einkauf.
+      options.clothesColor = renderSpec('top-color-navy')?.clothesColor || '1e3a6e';
+    }
+  }
   const hat = renderSpec(look.headwearStyle);
   const hair = renderSpec(look.hairStyle);
   if (hat && hat.topVariant) Object.assign(options, hat);

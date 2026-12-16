@@ -8,6 +8,27 @@ let kioskBrowserLoaded = false;
 let kioskBrowserWriteVersion = 0;
 
 const KIOSK_BROWSER_SEASON_ID = /^season-[a-f0-9]{16}$/;
+const KIOSK_BROWSER_SLOTS = new Map(NL_KIOSK_DEFAULT.items.map(({ id, slot }) => [id, slot]));
+
+// Older saves can have missing, empty, or legacy slots. Normalize them before
+// comparing a draft or checking ownership, without changing the saved state.
+function kioskBrowserAvatar(avatar) {
+  const next = defaultAvatar();
+  if (!avatar) return next;
+  const legacy = {
+    hairStyle: avatar.hairStyle === 'hair-bald' ? 'hair-none' : '',
+    eyes: avatar.expression === 'expr-friendly' ? 'eyes-happy' : '',
+    mouth: avatar.expression === 'expr-neutral' ? 'mouth-default' : '',
+    clothes: avatar.topStyle,
+    clothesColor: avatar.topColor
+  };
+  for (const slot of Object.keys(next)) {
+    if (KIOSK_BROWSER_SLOTS.get(avatar[slot]) === slot) next[slot] = avatar[slot];
+    else if (KIOSK_BROWSER_SLOTS.get(legacy[slot]) === slot) next[slot] = legacy[slot];
+  }
+  if (typeof avatar.seed === 'string' && /^nl-[a-z0-9-]{1,40}$/.test(avatar.seed)) next.seed = avatar.seed;
+  return next;
+}
 
 function kioskBrowserText(value, max) {
   return typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, max) : '';

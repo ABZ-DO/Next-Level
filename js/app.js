@@ -735,17 +735,6 @@ const ACHIEVEMENTS = [
     title: { female: 'die Wochen-MVP', male: 'der Wochen-MVP', position: 'suffix' },
     check: (s) => (s.modulWeeklyCount || 0) >= 20
   },
-  {
-    id: 'avatar_anlegen',
-    group: 'misc',
-    emoji: '🪞',
-    name: 'Gesicht gezeigt',
-    xp: 50,
-    desc: 'Ersten Avatar im Generator angelegt.',
-    bonus: null,
-    title: null,
-    check: (s) => !!s.avatarCreated
-  },
   // Gruppe: Office Map
   {
     id: 'magnetic',
@@ -837,7 +826,18 @@ const ACHIEVEMENTS = [
     title: null,
     check: () => false
   },
-  // Kiosk-Käufe
+  // Avatar-Shop
+  {
+    id: 'avatar_anlegen',
+    group: 'misc',
+    emoji: '🪞',
+    name: 'Gesicht zeigen',
+    xp: 50,
+    desc: 'Im Avatar-Shop erstmals ein anderes kostenloses Basisteil ausgewählt und den Avatar gespeichert.',
+    bonus: null,
+    title: null,
+    check: (s) => s.x?.kioskStandardAvatarSaved === true
+  },
   {
     id: 'buy_1',
     group: 'misc',
@@ -945,6 +945,8 @@ const PAUSE_ACHIEVEMENT = {
 /** Gibt das Achievement-Objekt anhand seiner ID zurück */
 function getAchById(id) {
   if (!id) return null;
+  const special = [SECRET_ACHIEVEMENT, COOKIE_ACHIEVEMENT, PAUSE_ACHIEVEMENT].find((item) => item.id === id);
+  if (special) return special;
   if (typeof nlKioskTitle === 'function') {
     const bought = nlKioskTitle(id);
     if (bought) return bought;
@@ -1011,6 +1013,7 @@ let state = {
   // Activity Bar
   activityPos: 20,
   activityLastProcessed: null,
+  activityHistoryThrough: null,
   activityConsecutive: 0,
   // Schule & Abwesenheiten
   schoolDays: { 1: false, 2: false, 3: false, 4: false, 5: false },
@@ -1153,13 +1156,13 @@ function persistableState() {
 
 let _resetting = false;
 
-function saveState({ syncKiosk = true } = {}) {
+function saveState({ syncKiosk = true, syncLeaderboard = true } = {}) {
   if (_resetting) return;
   if (syncKiosk && typeof markKioskUnlock === 'function') markKioskUnlock();
   if (state.name) state._lastKnownName = state.name;
   localStorage.setItem('nlv6', persistableState());
   // Score live in Firebase aktualisieren
-  if (!leaderboardLeavePending() && typeof window.firebaseUploadScore === 'function') {
+  if (syncLeaderboard && !leaderboardLeavePending() && typeof window.firebaseUploadScore === 'function') {
     window.firebaseUploadScore(state).catch((e) => console.warn('Firebase Upload:', e));
   }
 }
@@ -1191,6 +1194,7 @@ function loadState(raw = localStorage.getItem('nlv6') || localStorage.getItem('n
       streakFreezesUsed: p.streakFreezesUsed || 0,
       activityPos: p.activityPos !== undefined ? p.activityPos : 20,
       activityLastProcessed: p.activityLastProcessed || null,
+      activityHistoryThrough: p.activityHistoryThrough || null,
       activityConsecutive: p.activityConsecutive || 0,
       schoolDays: p.schoolDays || { 1: false, 2: false, 3: false, 4: false, 5: false },
       absences: p.absences || [],
@@ -1294,7 +1298,7 @@ let _obClaim = null;
 let _obDraft = null;
 
 const OB_AVATAR_SHARED = [
-  { slot: 'skinColor', label: 'Hautton', options: [['skin-natural-01', 'Hautton 01'], ['skin-natural-05', 'Hautton 05'], ['skin-natural-10', 'Hautton 10']] },
+  { slot: 'skinColor', label: 'Hautton', options: [['skin-natural-01', 'Hautton 01'], ['skin-natural-03', 'Hautton 03 (Standard)'], ['skin-natural-05', 'Hautton 05'], ['skin-natural-10', 'Hautton 10']] },
   { slot: 'hairColor', label: 'Haarfarbe', options: [['hair-black', 'Schwarz'], ['hair-brown', 'Braun'], ['hair-blonde', 'Blond']] },
   { slot: 'mouth', label: 'Ausdruck', options: [['mouth-smile', 'Lächeln'], ['mouth-default', 'Neutral'], ['mouth-serious', 'Ernst']] }
 ];
@@ -1813,12 +1817,14 @@ async function obFinishNew() {
       obShowStep('welcome');
       return;
     }
-    const profile = nlDirectPinProfile(name, { module: _obSelectedModule, gender: _obSelectedGender, avatar: _obDraft });
+    const profile = { ...nlDirectPinProfile(name, { module: _obSelectedModule, gender: _obSelectedGender, avatar: _obDraft }),
+      createdAt: Date.now() };
     await nlWriteBrowserAccount(profile, _obPin);
     if (_obName !== name) return;
     state.name = name;
     state.avatar = profile.avatar;
     (state.x ||= {}).browserPinAccount = true;
+    state.x.browserRegistrationAt = profile.createdAt;
     window._kioskPinSet = true;
     kioskNeedsPin = false;
   }
@@ -1835,12 +1841,9 @@ async function obFinishNew() {
   state.introCompleted = true;
   _obPin = '';
   grantStarterRewards();
-  const avatarAchievements = recordAvatarCreation(_obSelectedGender);
-  if (avatarAchievements.length) _obAvatarAchievements.push(...avatarAchievements);
   return true;
 }
 
-const _obAvatarAchievements = [];
 function obEnterApp(offerPin) {
   state.name = _obName || state.name;
   state._lastKnownName = state.name;
@@ -1853,7 +1856,6 @@ function obEnterApp(offerPin) {
   setTimeout(initLiveLeaderboard, 800);
   if (typeof initSocial === 'function') initSocial();
   if (typeof initBadgeSettings === 'function') initBadgeSettings();
-  if (_obAvatarAchievements.length) scheduleModals([], _obAvatarAchievements.splice(0));
 }
 
 let _pinOfferAuto = false;
@@ -2214,6 +2216,7 @@ function _handleEscForModal(id) {
   else if (id === 'achievementModal') closeAchievementModal();
   else if (id === 'disclaimerModal') closeDisclaimerBackToSettings();
   else if (id === 'challengeConfirmModal') closeChallengeConfirm();
+  else if (id === 'endspurtConfirmModal' && typeof nlCloseEndspurtConfirm === 'function') nlCloseEndspurtConfirm();
   else if (id === 'pinOffer') obSkipPin();
   else if (id === 'kioskBuyModal' && typeof closeKioskBuy === 'function') closeKioskBuy();
   else if (id === 'kioskUnlockModal' && typeof closeKioskUnlock === 'function') closeKioskUnlock();
@@ -2255,6 +2258,14 @@ function openModal(id) {
 }
 function closeModal(id) {
   document.getElementById(id)?.classList.add('hidden');
+  if (id === 'adminUserEditorModal') {
+    ['adminUserCurrentPin', 'adminUserNewPin'].forEach((pinId) => {
+      const pin = document.getElementById(pinId);
+      if (pin) pin.value = '';
+    });
+    const result = document.getElementById('adminUserResult');
+    if (result) result.textContent = '';
+  }
 }
 
 function getTopModal() {
@@ -2993,6 +3004,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Globaler Keyboard-Handler (Modals + Intro)
   document.addEventListener('keydown', handleModalKeys);
+  document.addEventListener('visibilitychange', () => {
+    if (state.name && document.visibilityState === 'visible' &&
+        !(typeof signedOutAccount === 'function' && signedOutAccount()?.name === state.name) &&
+        processHistory({ initializeRank: false })) {
+      renderStreak();
+      updateActivityBar();
+    }
+  });
   // Klick neben ein Fenster schließt es
   document.addEventListener('mousedown', handleModalPress, true);
   document.addEventListener('click', handleModalBackdropClick);
@@ -3004,7 +3023,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function render() {
   const rank = getCurrentRank();
-  const nextRank = getNextRank();
   const pc = getPrestigeConfig(state.prestige);
 
   // Header
@@ -3042,47 +3060,10 @@ function render() {
     mlb.setAttribute('data-tip', state.module || 'Kein Modul ausgewählt');
   }
 
-  const picCircle = document.getElementById('profilePicCircle');
-  if (picCircle) {
-    if (typeof renderAvatar === 'function') renderAvatar(picCircle, state.avatar);
-    else NLSecurity.fillPic(picCircle, state.profilePic);
-  }
+  renderHeaderAvatar();
   if (typeof updateKioskTabLabel === 'function') updateKioskTabLabel();
 
-  // XP & Fortschritt
-  _setEl('xpDisplay', (state.xp || 0).toLocaleString('de-DE'));
-  _setEl('kohleDisplay', (state.kohle || 0).toLocaleString('de-DE'));
-
-  const xpTotalSub = document.getElementById('xpTotalSub');
-  if (xpTotalSub) {
-    xpTotalSub.style.display = state.prestige > 0 ? 'block' : 'none';
-    _setEl('xpTotalDisplay', (state.totalXP || state.xp).toLocaleString('de-DE'));
-  }
-
-  if (nextRank) {
-    const prevXP = rank.xp;
-    const needed = nextRank.xp - prevXP;
-    const have = state.xp - prevXP;
-    const pct = Math.min(100, Math.max(0, Math.round((have / needed) * 100)));
-    const remain = (nextRank.xp - state.xp).toLocaleString('de-DE');
-    _setEl('xpNext', '', true);
-    document.getElementById('xpNext').innerHTML =
-      `Noch <strong>${remain} XP</strong> bis ${nextRank.icon} ${nextRank.name}`;
-    const pf = document.getElementById('progFill');
-    if (pf) pf.style.width = pct + '%';
-    _setEl('progPct', pct + '%');
-    const pBtnWrap = document.getElementById('prestigeBtnWrap');
-    if (pBtnWrap) pBtnWrap.style.display = 'none';
-  } else {
-    _setEl('xpNext', '🏆 Maximaler Rang erreicht!');
-    const pf = document.getElementById('progFill');
-    if (pf) pf.style.width = '100%';
-    _setEl('progPct', '100%');
-    const pBtnWrap = document.getElementById('prestigeBtnWrap');
-    if (pBtnWrap) {
-      pBtnWrap.style.display = state.prestige < PRESTIGE_CONFIG.length - 1 ? 'block' : 'none';
-    }
-  }
+  renderXpProgress(rank);
 
   const presDisp = document.getElementById('prestigeDisplay');
   if (presDisp) {
@@ -3102,6 +3083,51 @@ function render() {
   if (document.getElementById('tab-achievements')?.classList.contains('active')) updateTitleSelector();
   applyPrestigeTheme(state.prestige);
   if (typeof nlRenderExtras === 'function') nlRenderExtras();
+}
+
+function renderXpProgress(rank = getCurrentRank()) {
+  const nextRank = getNextRank();
+  const next = document.getElementById('xpNext');
+  _setEl('xpDisplay', (state.xp || 0).toLocaleString('de-DE'));
+  _setEl('kohleDisplay', (state.kohle || 0).toLocaleString('de-DE'));
+
+  const xpTotalSub = document.getElementById('xpTotalSub');
+  if (xpTotalSub) {
+    xpTotalSub.style.display = state.prestige > 0 ? 'block' : 'none';
+    _setEl('xpTotalDisplay', (state.totalXP || state.xp).toLocaleString('de-DE'));
+  }
+
+  if (nextRank) {
+    const prevXP = rank.xp;
+    const needed = nextRank.xp - prevXP;
+    const have = state.xp - prevXP;
+    const pct = Math.min(100, Math.max(0, Math.round((have / needed) * 100)));
+    const remain = (nextRank.xp - state.xp).toLocaleString('de-DE');
+    if (next) next.innerHTML =
+      `Noch <strong>${remain} XP</strong> bis ${nextRank.icon} ${nextRank.name}`;
+    const pf = document.getElementById('progFill');
+    if (pf) pf.style.width = pct + '%';
+    _setEl('progPct', pct + '%');
+    const pBtnWrap = document.getElementById('prestigeBtnWrap');
+    if (pBtnWrap) pBtnWrap.style.display = 'none';
+  } else {
+    _setEl('xpNext', '🏆 Maximaler Rang erreicht!');
+    const pf = document.getElementById('progFill');
+    if (pf) pf.style.width = '100%';
+    _setEl('progPct', '100%');
+    const pBtnWrap = document.getElementById('prestigeBtnWrap');
+    if (pBtnWrap) {
+      pBtnWrap.style.display = state.prestige < PRESTIGE_CONFIG.length - 1 ? 'block' : 'none';
+    }
+  }
+
+}
+
+function renderHeaderAvatar() {
+  const picture = document.getElementById('profilePicCircle');
+  if (!picture) return;
+  if (typeof renderAvatar === 'function') renderAvatar(picture, state.avatar);
+  else NLSecurity.fillPic(picture, state.profilePic);
 }
 
 /* 23. STREAK RENDERN */
@@ -3136,7 +3162,7 @@ function renderStreak() {
 
   const freezesEl = document.getElementById('streakFreezes');
   if (freezesEl) {
-    const tot = state.streakTotalFreezes || 3;
+    const tot = state.streakTotalFreezes ?? 3;
     const rem = Math.max(0, tot - (state.streakFreezesUsed || 0));
     let html = '';
     for (let i = 0; i < tot; i++) {
@@ -3347,63 +3373,83 @@ function pulseActivityBar(dir) {
 
 let _lastRank = null;
 
-function processHistory() {
-  _lastRank = getCurrentRank();
-  const today = getTodayStr();
-
-  if (!state.activityLastProcessed) {
-    state.activityLastProcessed = today;
-    saveState();
-    return;
+function processHistory({ today = getTodayStr(), persist = true, initializeRank = true } = {}) {
+  if (initializeRank) _lastRank = getCurrentRank();
+  const end = new Date(today + 'T00:00:00Z');
+  const through = new Date(end.getTime() - 86400000).toISOString().slice(0, 10);
+  const todayDone = !!state.dailyDone[today];
+  const previousVisit = state.x?.streakLastVisit;
+  const seenToday = state.name && previousVisit !== today && (previousVisit || '') < today &&
+    (typeof document === 'undefined' || document.visibilityState !== 'hidden');
+  if (seenToday) (state.x ||= {}).streakLastVisit = today;
+  if (state.activityHistoryThrough && state.activityHistoryThrough >= through) {
+    const thawed = todayDone && state.streakFrozen;
+    if (!seenToday && !thawed) return false;
+    if (thawed) state.streakFrozen = false;
+    if (persist) saveState();
+    return true;
   }
-  if (state.activityLastProcessed === today) return;
 
-  const lastD = new Date(state.activityLastProcessed + 'T12:00:00');
-  const todayD = new Date(today + 'T12:00:00');
-  const diff = Math.min(120, Math.max(0, daysBetween(lastD, todayD)));
-
-  for (let i = 1; i <= diff; i++) {
-    const d = new Date(lastD);
-    d.setDate(d.getDate() + i);
+  // Im alten Spielstand kann der letzte aufgerufene Tag bereits verrechnet sein.
+  // Den Tag beim Umstieg nicht erneut berechnen; danach nur abgeschlossene Tage abrechnen.
+  const last = state.activityHistoryThrough || state.activityLastProcessed;
+  const firstUnchecked = last ? Date.parse(last + 'T00:00:00Z') + 86400000 : end.getTime();
+  let rebuildStreak = false;
+  for (const d = new Date(firstUnchecked); d < end; d.setUTCDate(d.getUTCDate() + 1)) {
     const ds = d.toISOString().slice(0, 10);
-    const dow = d.getDay();
+    if (state.dailyDone[ds]) {
+      state.streakFrozen = false;
+      if (rebuildStreak) state.streakFactor++;
+      continue; // Der Abschluss hat Aktivität und Streak schon gutgeschrieben.
+    }
+
+    const dow = d.getUTCDay();
     if (dow === 0 || dow === 6) continue;
 
     if (isSchoolOrAbsenceDay(ds)) {
-      state.activityPos = Math.max(0, (state.activityPos || 20) - 1);
+      state.activityPos = Math.max(0, (state.activityPos ?? 20) - 1);
       continue;
     }
 
-    const wasDone = !!state.dailyDone[ds];
-    if (wasDone) {
-      state.activityConsecutive = (state.activityConsecutive || 0) + 1;
-      state.activityPos = Math.min(
-        40,
-        (state.activityPos || 20) + (state.activityConsecutive >= 3 ? 2 : 1)
-      );
-    } else {
-      // Verpasster Werktag → Streak prüfen
-      if (state.streakFactor > 0) {
-        const freezeAvail = (state.streakFreezesUsed || 0) < (state.streakTotalFreezes || 3);
-        if (freezeAvail && !state.streakFrozen) {
-          state.streakFrozen = true;
-          state.streakFreezesUsed = (state.streakFreezesUsed || 0) + 1;
-        } else {
-          state.streakFactor = 0;
-          state.streakFrozen = false;
-          state.activityConsecutive = 0;
-        }
+    if (state.challengeAssign?.dailyStamp === ds && state.challengeAssign.dailyId === '') continue;
+    // Ein Freeze schützt einen Werktag, an dem weder gespielt noch die Daily erledigt wurde.
+    if (ds !== previousVisit && state.streakFactor > 0) {
+      const used = state.streakFreezesUsed || 0;
+      if (used < (state.streakTotalFreezes ?? 3)) {
+        state.streakFreezesUsed = used + 1;
+        state.streakFrozen = true;
+      } else {
+        state.streakFactor = 0;
+        state.streakFrozen = false;
+        rebuildStreak = true;
       }
-      state.activityConsecutive = 0;
-      state.activityPos = Math.max(0, (state.activityPos || 20) - 2);
     }
+    state.activityConsecutive = 0;
+    state.activityPos = Math.max(0, (state.activityPos ?? 20) - 2);
   }
 
-  // Freeze zurücksetzen wenn heute erledigt
-  if (state.dailyDone[today] && state.streakFrozen) state.streakFrozen = false;
+  if (todayDone) {
+    state.streakFrozen = false;
+    if (rebuildStreak) state.streakFactor++;
+  }
+  state.activityHistoryThrough = through;
+  if (persist) saveState();
+  return true;
+}
 
-  state.activityLastProcessed = today;
-  saveState();
+function recordPersonalDailyDone(today) {
+  // Auch eine seit gestern offene Sitzung muss erst die abgeschlossenen Tage prüfen.
+  processHistory({ today, persist: false, initializeRank: false });
+  state.dailyDone[today] = true;
+  state.streakCount = (state.streakCount || 0) + 1;
+  state.streakFactor = (state.streakFactor || 0) + 1;
+  state.streakMax = Math.max(state.streakMax || 0, state.streakFactor);
+  state.streakFrozen = false;
+  state.activityConsecutive = (state.activityConsecutive || 0) + 1;
+  state.activityPos = Math.min(
+    40,
+    (state.activityPos ?? 20) + (state.activityConsecutive >= 3 ? 2 : 1)
+  );
 }
 
 /* 30. ACHIEVEMENTS PRÜFEN */
@@ -3470,6 +3516,7 @@ function checkRankUp() {
   const prevLvl = _lastRank?.level || 1;
   const curRank = getCurrentRank();
 
+  renderXpProgress(curRank);
   if (curRank.level <= prevLvl) return [];
 
   const gained = RANKS.filter((r) => r.level > prevLvl && r.level <= curRank.level);
@@ -3681,6 +3728,14 @@ function processCode(found, input, fb, redemption) {
 async function _completeModulChallengeByCode(type, fb, input) {
   const isDaily = type === 'daily';
   const doneKey = isDaily ? getTodayStr() : getWeekKey();
+  const slot = isDaily ? 'modulDaily' : 'modulWeekly';
+  const assign = state.challengeAssign;
+  const stamp = assign?.[slot + 'Stamp'];
+  const entryId = assign?.[slot + 'Id'];
+  if (stamp && (stamp !== doneKey || !entryId)) {
+    if (fb) _showCodeFeedback(fb, 'error', 'Dieser Code gehört nicht zu einer aktuellen Modul-Challenge.');
+    return;
+  }
   const doneMap = isDaily ? state.modulDailyDone : state.modulWeeklyDone;
   if (doneMap[doneKey]) {
     _showCodeFeedback(fb, 'error', `⚠️ Modul-${isDaily ? 'Daily' : 'Weekly'} bereits erledigt!`);
@@ -3694,13 +3749,15 @@ async function _completeModulChallengeByCode(type, fb, input) {
   const title =
     (state._pendingChallenges || {})[isDaily ? 'dailyModulTitle' : 'weeklyModulTitle'] ||
     'Modul-Challenge';
-  const slot = isDaily ? 'modulDaily' : 'modulWeekly';
-  const entryId = state.challengeAssign?.[slot + 'Id'] || slot;
-  const gained = await claimConfiguredReward('challenge', entryId, xpGain, slot, (message) => {
-    if (fb) _showCodeFeedback(fb, 'error', message);
-    else showToast(message);
-  });
-  if (!gained) return;
+  const claim = () =>
+    claimConfiguredReward('challenge', entryId || slot, xpGain, slot, (message) => {
+      if (fb) _showCodeFeedback(fb, 'error', message);
+      else showToast(message);
+    });
+  const gained = isDaily && typeof withDailyChallengeCompletion === 'function'
+    ? await withDailyChallengeCompletion(claim)
+    : await claim();
+  if (!gained || doneMap[doneKey]) return;
 
   doneMap[doneKey] = true;
   if (isDaily) state.modulDailyCount = (state.modulDailyCount || 0) + 1;
@@ -3742,16 +3799,7 @@ function _handleDailyChallengeCode(raw, fb, input) {
     return;
   }
 
-  state.dailyDone[today] = true;
-  state.streakCount = (state.streakCount || 0) + 1;
-  state.streakFactor = (state.streakFactor || 0) + 1;
-  state.streakMax = Math.max(state.streakMax || 0, state.streakFactor);
-  state.streakFrozen = false;
-  state.activityConsecutive = (state.activityConsecutive || 0) + 1;
-  state.activityPos = Math.min(
-    40,
-    (state.activityPos || 20) + (state.activityConsecutive >= 3 ? 2 : 1)
-  );
+  recordPersonalDailyDone(today);
   pulseActivityBar('hot');
   const gained = awardXp(DAILY_XP, { kind: 'daily', grantId: today });
 
@@ -4069,18 +4117,8 @@ async function confirmChallengeDone(assigned) {
     const dailyIdx = dateSeed(today) % DAILY_CHALLENGES.length;
     const daily = assigned || DAILY_CHALLENGES[dailyIdx];
     const gained = await claimConfiguredReward('challenge', daily?.id || 'daily', daily?.xp ?? DAILY_XP, 'daily');
-    if (!gained) return;
-    state.dailyDone[today] = true;
-    state.streakCount = (state.streakCount || 0) + 1;
-    state.streakFactor = (state.streakFactor || 0) + 1;
-    state.streakMax = Math.max(state.streakMax || 0, state.streakFactor);
-    state.streakFrozen = false;
-    state.activityLastProcessed = today;
-    state.activityConsecutive = (state.activityConsecutive || 0) + 1;
-    state.activityPos = Math.min(
-      40,
-      (state.activityPos || 20) + (state.activityConsecutive >= 3 ? 2 : 1)
-    );
+    if (!gained || state.dailyDone[today]) return;
+    recordPersonalDailyDone(today);
     pulseActivityBar('hot');
     addLogbuchEntry({
       type: 'challenge',
@@ -4852,7 +4890,7 @@ function renderVitrine() {
   const wrap = document.getElementById('vitrineWrap');
   const row = document.getElementById('vitrineRow');
   if (!wrap || !row) return;
-  const sc = state.showcase || [];
+  const sc = (state.showcase || []).filter((id) => state.unlockedAchievements.some((entry) => entry.id === id));
   if (!sc.length) {
     wrap.style.display = 'none';
     return;
@@ -4860,36 +4898,20 @@ function renderVitrine() {
   wrap.style.display = '';
   row.innerHTML = sc
     .map((id) => {
-      const a = ACHIEVEMENTS.find((x) => x.id === id);
+      const a = getAchById(id);
       if (!a) return '';
-      const rarity = rarityStats(id, 'achievement');
-      let borderCol = 'var(--prestige-color)',
-        bgCol = 'rgba(255,255,255,0.05)';
-      if (rarity) {
-        const { pct } = rarity;
-        if (pct >= 80) {
-          borderCol = 'rgba(61,186,122,0.7)';
-          bgCol = 'rgba(61,186,122,0.10)';
-        } else if (pct >= 60) {
-          borderCol = 'rgba(59,130,246,0.7)';
-          bgCol = 'rgba(59,130,246,0.10)';
-        } else if (pct >= 40) {
-          borderCol = 'rgba(120,138,172,0.7)';
-          bgCol = 'rgba(120,138,172,0.10)';
-        } else if (pct >= 20) {
-          borderCol = 'rgba(245,158,11,0.7)';
-          bgCol = 'rgba(245,158,11,0.10)';
-        } else {
-          borderCol = 'rgba(224,85,85,0.7)';
-          bgCol = 'rgba(224,85,85,0.10)';
-        }
-      }
-      return `<div title="${a.name}" style="width:42px;height:42px;border-radius:10px;
-      background:${bgCol};border:2px solid ${borderCol};
-      display:flex;align-items:center;justify-content:center;font-size:1.3rem;cursor:default;
-      box-shadow:0 0 8px ${bgCol}">${a.emoji}</div>`;
+      const rarity = vitrineRarity(id);
+      return `<div class="vitrine-item ${rarity.className}" title="${NLSecurity.esc(rarity.hint ? `${a.name} · ${rarity.hint}` : a.name)}">${NLSecurity.esc(a.emoji)}</div>`;
     })
     .join('');
+}
+
+function achievementShowcaseButton(ach, unlocked) {
+  if (!unlocked) return '';
+  const inShowcase = (state.showcase || []).includes(ach.id);
+  return `<button type="button" class="ach-star" id="ach-star-${ach.id}" onclick="toggleShowcase('${ach.id}',this)"
+    aria-label="${NLSecurity.esc(getGenderedAchName(ach.name, state.gender))} in der Vitrine" aria-pressed="${inShowcase}"
+    title="${inShowcase ? 'Aus Vitrine entfernen' : 'Zur Vitrine hinzufügen'}"><span aria-hidden="true">⭐</span></button>`;
 }
 
 function renderAchievements() {
@@ -4938,12 +4960,7 @@ function renderAchievements() {
         ? `<span style="color:var(--prestige-color);font-size:0.75rem;font-weight:800">+${ach.xp} XP</span>`
         : '';
 
-    const inShowcase = isUnlocked && (state.showcase || []).includes(ach.id);
-    const starBtn = isUnlocked
-      ? `<button type="button" class="ach-star" id="ach-star-${ach.id}" onclick="toggleShowcase('${ach.id}',this)"
-           aria-label="${NLSecurity.esc(getGenderedAchName(ach.name, state.gender))} in der Vitrine" aria-pressed="${inShowcase}"
-           title="${inShowcase ? 'Aus Vitrine entfernen' : 'Zur Vitrine hinzufügen'}"><span aria-hidden="true">⭐</span></button>`
-      : '';
+    const starBtn = achievementShowcaseButton(ach, isUnlocked);
     html += `<div class="ach-card ${isUnlocked ? 'unlocked' : 'locked'}">
       <div class="ach-icon-wrap">${ach.emoji}</div>
       <div class="ach-body">
@@ -4977,8 +4994,9 @@ function renderAchievements() {
       <div class="ach-body">
         <div class="ach-name">${show ? ach.name : '???'}${secretMark}</div>
         <div class="ach-desc">${show ? ach.desc : 'Noch nicht entdeckt.'}</div>
+        ${open ? buildRarityPill(ach.id, 'achievement') : ''}
       </div>
-      <div class="ach-status">${open ? '✅' : '🔒'}</div>
+      <div class="ach-status">${open ? '✅' : '🔒'}${achievementShowcaseButton(ach, open)}</div>
     </div>`;
   };
   const showCookie = cookieUnlocked || adminView;
@@ -4993,8 +5011,9 @@ function renderAchievements() {
       <div class="ach-body">
         <div class="ach-name">${showCookie ? COOKIE_ACHIEVEMENT.name : '???'}${secretMark}</div>
         <div class="ach-desc">${showCookie ? COOKIE_ACHIEVEMENT.desc : 'Noch nicht entdeckt.'}</div>
+        ${cookieUnlocked ? buildRarityPill(COOKIE_ACHIEVEMENT.id, 'achievement') : ''}
       </div>
-      <div class="ach-status">${cookieUnlocked ? '✅' : '🔒'}</div>
+      <div class="ach-status">${cookieUnlocked ? '✅' : '🔒'}${achievementShowcaseButton(COOKIE_ACHIEVEMENT, cookieUnlocked)}</div>
     </div>`;
 
   el.innerHTML = html;
@@ -5054,6 +5073,8 @@ function renderLogbuch() {
 
 /* 36. SELTENHEITS-SYSTEM */
 
+let liveRarityAggregate = null;
+
 function getRarityClass(pct) {
   if (pct >= 80) return 'rarity-very-common';
   if (pct >= 60) return 'rarity-common';
@@ -5070,19 +5091,36 @@ function getRarityLabel(pct) {
 }
 function rarityStats(name, type) {
   const rd = state._rarityData;
+  const aggregate = liveRarityAggregate?.[type];
+  if (Number.isSafeInteger(aggregate?.total) && aggregate.total > 0) {
+    const raw = aggregate.counts?.[rarityAwardKey(type, name)];
+    const count = Number.isSafeInteger(raw) && raw >= 0 && raw <= aggregate.total ? raw : 0;
+    return { count, total: aggregate.total, pct: count / aggregate.total * 100 };
+  }
   const total = type === 'badge' ? rd?.badgeTotal : rd?.achTotal;
   if (!Number.isInteger(total) || total < 2) return null;
   const counts = type === 'badge' ? rd.badgeCounts : rd.achCounts;
   const count = counts && Object.hasOwn(counts, name) ? counts[name] : 0;
-  return { count, total, pct: Math.round((count / total) * 100) };
+  return { count, total, pct: count / total * 100 };
+}
+
+function rarityAwardKey(type, name) {
+  return NLSecurity.sha256(`rarity:${type}:${name}`);
+}
+
+function rarityHint(stats, type) {
+  return `${stats.count} von ${stats.total} ausgewerteten Profilen haben ${type === 'badge' ? 'dieses ABZeichen' : 'dieses Achievement'} freigeschaltet (${Math.round(stats.pct)} %).`;
+}
+
+function vitrineRarity(id) {
+  const stats = id ? rarityStats(id, 'achievement') : null;
+  return { className: stats ? getRarityClass(stats.pct) : 'rarity-unknown', hint: stats ? rarityHint(stats, 'achievement') : '' };
 }
 
 function buildRarityPill(name, type) {
   const stats = rarityStats(name, type);
   if (!stats) return '';
-  const { count, total, pct } = stats;
-  const what = type === 'badge' ? 'dieses Abzeichen' : 'dieses Achievement';
-  return `<span class="rarity-pill ${getRarityClass(pct)}" title="${count} von ${total} ausgewerteten Profilen haben ${what} freigeschaltet (${pct} %).">${getRarityLabel(pct)}</span>`;
+  return `<span class="rarity-pill ${getRarityClass(stats.pct)}" title="${rarityHint(stats, type)}">${getRarityLabel(stats.pct)}</span>`;
 }
 
 function raritySample(lists) {
@@ -5248,9 +5286,14 @@ function initLiveLeaderboard() {
   lbLiveOwner = name;
   window.firebaseSubscribeLeaderboard((entries) => {
     if (state.name !== name || !canViewLeaderboardProfiles()) return;
+    if (typeof applyDirectBoardEdits === 'function' && applyDirectBoardEdits(state, entries.find((entry) => entry?.name === name))) {
+      saveState({ syncLeaderboard: false });
+      render();
+    }
     _lbLiveData = entries.map(NLSecurity.sanitizeLeaderEntry).filter(Boolean);
     lbLiveReady = true;
     _computeRarityFromFirebase(scoredAccounts(_lbLiveData));
+    renderVitrine();
     renderLiveLeaderboard();
     // Der Social-Feed zeigt Avatare und Ränge aus der Bestenliste.
     if (typeof nlRenderTimeline === 'function') nlRenderTimeline();
@@ -5268,7 +5311,6 @@ function _computeRarityFromFirebase(entries) {
 }
 
 let _lbPage = 1;
-const LB_PAGE_SIZE = 15;
 
 function setLeaderboardPage(page, button) {
   const pager = button?.closest('.lb-pages');
@@ -5329,7 +5371,7 @@ function scrollToMeInEwigkeit() {
   const index = eternityEntries().findIndex((entry) => entry.name === state.name);
   if (index < 0) return;
   document.getElementById('lbSearch').value = '';
-  setLeaderboardPage(1 + Math.floor(Math.max(0, index - LB_PODIUM_SIZE) / LB_PAGE_SIZE));
+  setLeaderboardPage(1 + Math.floor(index / LB_PAGE_SIZE));
   const own = [...document.querySelectorAll('#tab-leaderboard [data-lb-entry]')].find((item) => item.dataset.lbEntry === state.name);
   own?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   own?.querySelector('[data-lb-profile]')?.focus({ preventScroll: true });
@@ -5514,9 +5556,7 @@ function confirmInstaFollow() {
     return;
   }
   processCode(code, null, null);
-  // Der Hinweis verschwindet sofort, nicht erst beim nächsten Zeichnen der Galerie.
-  const card = document.getElementById('instaBadgeCard');
-  if (card && instaBadgeDone()) card.style.display = 'none';
+  if (typeof renderBadges === 'function') renderBadges();
 }
 
 function initSocial() {
@@ -5773,9 +5813,11 @@ function renderModuleRanking(wrap) {
 }
 
 function renderLiveLeaderboard() {
+  if (typeof syncBootcampLeaderboard === 'function') syncBootcampLeaderboard();
   const wrap = document.getElementById('lbTableWrap');
   const podium = document.getElementById('lbPodium');
   if (!wrap || !podium || !document.getElementById('tab-leaderboard')?.classList.contains('active')) return;
+  if (document.getElementById('lbPlayersPanel')?.hidden) return;
   const gate = document.getElementById('lbConsent');
   const tools = document.getElementById('lbConsentTools');
   const open = leaderboardParticipates();
@@ -5821,25 +5863,28 @@ function renderLiveLeaderboard() {
   const query = (document.getElementById('lbSearch')?.value || '').trim().toLocaleLowerCase('de');
   let data = eternity ? eternityEntries() : rankedLeaderboard(scoredAccounts(_lbLiveData));
   if (!eternity && _lbLiveFilter !== 'all') data = data.filter((e) => e.module === _lbLiveFilter);
-  let ranked = data.map((entry, index) => ({ entry, rank: index + 1 }));
+  let ranked = data.map((entry, index) => ({ entry: leaderboardEntryWithSavedAvatar(entry), rank: index + 1 }));
   if (query) ranked = ranked.filter(({ entry }) => entry.name.toLocaleLowerCase('de').includes(query));
-  const leaders = query ? [] : ranked.slice(0, LB_PODIUM_SIZE);
-  const rest = ranked.slice(leaders.length);
-  const totalPages = Math.max(1, Math.ceil(rest.length / LB_PAGE_SIZE));
-  if (_lbPage > totalPages) _lbPage = totalPages;
-  const start = (_lbPage - 1) * LB_PAGE_SIZE;
-  const page = rest.slice(start, start + LB_PAGE_SIZE);
+  const { page, totalPages, leaders, rows } = lbPageOf(ranked, _lbPage, !!query);
+  _lbPage = page;
   const count = document.getElementById('lbCount');
   if (count) {
     const text = `${ranked.length} ${ranked.length === 1 ? 'Eintrag' : 'Einträge'}${totalPages > 1 ? ` · Seite ${_lbPage} von ${totalPages}` : ''}`;
     if (count.textContent !== text) count.textContent = text;
   }
   showLeaderboardPages(totalPages > 1 ? leaderboardPager(totalPages) : '');
-  renderLeaderboardResults(wrap, podium, leaders, page, !!query);
+  renderLeaderboardResults(wrap, podium, leaders, rows, !!query);
   if (eternity && lbEternityCelebrate && leaders.length) {
     lbEternityCelebrate = false;
     celebrateLeaderboardPodium(podium);
   }
+}
+
+function leaderboardEntryWithSavedAvatar(entry) {
+  // The next Firebase snapshot publishes this look to everyone else.
+  return entry.name === state.name && !entry.isArchived && state.avatar
+    ? { ...entry, avatar: state.avatar }
+    : entry;
 }
 
 function parseLeaderboard() {
@@ -6035,6 +6080,7 @@ function openAdminUserDetail(btnEl) {
   }
 
   const d = entry._admin || {};
+  const { kohle } = adminProfileData(entry);
   const fTs = (ts) => (ts ? new Date(ts).toLocaleString('de-DE') : '–');
   const row = (lbl, val, cls = '') =>
     `<div class="admin-detail-row">
@@ -6061,7 +6107,7 @@ function openAdminUserDetail(btnEl) {
     ${row('Alle Titel', d.titles?.join(', ') || '–')}
     ${sec('⚡ XP & Fortschritt')}
     ${row('Gesamt-XP', `${NLSecurity.num(entry.totalXP, 0, 5000000, 0).toLocaleString('de-DE')} XP`, 'gold')}
-    ${row('Kohle', shownKohle(entry).toLocaleString('de-DE'), 'gold')}
+    ${row('Kohle', kohle == null ? '–' : kohle.toLocaleString('de-DE'), 'gold')}
     ${row('Abzeichen', d.badgeCount != null ? `${d.badgeCount}${badgePct}` : '–')}
     ${row('Achievements', d.achCount != null ? `${d.achCount} / ${ACHIEVEMENTS.length}${achPct}` : '–')}
     ${sec('🔥 Streak & Activity')}
@@ -6234,7 +6280,7 @@ function switchTab(id, btn) {
   if (id === 'leaderboard') {
     initLiveLeaderboard();
     renderLiveLeaderboard();
-  }
+  } else if (typeof syncBootcampLeaderboard === 'function') syncBootcampLeaderboard();
   if (id === 'timeline') renderTimeline();
   if (id === 'umfrage') renderUmfrageResults();
   if (id === 'devlog') renderDevLog();
@@ -6651,7 +6697,7 @@ function renderAdminCodeList() {
 }
 
 async function umOpenUserDetail(name) {
-  if (!name) return;
+  if (!name || !NLSecurity.isAdmin() || state.adminPreview) return;
   let entry = (_umUsersCache || []).find((u) => u.name === name);
   if (!entry && typeof window.firebaseGetAllUsers === 'function') {
     try {
@@ -6666,9 +6712,8 @@ async function umOpenUserDetail(name) {
     showToast('⚠️ Nutzerdaten nicht gefunden.');
     return;
   }
-  const fake = document.createElement('button');
-  fake.dataset.entry = JSON.stringify(entry);
-  openUserDetailLive(fake);
+  if (!NLSecurity.isAdmin() || state.adminPreview) return;
+  openLeaderboardProfile(NLSecurity.sanitizeLeaderEntry(entry));
 }
 
 function toggleAdminPreview() {
@@ -6807,21 +6852,19 @@ function adminResetDailyChallenge() {
 // Benutzerverwaltungs-Funktionen
 
 // nutzt Compat-SDK
-let _umSortKey = 'updated';
+let _umSortKey = 'lastActiveAt';
 let _umSortDir = -1; // -1 = absteigend
 let _umUsersCache = [];
-
-const _fmtDate = (ts) => {
-  if (!ts) return '–';
-  const d = new Date(ts);
-  return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
-};
+let _umUsersActivity = new Map();
+let _umUsersRequest = 0;
 
 async function loadUserMgmtList() {
-  if (!NLSecurity.isAdmin()) return;
+  if (!NLSecurity.isAdmin() || state.adminPreview) return;
   const wrap = document.getElementById('userMgmtList');
   const count = document.getElementById('userMgmtCount');
   if (!wrap) return;
+  const request = ++_umUsersRequest;
+  const isCurrent = () => _umUsersRequest === request && NLSecurity.isAdmin() && !state.adminPreview;
   if (typeof window.firebaseGetAllUsers !== 'function') {
     wrap.innerHTML =
       '<p style="color:var(--error);font-size:0.84rem">⚠️ Firebase nicht verbunden.</p>';
@@ -6829,12 +6872,20 @@ async function loadUserMgmtList() {
   }
   wrap.innerHTML = '<p style="color:var(--text-muted);font-size:0.84rem">⏳ Lade Nutzer…</p>';
   try {
-    _umUsersCache = await window.firebaseGetAllUsers();
+    const users = await window.firebaseGetAllUsers();
+    if (!isCurrent()) return;
+    _umUsersCache = users;
+    _umUsersActivity = new Map();
     if (count) count.textContent = `${_umUsersCache.length} Nutzer`;
     _renderUserMgmtTable();
     _fillVitrineDropdowns();
+    const activity = await loadAdminRosterActivity(users, isCurrent);
+    if (isCurrent() && activity.size) {
+      _umUsersActivity = activity;
+      _renderUserMgmtTable();
+    }
   } catch (err) {
-    wrap.innerHTML = `<p style="color:var(--error);font-size:0.84rem">❌ Fehler: ${NLSecurity.esc(err.message)}</p>`;
+    if (isCurrent()) wrap.innerHTML = `<p style="color:var(--error);font-size:0.84rem">❌ Fehler: ${NLSecurity.esc(err.message)}</p>`;
   }
 }
 
@@ -6849,12 +6900,16 @@ function _umSetSort(key) {
 
 function _renderUserMgmtTable() {
   const wrap = document.getElementById('userMgmtList');
-  if (!wrap || !_umUsersCache.length) return;
+  if (!wrap || !NLSecurity.isAdmin() || state.adminPreview) return;
+  if (!_umUsersCache.length) {
+    wrap.textContent = 'Keine Nutzer gefunden.';
+    return;
+  }
 
   const query = (document.getElementById('userMgmtSearch')?.value || '').trim().toLowerCase();
   const users = _umUsersCache.filter(
     (entry) => !query || String(entry.name || '').toLowerCase().includes(query)
-  );
+  ).map((entry) => ({ ...entry, ...adminUserDates(entry, _umUsersActivity.get(entry.name)) }));
   const key = _umSortKey,
     dir = _umSortDir;
   const strFields = ['name', 'module', 'rank'];
@@ -6865,6 +6920,9 @@ function _renderUserMgmtTable() {
       va = (va || '').toLowerCase();
       vb = (vb || '').toLowerCase();
     } else {
+      if (key === 'lastActiveAt' || key === 'registeredAt') {
+        if (va == null || vb == null) return Number(va == null) - Number(vb == null);
+      }
       va = Number(va) || 0;
       vb = Number(vb) || 0;
     }
@@ -6883,7 +6941,8 @@ function _renderUserMgmtTable() {
         ${th('module', 'Modul')}
         ${th('xp', 'XP')}
         <th>Konto</th>
-        ${th('updated', 'Zuletzt')}
+        ${th('lastActiveAt', 'Zuletzt aktiv')}
+        ${th('registeredAt', 'Erstanmeldung')}
         <th></th>
       </tr></thead><tbody>`;
 
@@ -6911,13 +6970,13 @@ function _renderUserMgmtTable() {
       '</button>';
     html +=
       '<tr>' +
-      '<td style="text-align:left"><span data-user="' +
+      '<td style="text-align:left"><button type="button" class="timeline-user" data-user="' +
       userAttr +
       '" onclick="umOpenUserDetail(this.dataset.user)"' +
       ' style="font-weight:700;cursor:pointer;color:var(--cream)"' +
       ' title="Profil öffnen">' +
       nameCell +
-      '</span></td>' +
+      '</button></td>' +
       '<td>' +
       modCell +
       '</td>' +
@@ -6925,10 +6984,12 @@ function _renderUserMgmtTable() {
       xpCell +
       '</strong></td>' +
       '<td>' +
-      (_accountNameSet && !_accountNameSet.has(e.name) ? 'nur Liste' : 'Konto') +
+      (e.isTestUser || (_accountNameSet && !_accountNameSet.has(e.name)) ? 'nur Liste' : _accountNameSet ? 'Konto' : '–') +
       '</td>' +
       '<td style="color:var(--text-muted)">' +
-      _fmtDate(e.updated) +
+      adminUserDateLabel(e.lastActiveAt) +
+      '</td><td style="color:var(--text-muted)">' +
+      adminUserDateLabel(e.registeredAt) +
       '</td>' +
       '<td style="display:flex;gap:4px">' +
       action(
@@ -7070,33 +7131,29 @@ function openAdminUser(name) {
   const direct = typeof nlUsesDirectFirebase === 'function' && nlUsesDirectFirebase();
   document.getElementById('adminUserDirectNote').hidden = !direct;
   document.getElementById('adminUserRewardPanel').hidden = !direct;
+  const pinField = document.getElementById('adminUserCurrentPin');
+  if (pinField) {
+    document.getElementById('adminUserCurrentPinField').hidden = !direct;
+    [pinField, document.getElementById('adminUserNewPin')].forEach((field) => {
+      field.value = '';
+      field.disabled = !direct;
+    });
+  }
+  const pinHelp = document.getElementById('adminUserPinHelp');
+  if (pinHelp) pinHelp.textContent = direct
+    ? 'Die bisherige PIN des verschlüsselten Browserkontos wird benötigt.'
+    : 'Ersetzt den bisherigen PIN des Kontos.';
   if (direct && typeof nlLoadCustomRewardHistory === 'function') nlLoadCustomRewardHistory(name);
-  [nameInput, moduleInput, xp].forEach((field) => { if (field) field.disabled = direct; });
-  ['adminUserProfileSave', 'adminUserXpSave', 'adminUserPinReset'].forEach((id) => {
-    document.getElementById(id).hidden = direct;
-  });
+  if (nameInput) nameInput.readOnly = direct;
   const result = document.getElementById('adminUserResult');
   if (result) result.textContent = '';
 }
 
 async function adminUserRequest(body) {
-  const response = await fetch('/api/admin/users', {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'x-nl-request': '1',
-      'x-nl-admin-proof': window.NLSecurity && NLSecurity.adminProof ? NLSecurity.adminProof() : ''
-    },
-    credentials: 'same-origin',
-    body: JSON.stringify(body)
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const error = new Error(data.code || 'ERROR');
-    error.code = data.code || 'ERROR';
-    throw error;
-  }
-  return data;
+  if (nlUsesDirectFirebase()) return body.resetPin
+    ? window.firebaseReplaceDirectUserPin(body.name, body.currentPin, body.newPin)
+    : window.firebaseEditBoardUser(body);
+  return kioskAdminApi('/api/admin/users', 'POST', body);
 }
 
 async function mirrorLeaderboardUser(previous, data) {
@@ -7114,13 +7171,13 @@ async function mirrorLeaderboardUser(previous, data) {
     current.moduleFull = data.module;
     current.module = typeof getModuleAbbr === 'function' ? getModuleAbbr(data.module) : data.module;
   }
-  current.updated = Date.now();
   await firebase.database().ref('leaderboard/' + nextKey).set(current);
   if (nextKey !== previousKey) await firebase.database().ref('leaderboard/' + previousKey).remove();
 }
 
 async function adminSaveUser(section) {
-  if (!NLSecurity.isAdmin() || !_adminEditName || _adminUserBusy || nlUsesDirectFirebase()) return;
+  if (!NLSecurity.isAdmin() || state.adminPreview || !_adminEditName || _adminUserBusy) return;
+  const direct = nlUsesDirectFirebase();
   const name = _adminEditName;
   const nextName = (document.getElementById('adminUserName')?.value || '').trim();
   const moduleName = document.getElementById('adminUserModule')?.value || '';
@@ -7136,47 +7193,81 @@ async function adminSaveUser(section) {
     }
     body.xpDelta = delta;
   } else {
+    if (direct && nextName !== name) {
+      result.textContent = 'Der Nickname ist im Firebase-Browsermodus der Kontoschlüssel und kann hier nicht geändert werden.';
+      return;
+    }
     if (!nextName) {
       result.textContent = 'Der Nickname darf nicht leer sein.';
       return;
     }
     if (nextName !== name) body.nextName = nextName;
-    if (moduleName) body.module = moduleName;
+    if (direct || moduleName) body.module = moduleName;
   }
   _adminUserBusy = true;
   try {
     const data = await adminUserRequest(body);
     let mirrored = true;
-    try { await mirrorLeaderboardUser(name, data); } catch { mirrored = false; }
-    if (_adminEditName === name && NLSecurity.isAdmin()) {
+    if (!direct) {
+      try { await mirrorLeaderboardUser(name, data); } catch { mirrored = false; }
+    }
+    if (_adminEditName === name && NLSecurity.isAdmin() && !state.adminPreview) {
       _adminEditName = data.name;
       document.getElementById('adminUserEditorTitle').textContent = data.name;
       const total = data.totalXP ?? data.xp;
       document.getElementById('adminUserXpNow').textContent = `${Number(total).toLocaleString('de-DE')} Gesamt-XP`;
       if (section === 'xp') xp.value = '';
-      result.textContent = (section === 'xp' ? 'XP-Korrektur gespeichert.' : 'Profil gespeichert.') +
+      result.textContent = (direct ? 'Bestenlisteneintrag gespeichert.' : section === 'xp' ? 'XP-Korrektur gespeichert.' : 'Profil gespeichert.') +
         (mirrored ? '' : ' Die Bestenliste konnte nicht aktualisiert werden.');
     }
     loadUserMgmtList();
     refreshAccountNames();
   } catch (error) {
-    if (_adminEditName === name) result.textContent = error.code === 'NAME_TAKEN' ? 'Dieser Nickname ist schon ein Konto.' : 'Speichern fehlgeschlagen.';
+    if (_adminEditName === name && NLSecurity.isAdmin() && !state.adminPreview) result.textContent = ({
+      NAME_TAKEN: 'Dieser Nickname ist schon ein Konto.',
+      NO_BOARD: 'Dieser Bestenlisteneintrag ist nicht mehr aktiv.',
+      PERMISSION_DENIED: 'Firebase erlaubt diesem Zugriff keine Änderung.'
+    })[String(error.code || '').toUpperCase()] || 'Speichern fehlgeschlagen.';
   } finally {
     _adminUserBusy = false;
   }
 }
 
 async function adminResetUserPin() {
-  if (!NLSecurity.isAdmin() || !_adminEditName || _adminUserBusy || nlUsesDirectFirebase()) return;
+  if (!NLSecurity.isAdmin() || state.adminPreview || !_adminEditName || _adminUserBusy) return;
   const name = _adminEditName;
-  if (!confirm(`PIN für „${name}“ wirklich ersetzen?`)) return;
   const result = document.getElementById('adminUserResult');
+  const direct = nlUsesDirectFirebase();
+  const field = document.getElementById('adminUserCurrentPin');
+  const newField = document.getElementById('adminUserNewPin');
+  const currentPin = direct ? (field?.value || '').trim() : '';
+  const newPin = direct ? (newField?.value || '').trim() : '';
+  if (direct && !/^\d{4,8}$/.test(currentPin)) {
+    result.textContent = 'Gib die bisherige PIN ein (4 bis 8 Ziffern).';
+    field?.focus();
+    return;
+  }
+  if (direct && (!/^\d{4,8}$/.test(newPin) || currentPin === newPin)) {
+    result.textContent = 'Gib eine andere neue PIN ein (4 bis 8 Ziffern).';
+    newField?.focus();
+    return;
+  }
+  if (!confirm(`PIN für „${name}“ wirklich ersetzen?`)) return;
+  if (direct) field.value = newField.value = '';
+  result.textContent = '';
   _adminUserBusy = true;
   try {
-    const data = await adminUserRequest({ name, resetPin: true });
-    if (_adminEditName === name && NLSecurity.isAdmin()) result.textContent = 'Neuer PIN für ' + data.name + ': ' + data.pin;
+    const data = await adminUserRequest({ name, resetPin: true, ...(direct ? { currentPin, newPin } : {}) });
+    if (_adminEditName === name && NLSecurity.isAdmin() && !state.adminPreview &&
+        !document.getElementById('adminUserEditorModal')?.classList.contains('hidden')) {
+      result.textContent = direct ? 'PIN ersetzt.' : 'Neuer PIN für ' + data.name + ': ' + data.pin;
+    }
   } catch (error) {
-    if (_adminEditName === name) result.textContent = 'Der PIN konnte nicht zurückgesetzt werden.';
+    if (_adminEditName === name && NLSecurity.isAdmin() && !state.adminPreview) result.textContent = ({
+      PIN_WRONG: 'Die bisherige PIN stimmt nicht.',
+      NO_ACCOUNT: 'Kein verschlüsseltes PIN-Konto gefunden.',
+      PERMISSION_DENIED: 'Firebase erlaubt diesem Zugriff keine Änderung.'
+    })[String(error.code || '').toUpperCase()] || 'Der PIN konnte nicht ersetzt werden.';
   } finally {
     _adminUserBusy = false;
   }
@@ -7587,6 +7678,7 @@ function importSave() {
       streakFreezesUsed: p.streakFreezesUsed || 0,
       activityPos: p.activityPos !== undefined ? p.activityPos : 20,
       activityLastProcessed: p.activityLastProcessed || null,
+      activityHistoryThrough: p.activityHistoryThrough || null,
       activityConsecutive: p.activityConsecutive || 0,
       schoolDays: p.schoolDays || { 1: false, 2: false, 3: false, 4: false, 5: false },
       absences: p.absences || [],

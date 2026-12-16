@@ -92,6 +92,17 @@
   </div>
 </div>
 
+<div id="endspurtConfirmModal" class="modal-overlay hidden" data-modal="endspurtconfirm">
+  <div class="challenge-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="endspurtConfirmTitle" aria-describedby="endspurtConfirmTask">
+    <h3 id="endspurtConfirmTitle">Aufgabe erledigt?</h3>
+    <p id="endspurtConfirmTask"></p>
+    <div class="flex-row" style="justify-content:center;gap:10px">
+      <button type="button" class="btn btn-success btn-sm" onclick="nlConfirmEndspurtDone()">✅ Ja, erledigt!</button>
+      <button type="button" id="endspurtConfirmCancel" class="btn btn-ghost btn-sm" onclick="nlCloseEndspurtConfirm()">Abbrechen</button>
+    </div>
+  </div>
+</div>
+
 <!-- ACHIEVEMENT MODAL -->
 <div id="achievementModal" class="modal-overlay hidden" data-modal="achievement" tabindex="-1">
   <div class="achievement-modal" role="dialog" aria-modal="true" aria-labelledby="achModalTitle">

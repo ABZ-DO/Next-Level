@@ -70,10 +70,14 @@ async function nlCreateCustomReward(db, raw, { xp = 0, kohle = 0, target, total,
   const [settings, challenges, legacy] = await nlNetworkDeadline(Promise.all([
     db.ref('badgeSettings').once('value'),
     db.ref('challengePool').once('value'),
-    db.ref('rewardCodes/' + hash).once('value')
+    db.ref('rewardCodes/' + hash).once('value').catch((error) => {
+      // The hosted legacy store can be private. Its redeemable BONUS- namespace is already reserved.
+      if (String(error.code).toUpperCase() !== 'PERMISSION_DENIED') throw error;
+      return null;
+    })
   ]));
   const badges = settings.val() || {};
-  if (legacy.val() || [...Object.values(badges), ...Object.values(nlLegacySettings(badges))].some((entry) =>
+  if (legacy?.val() || [...Object.values(badges), ...Object.values(nlLegacySettings(badges))].some((entry) =>
     nlCustomRewardKey(entry?.permacode) === code || hashes.has(entry?.hash) ||
     hashes.has(entry?.permaHash) || Object.keys(entry?.single || {}).some((key) => hashes.has(key))) ||
     Object.values(challenges.val() || {}).some((entry) => nlCustomRewardKey(entry?.code) === code)) {
@@ -87,6 +91,19 @@ async function nlCreateCustomReward(db, raw, { xp = 0, kohle = 0, target, total,
   );
   if (!result.committed) throw nlCustomRewardError('DUPLICATE');
   return code;
+}
+
+async function nlCreatePresetReward(db, { xp, kohle }) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    // Keep browser presets distinct from hosted BONUS- codes and generated badge codes.
+    const raw = 'BONUS_' + nlRandom(12);
+    try {
+      const code = await nlCreateCustomReward(db, raw, { xp, kohle, target: '', total: 1, perUser: 1 });
+      return { code, xp, kohle, remembered: nlRememberCustomRewardCode(code, '') };
+    } catch (error) {
+      if (error.code !== 'DUPLICATE' || attempt === 4) throw error;
+    }
+  }
 }
 
 function nlParseCustomReward(row) {
@@ -243,11 +260,12 @@ function openCustomRewardCode(forUser) {
   if (!nlAdminView() || nlCustomRewardSaving) return;
   const by = (id) => document.getElementById(id);
   const direct = nlUsesDirectFirebase();
-  if (!direct && !forUser) return showToast('Eigene Codes stehen im Firebase-Browsermodus zur Verfügung.');
-  by('adminCustomRewardForm').hidden = !direct;
-  by('adminLegacyRewardForm').hidden = direct;
-  by('adminCustomRewardTitle').textContent = direct ? 'Eigenen Code erstellen' : 'Einmalcode erstellen';
-  by('adminCustomRewardForm').reset();
+  const legacy = !direct && forUser;
+  const form = by('adminCustomRewardForm');
+  form.hidden = legacy;
+  by('adminLegacyRewardForm').hidden = !legacy;
+  by('adminCustomRewardTitle').textContent = legacy ? 'Einmalcode erstellen' : 'Eigenen Bonus-Code erstellen';
+  form.reset();
   by('adminUserCodeXp').value = 50;
   by('adminLegacyRewardResult').textContent = '';
   by('customRewardResult').textContent = '';
@@ -255,12 +273,22 @@ function openCustomRewardCode(forUser) {
   by('customRewardCopy').onclick = null;
   by('customRewardAudience').value = forUser ? 'user' : 'all';
   by('customRewardTarget').value = forUser ? _adminEditName : '';
+  by('customRewardMessageField').hidden = direct;
+  by('customRewardMessage').disabled = direct;
+  if (!direct && !legacy) {
+    by('customRewardKohle').value = 10;
+    by('customRewardMessage').value = by('rewardMsg')?.value || '';
+  }
+  form.querySelectorAll('[data-custom-reward-direct]').forEach((group) => {
+    group.hidden = !direct;
+    group.querySelectorAll('input, select').forEach((field) => { field.disabled = !direct; });
+  });
   updateCustomRewardAudience();
   updateCustomRewardEffect();
   nlCustomRewardReturn = { editor: !by('adminUserEditorModal').classList.contains('hidden'), focus: document.activeElement };
   if (nlCustomRewardReturn.editor) closeModal('adminUserEditorModal');
   openModal('adminCustomRewardModal');
-  by(direct ? 'customRewardCode' : 'adminUserCodeXp').focus();
+  by(direct ? 'customRewardCode' : legacy ? 'adminUserCodeXp' : 'customRewardXp').focus();
 }
 
 function closeCustomRewardCode({ returnToOrigin = true } = {}) {
@@ -301,17 +329,21 @@ function nlCustomRewardHistoryRows(value, filterTarget = null) {
     .filter(([hash, row]) => /^[a-f0-9]{64}$/.test(hash) && nlParseCustomReward(row) &&
       (filterTarget === null || row.target === filterTarget))
     .map(([hash, row]) => ({ hash, row, active: row.used < row.total }))
-    .sort((a, b) => Number(b.active) - Number(a.active) || (Number(b.row.createdAt) || 0) - (Number(a.row.createdAt) || 0));
+    .sort((a, b) => Number(b.active) - Number(a.active) || (Number(b.row.createdAt) || 0) - (Number(a.row.createdAt) || 0) ||
+      a.hash.localeCompare(b.hash));
 }
 
 const nlCustomRewardHistoryLoads = new WeakMap();
 function nlClearCustomRewardHistories() {
-  for (const id of ['adminUserRewardHistory', 'customRewardHistory']) {
-    const list = document.getElementById(id);
-    if (!list) continue;
-    nlCustomRewardHistoryLoads.delete(list);
-    list.replaceChildren();
+  const named = document.getElementById('adminUserRewardHistory');
+  if (named) {
+    nlCustomRewardHistoryLoads.delete(named);
+    nlRewardHistoryPages.delete(named);
+    named.replaceChildren();
   }
+  const list = document.getElementById('rewardHistory');
+  if (list) nlCustomRewardHistoryLoads.delete(list);
+  nlClearRewardAdmin();
 }
 
 function nlRewardRetargetForm(hash, row, recipient, knownCode, refresh) {
@@ -378,13 +410,15 @@ function nlRewardRetargetForm(hash, row, recipient, knownCode, refresh) {
 }
 
 async function nlLoadCustomRewardHistory(name = '') {
-  const list = document.getElementById(name ? 'adminUserRewardHistory' : 'customRewardHistory');
+  const list = document.getElementById(name ? 'adminUserRewardHistory' : 'rewardHistory');
   if (!list || !nlAdminView() || !nlUsesDirectFirebase()) return;
-  const request = {};
+  if (nlCustomRewardHistoryLoads.get(list)?.name !== name) nlRewardHistoryPages.delete(list);
+  const request = { name };
   nlCustomRewardHistoryLoads.set(list, request);
   const current = () => nlCustomRewardHistoryLoads.get(list) === request && nlAdminView() &&
     (!name || (_adminEditName === name && !document.getElementById('adminUserEditorModal').classList.contains('hidden')));
-  list.textContent = 'Codes werden geladen …';
+  const count = name ? list : document.getElementById('rewardCount');
+  count.textContent = 'Wird geladen …';
   const target = name ? NLSecurity.sha256(name) : null;
   try {
     const root = nlDb().ref(NL_CUSTOM_REWARD_ROOT);
@@ -392,89 +426,69 @@ async function nlLoadCustomRewardHistory(name = '') {
     if (!current()) return;
     const rows = nlCustomRewardHistoryRows(snapshot.val(), target);
     if (!rows.length) {
-      list.textContent = name ? 'Für diesen Nickname wurde noch kein persönlicher Code erstellt.' : 'Noch keine eigenen Codes.';
+      nlRewardHistoryPages.delete(list);
+      list.replaceChildren();
+      count.textContent = name ? 'Noch keine Codes für diesen Nickname.' : 'Noch keine Bonus-Codes.';
       return;
     }
     const active = rows.filter((entry) => entry.active).length;
     const summary = document.createElement('div');
     summary.className = 'au-reward-line';
-    const count = document.createElement('p');
-    count.textContent = `${active} aktiv · ${rows.length - active} aufgebraucht`;
-    summary.append(count);
-    if (rows.some(({ hash }) => !nlKnownCustomRewardCode(hash))) {
-      const recall = document.createElement('button');
-      recall.type = 'button';
-      recall.className = 'btn btn-ghost btn-sm';
-      recall.textContent = 'Bekannten Code zuordnen …';
-      recall.onclick = () => {
+    const counts = `${rows.length} Codes · ${active} offen · ${rows.length - active} aufgebraucht`;
+    if (name) summary.append(counts);
+    else count.textContent = counts;
+    const knownCodes = new Map(rows.map(({ hash }) => [hash, nlKnownCustomRewardCode(hash)]));
+    if ([...knownCodes.values()].some((saved) => !saved)) {
+      if (!name) summary.append('Klartext bleibt in diesem Browser.');
+      summary.append(nlRewardButton('Bekannten Code zuordnen …', () => {
         if (!nlAdminView()) return;
         const plain = window.prompt('Welchen bereits erstellten Code möchtest du in diesem Browser merken?');
         if (plain === null) return;
         const canonical = nlCustomRewardKey(plain);
         const hash = canonical ? NLSecurity.sha256(canonical) : '';
-        if (!rows.some((entry) => entry.hash === hash)) return showToast('Dieser Code gehört nicht zu dieser Liste.');
+        if (!knownCodes.has(hash)) return showToast('Dieser Code gehört nicht zu dieser Liste.');
         if (!nlRememberCustomRewardCode(plain, name)) return showToast('Der Browser konnte den Code nicht merken.');
         nlLoadCustomRewardHistory(name);
-      };
-      summary.append(recall);
-    }
-    const entries = document.createElement('ul');
-    entries.className = 'au-reward-list';
-    const latest = rows.slice(0, 100);
-    entries.replaceChildren(...latest.map(({ hash, row, active }) => {
-      const saved = nlKnownCustomRewardCode(hash);
-      const item = document.createElement('li');
-      const line = document.createElement('div');
-      line.className = 'au-reward-line';
-      const title = document.createElement(saved ? 'code' : 'strong');
-      title.textContent = saved?.code || 'Code nicht auf diesem Gerät gespeichert';
-      const status = document.createElement('span');
-      status.className = 'au-reward-status' + (active ? ' is-active' : '');
-      status.textContent = active ? 'Aktiv' : 'Aufgebraucht';
-      line.append(title, status);
-      const meta = document.createElement('p');
-      const left = row.total - row.used;
-      const recipient = saved?.target && NLSecurity.sha256(saved.target) === row.target ? saved.target : name;
-      const audience = !row.target ? 'Für alle' : recipient ? `Für „${recipient}“` : 'Persönlicher Code';
-      meta.textContent = [audience, nlCustomRewardLabel(row), `${left} von ${row.total} frei`,
-        !row.target && row.perUser < row.total ? `max. ${row.perUser} je Nickname` : '',
-        Number.isSafeInteger(row.createdAt) ? nlWhen(row.createdAt) : ''].filter(Boolean).join(' · ');
-      item.append(line, meta);
-      if (saved) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'btn btn-ghost btn-sm';
-        button.textContent = 'Kopieren';
-        button.onclick = () => { if (nlAdminView()) nlCopy(saved.code); };
-        item.append(button);
-      }
-      if (row.target && row.used === 0) item.append(nlRewardRetargetForm(hash, row, recipient, saved?.code, () => {
-        nlLoadCustomRewardHistory(name);
-        const globalCard = document.getElementById('customRewardAdminCard');
-        if (name && globalCard && !globalCard.hidden && !document.getElementById('adminPaneRewards').hidden) {
-          nlLoadCustomRewardHistory();
-        }
       }));
-      return item;
-    }));
-    list.replaceChildren(summary, entries);
-    if (rows.length > latest.length) {
-      const limit = document.createElement('p');
-      limit.textContent = 'Zeigt bis zu 100 Codes; aktive stehen zuerst.';
-      list.append(limit);
     }
+    nlPaginateRewardHistory(list, rows, (pageRows) => {
+      const entries = document.createElement('ul');
+      entries.className = 'au-reward-list';
+      entries.append(...pageRows.map(({ hash, row, active }) => {
+        const saved = knownCodes.get(hash);
+        const recipient = saved?.target && NLSecurity.sha256(saved.target) === row.target ? saved.target : name;
+        const audience = !row.target ? 'Für alle' : recipient ? `Für „${recipient}“` : 'Persönlicher Code';
+        const detail = [audience, nlCustomRewardLabel(row), `${row.total - row.used}/${row.total} frei`,
+          !row.target && row.perUser < row.total ? `max. ${row.perUser} je Nickname` : '',
+          Number.isSafeInteger(row.createdAt) ? nlWhen(row.createdAt) : ''].filter(Boolean).join(' · ');
+        const { item, actions } = nlRewardHistoryItem(saved?.code, 'Code hier nicht gespeichert',
+          active ? 'Offen' : 'Aufgebraucht', active, detail);
+        if (saved) actions.append(nlRewardButton('Kopieren', () => { if (nlAdminView()) nlCopy(saved.code); }));
+        if (row.target && row.used === 0) item.append(nlRewardRetargetForm(hash, row, recipient, saved?.code, () => {
+          nlLoadCustomRewardHistory(name);
+          if (name && !document.getElementById('adminPaneRewards').hidden) nlLoadRewards();
+        }));
+        return item;
+      }));
+      const content = document.createDocumentFragment();
+      if (summary.childNodes.length) content.append(summary);
+      content.append(entries);
+      return content;
+    });
   } catch {
-    if (current()) list.textContent = 'Die Codeübersicht ist gerade nicht verfügbar. Bitte aktualisieren.';
+    if (current()) count.textContent = 'Die Firebase-Historie ließ sich nicht laden.';
   }
 }
 
 function updateCustomRewardAudience() {
   const by = (id) => document.getElementById(id);
-  const single = by('customRewardAudience').value === 'user';
+  const direct = nlUsesDirectFirebase();
+  const single = direct && by('customRewardAudience').value === 'user';
   by('customRewardTargetField').hidden = !single;
   by('customRewardTarget').required = single;
+  by('customRewardTarget').disabled = !single;
   by('customRewardPerUser').closest('label').hidden = single;
-  by('customRewardPerUser').disabled = single;
+  by('customRewardPerUser').disabled = !direct || single;
 }
 
 function updateCustomRewardEffect() {
@@ -489,15 +503,17 @@ function updateCustomRewardEffect() {
 async function saveCustomRewardCode() {
   if (!nlAdminView() || nlCustomRewardSaving) return;
   const by = (id) => document.getElementById(id);
+  if (by('adminCustomRewardForm').hidden) return;
   const value = (id) => by(id).value;
-  const single = value('customRewardAudience') === 'user';
+  const direct = nlUsesDirectFirebase();
+  const single = direct && value('customRewardAudience') === 'user';
   const result = by('customRewardResult');
   const button = by('customRewardSave');
   const copy = by('customRewardCopy');
   const total = Number(value('customRewardTotal'));
   const raw = value('customRewardCode').trim();
   const target = single ? value('customRewardTarget').trim() : '';
-  const boost = value('customRewardEffect') === 'boost' ? {
+  const boost = direct && value('customRewardEffect') === 'boost' ? {
     xp: Number(value('customRewardBoostXp')) * 10,
     kohle: Number(value('customRewardBoostKohle')) * 10,
     minutes: Number(value('customRewardBoostMinutes'))
@@ -511,31 +527,36 @@ async function saveCustomRewardCode() {
   nlCustomRewardSaving = button.disabled = true;
   result.textContent = 'Wird gespeichert …';
   try {
-    await nlCreateCustomReward(nlDb(), raw, {
-      xp: boost ? 0 : Number(value('customRewardXp')), kohle: boost ? 0 : Number(value('customRewardKohle')),
-      boost, target, total,
-      perUser: single ? total : Number(value('customRewardPerUser'))
-    });
-    const remembered = nlRememberCustomRewardCode(raw, target);
-    if (!by('customRewardAdminCard').hidden && !by('adminPaneRewards').hidden) nlLoadCustomRewardHistory();
+    const xp = boost ? 0 : Number(value('customRewardXp'));
+    const kohle = boost ? 0 : Number(value('customRewardKohle'));
+    let code = raw;
+    let remembered = true;
+    if (direct) {
+      await nlCreateCustomReward(nlDb(), raw, { xp, kohle, boost, target, total, perUser: single ? total : Number(value('customRewardPerUser')) });
+      remembered = nlRememberCustomRewardCode(raw, target);
+    } else {
+      ({ code } = await kioskAdminApi(NL_REWARDS_API, 'POST', { xp, kohle, msg: value('customRewardMessage') }));
+    }
+    if (!by('adminPaneRewards').hidden) nlLoadRewards(true);
     if (target && _adminEditName === target && !by('adminUserEditorModal').classList.contains('hidden')) {
       nlLoadCustomRewardHistory(target);
     }
     if (!nlAdminView() || by('adminCustomRewardModal').classList.contains('hidden')) return;
-    result.textContent = `Gespeichert: ${raw} · ${target ? `für „${target}“` : 'für alle'} · ${total} ${total === 1 ? 'Einlösung' : 'Einlösungen'}` +
+    const uses = direct ? total : 1;
+    result.textContent = `Gespeichert: ${code} · ${target ? `für „${target}“` : 'für alle'} · ${uses} ${uses === 1 ? 'Einlösung' : 'Einlösungen'}` +
       (remembered ? '' : '. Bitte kopieren: Der Browser konnte den Klartext nicht merken.');
-    copy.onclick = () => nlCopy(raw);
+    copy.onclick = () => { if (nlAdminView()) nlCopy(code); };
     copy.hidden = false;
   } catch (error) {
     if (!nlAdminView()) return;
-    result.textContent = {
+    result.textContent = direct ? ({
       FORMAT: 'Verwende 4–32 Buchstaben, Ziffern, Bindestriche oder Unterstriche.',
       TARGET: 'Der Nickname ist ungültig.',
       AMOUNT: 'XP und Kohle müssen ganze Zahlen von 0 bis 5.000 sein; mindestens ein Wert muss größer als 0 sein.',
       BOOST: 'Wähle 1 bis 1.440 Minuten und mindestens einen Faktor über 1 (bis 5, in 0,1er-Schritten).',
       LIMIT: 'Wähle 1 bis 1.000 Einlösungen. Je Nickname darf das Gesamtlimit nicht überschreiten.',
       DUPLICATE: 'Dieser Code ist schon vorhanden oder für eine andere Funktion reserviert.'
-    }[error.code] || 'Der Code konnte nicht in Firebase gespeichert werden.';
+    }[error.code] || 'Der Code konnte nicht in Firebase gespeichert werden.') : nlHostedRewardError(error);
   } finally {
     nlCustomRewardSaving = button.disabled = false;
   }

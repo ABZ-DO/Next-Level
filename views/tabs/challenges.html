@@ -27,10 +27,10 @@
     </div>
 
     <div id="challengePlace" class="challenge-place" hidden>
-      <p>Wo bist du heute?</p>
-      <div class="challenge-place-actions">
-        <button type="button" class="btn btn-gold" onclick="chooseChallengePlace('zak')">Im ZAK</button>
-        <button type="button" class="btn btn-ghost" onclick="chooseChallengePlace('mobil')">Mobil</button>
+      <p id="challengePlaceLabel">Wo bist du heute?</p>
+      <div class="challenge-place-actions" role="group" aria-labelledby="challengePlaceLabel">
+        <button type="button" class="btn btn-ghost" id="challengePlace-zak" aria-pressed="false" onclick="chooseChallengePlace('zak')">Im ZAK</button>
+        <button type="button" class="btn btn-ghost" id="challengePlace-mobil" aria-pressed="false" onclick="chooseChallengePlace('mobil')">Mobil</button>
       </div>
     </div>
 

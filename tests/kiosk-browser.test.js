@@ -3,19 +3,25 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { webcrypto } = require('node:crypto');
 const vm = require('node:vm');
+const app = readFileSync('js/app.js', 'utf8');
 
 function fixture() {
   let catalog = { 'skin-blue': { basePrice: 100 } };
   const writes = [];
   const gear = { hidden: true };
+  const headerAvatar = {};
+  const confirm = { focus() {} };
+  const controls = { kioskGearBtn: gear, profilePicCircle: headerAvatar, kioskBuyConfirm: confirm };
   const access = { read: true, write: true };
   const context = vm.createContext({
     state: { name: 'Kiosk-Test', prestige: 1, kohle: 300, x: {} },
-    document: { addEventListener() {}, getElementById(id) { return id === 'kioskGearBtn' ? gear : undefined; } },
+    document: { addEventListener() {}, getElementById(id) { return controls[id]; } },
     localStorage: { getItem() { return null; } },
     crypto: webcrypto,
     writes,
     gear,
+    headerAvatar,
+    confirm,
     access,
     _db: { ref: (path) => {
       assert.equal(path, 'kioskCatalog');
@@ -50,22 +56,41 @@ function fixture() {
   for (const file of ['avatar-catalog', 'avatar-renderer', 'kiosk-browser', 'kiosk']) {
     run(readFileSync(`js/${file}.js`, 'utf8'));
   }
+  for (const fn of ['renderHeaderAvatar', 'leaderboardEntryWithSavedAvatar']) {
+    run(app.match(new RegExp(`function ${fn}\\([^]*?\\n\\}`))[0]);
+  }
+  run(app.match(/const ACHIEVEMENTS = \[[\s\S]*?\n\];/)[0]);
   run(`
     const saved = [];
     const shared = [];
+    const unlocks = [];
     let admin = false;
     let preview = false;
     window.NLSecurity = { isAdmin: () => admin };
     function nlAdminView() { return admin && !preview; }
     let failSave = false;
     state.avatar = defaultAvatar();
+    state.unlockedAchievements = [];
     kioskDraft = cloneAvatar(state.avatar);
+    const previousLeaderboardRow = { name: state.name, avatar: cloneAvatar(state.avatar) };
+    let leaderboardRow = previousLeaderboardRow;
+    renderAvatar = (control, avatar) => { control.avatar = cloneAvatar(avatar); };
+    function renderLiveLeaderboard() { leaderboardRow = leaderboardEntryWithSavedAvatar(previousLeaderboardRow); }
     kioskApi = () => { throw new Error('PIN API must not be used by the browser shop'); };
     renderKiosk = () => {};
     function saveState() {
       if (failSave) throw new Error('Browser storage is full');
       saved.push(JSON.parse(JSON.stringify(state)));
     }
+    function checkAchievements({ ids }) {
+      return ACHIEVEMENTS.filter((entry) => ids.includes(entry.id) && entry.check(state) &&
+        !state.unlockedAchievements.some((achievement) => achievement.id === entry.id))
+        .map((entry) => {
+          state.unlockedAchievements.push({ id: entry.id });
+          return entry;
+        });
+    }
+    function scheduleModals(_ranks, achievements) { unlocks.push(...achievements.map(({ id }) => id)); }
     function nlAfterPurchase(item, price, sharing) { shared.push({ id: item.id, price, sharing }); }
     function pick() { kioskBuyOffer = kioskItem('skin-blue'); kioskBuyId = 'skin-blue'; }
   `);
@@ -87,10 +112,130 @@ test('GitHub Pages shop buys once at the Firebase price and saves the equipped a
   assert.equal(run('state.avatar.skinColor'), 'skin-natural-03');
   await run('saveKioskAvatar()');
   assert.equal(run('saved.at(-1).avatar.skinColor'), 'skin-blue');
+  assert.equal(run('headerAvatar.avatar.skinColor'), 'skin-blue');
+  assert.equal(run('leaderboardRow.avatar.skinColor'), 'skin-blue');
+  assert.equal(run("unlocks.includes('avatar_anlegen')"), false);
   await run('pick(); confirmKioskBuy()');
   assert.equal(run('state.kohle'), 200);
   assert.equal(run('shared.length'), 1);
   assert.equal(run('kioskAccount'), null);
+});
+
+test('switching from an owned suit to a motif costs only the motif and clears the pending purchase', async () => {
+  const run = fixture();
+  await run('refreshBrowserKioskCatalog()');
+  run(`
+    state.avatar = { ...defaultAvatar(), clothes: 'clothes-blazer-shirt', costume: 'costume-santa-suit' };
+    state.ownedCosmetics = ['clothes-blazer-shirt', 'costume-santa-suit'];
+    kioskDraft = cloneAvatar(state.avatar);
+    kioskCategory = 'body'; kioskSlot = '';
+    const bodyCards = kioskMatchingItems(kioskShopAccount());
+    kioskCategory = 'top'; kioskSlot = 'clothesGraphic';
+    const motifCards = kioskMatchingItems(kioskShopAccount());
+    tryKioskItem(kioskItem('graphic-pizza'));
+  `);
+  assert.equal(run("bodyCards.some((entry) => entry.id === 'clothes-blazer-shirt')"), true);
+  assert.equal(run("motifCards.some((entry) => entry.id === 'graphic-pizza')"), true);
+  assert.equal(run("draftUnowned().map((slot) => kioskDraft[slot]).join()"), 'graphic-pizza');
+  assert.equal(run('state.avatar.clothes'), 'clothes-blazer-shirt');
+  assert.equal(run('kioskDraft.clothes'), 'top-tee');
+  assert.equal(run('kioskDraft.costume'), 'costume-none');
+  assert.equal(run('kioskDraft.clothesColor'), 'top-color-white');
+  assert.equal(run('avatarOptions(kioskDraft).clothesVariant'), 'graphicShirt');
+  assert.equal(run('avatarOptions(kioskDraft).clothesGraphicVariant'), 'pizza');
+  assert.equal(run('avatarOptions(kioskDraft).clothesColor'), '1e3a6e');
+  await run("openKioskBuy('graphic-pizza'); Promise.all([confirmKioskBuy(), confirmKioskBuy()])");
+  assert.equal(run('state.kohle'), 265);
+  assert.equal(run('state.totalKohleSpent'), 35);
+  assert.equal(run('draftUnowned().length'), 0);
+  assert.equal(run('shared.length'), 1);
+  await run("kioskBuyOffer = kioskItem('graphic-pizza'); confirmKioskBuy()");
+  assert.equal(run('state.kohle'), 265);
+  await run('saveKioskAvatar()');
+  assert.equal(run('saved.at(-1).avatar.clothesGraphic'), 'graphic-pizza');
+  assert.equal(run('saved.at(-1).avatar.clothes'), 'top-tee');
+  assert.equal(run('saved.at(-1).avatar.clothesColor'), 'top-color-white');
+  assert.equal(run("unlocks.includes('avatar_anlegen')"), false);
+});
+
+test('a motif in an older purchase record can be equipped even if the owned list is missing it', async () => {
+  const run = fixture();
+  run("state.kioskPurchasedIds = ['graphic-pizza']; openKioskBuy('graphic-pizza'); tryKioskItem(kioskItem('graphic-pizza'))");
+  assert.equal(run('kioskBuyOffer'), null);
+  assert.equal(run('draftUnowned().length'), 0);
+  await run('saveKioskAvatar()');
+  assert.equal(run('state.kohle'), 300);
+  assert.equal(run('state.avatar.clothesGraphic'), 'graphic-pizza');
+});
+
+test('a legacy browser avatar saves a changed standard part, updating the header and own leaderboard row after commit', async () => {
+  const run = fixture();
+  run(`
+    state.avatar = { skinColor: 'skin-natural-03', hairStyle: 'hair-bald', eyes: '', expression: 'expr-neutral' };
+    state.avatarCreated = true; // Older onboarding set this; it must not earn the shop achievement.
+    kioskDraft = cloneAvatar(kioskShopAccount().avatar);
+    renderHeaderAvatar();
+    tryKioskItem(kioskItem('skin-natural-10'));
+  `);
+  assert.equal(run('headerAvatar.avatar.skinColor'), 'skin-natural-03');
+  assert.equal(run('leaderboardRow.avatar.skinColor'), 'skin-natural-03');
+  assert.equal(run('draftUnowned().length'), 0);
+  await run('failSave = true; saveKioskAvatar()');
+  assert.equal(run('state.avatar.skinColor'), 'skin-natural-03');
+  assert.equal(run('state.x.kioskStandardAvatarSaved'), undefined);
+  assert.equal(run('unlocks.length'), 0);
+  await run('failSave = false; saveKioskAvatar()');
+  assert.equal(run('state.avatar.hairStyle'), 'hair-none');
+  assert.equal(run('state.avatar.mouth'), 'mouth-default');
+  assert.equal(run('state.avatar.eyes'), 'eyes-default');
+  assert.equal(run('headerAvatar.avatar.skinColor'), 'skin-natural-10');
+  assert.equal(run('leaderboardRow.avatar.skinColor'), 'skin-natural-10');
+  assert.equal(run('saved.at(-1).avatar.skinColor'), 'skin-natural-10');
+  assert.equal(run('unlocks.join()'), 'avatar_anlegen');
+  await run("tryKioskItem(kioskItem('skin-natural-03')); saveKioskAvatar()");
+  assert.equal(run('unlocks.join()'), 'avatar_anlegen');
+});
+
+test('catalog categories contain every configured slot; Haut includes natural and fantasy colors', () => {
+  const run = fixture();
+  assert.equal(run(`
+    kioskCategory = 'skin';
+    const allSkin = kioskMatchingItems(kioskShopAccount());
+    allSkin.length === 16 && allSkin.filter((item) => item.isCore).length === 10 &&
+      allSkin.every((item) => item.slot === 'skinColor')
+  `), true);
+  assert.equal(run(`const auditCatalog = kioskShopAccount().catalog;
+    auditCatalog.items.every((item) => auditCatalog.categories.some(({ id, groups }) =>
+      id === item.category && groups.some(({ slot }) => slot === item.slot)
+    ))`), true);
+  assert.equal(run(`kioskShopAccount().catalog.categories.every((category) => {
+    kioskCategory = category.id;
+    kioskSlot = '';
+    const entries = kioskMatchingItems(kioskShopAccount());
+    return entries.every(({ slot }) => category.groups.some((group) => group.slot === slot)) &&
+      category.groups.every(({ slot }) => entries.some((entry) => entry.slot === slot));
+  })`), true);
+  assert.equal(run(`
+    kioskCategory = 'face'; kioskSlot = 'mouth';
+    const mouths = kioskMatchingItems(kioskShopAccount());
+    mouths.length > 0 && mouths.every((item) => item.slot === 'mouth')
+  `), true);
+});
+
+test('the budget filter uses the current sale price and keeps owned parts that cost nothing to equip', () => {
+  const run = fixture();
+  const selection = (code) => run(`${code}
+    kioskMatchingItems(kioskShopAccount()).map((entry) => entry.id).filter((id) => !id.startsWith('skin-natural')).join()`);
+  assert.equal(selection(`
+    kioskCategory = 'skin'; kioskBudgetOnly = true; state.kohle = 60;
+    kioskBrowserConfig['skin-blue'] = { discount: { percent: 50, permanent: true } };
+  `), 'skin-blue');
+  assert.equal(selection('state.kohle = 59;'), '');
+  assert.equal(selection("state.ownedCosmetics = ['skin-green'];"), 'skin-green');
+  assert.equal(selection('state.kohle = 60; kioskOffersOnly = true;'), 'skin-blue');
+  assert.equal(run("openKioskBuy('skin-blue'); confirm.disabled"), false);
+  assert.equal(run("state.kohle = 59; openKioskBuy('skin-blue'); confirm.disabled"), true);
+  assert.equal(run("state.kohle = 60; openKioskBuy('skin-blue'); confirm.disabled"), false);
 });
 
 test('funds, browser save failure, and rank restrictions do not charge or grant an item', async () => {

@@ -174,7 +174,8 @@ test('purchase uses the charged price and does not count replay or a server tota
   const { run, state } = kioskPage({ locked: false });
   run(`
     state.totalKohleSpent = 500;
-    kioskBuyId = 'skin-blue';
+    const displayedOffer = { ...kioskItem('skin-blue'), price: 60 };
+    kioskBuyOffer = displayedOffer;
     const purchaseAccount = { ...snapshot, accountVersion: 2, serverTime: 2, totalKohleSpent: 560,
       ownedIds: ['hair-bob', 'skin-blue'], purchasedIds: ['skin-blue'] };
     kioskApi = () => {
@@ -186,7 +187,7 @@ test('purchase uses the charged price and does not count replay or a server tota
   assert.equal(state.totalKohleSpent, 560);
   assert.deepEqual(plain(state.ownedCosmetics), ['skin-blue']);
   run(`
-    kioskBuyId = 'skin-blue';
+    kioskBuyOffer = displayedOffer;
     kioskApi = () => Promise.resolve({ account: purchaseAccount, price: 60, replay: true });
   `);
   await run('confirmKioskBuy()');
@@ -203,5 +204,46 @@ test('server-granted kiosk achievements restore without rewarding twice', () => 
   assert.deepEqual(plain(state.unlockedAchievements).map((achievement) => achievement.id), ['buy_1', 'avatar_anlegen', 'spend_100']);
   assert.equal(state.avatarCreated, true);
   assert.equal(state.avatarGender, 'divers');
-  assert.deepEqual(plain(run("recordAvatarCreation('divers')")), []);
+  assert.deepEqual(plain(run("checkAchievements({ ids: ['avatar_anlegen'] })")), []);
+});
+
+test('a PIN account earns Gesicht zeigen only after a changed free part is confirmed by the shop', async () => {
+  const { run, state, modals, snapshot } = kioskPage({ locked: false, withSettings: true });
+  run(`
+    applyKioskAccount({ ...snapshot, avatarCreated: true, ownedIds: [...snapshot.ownedIds, 'skin-blue'] });
+    const put = (_path, _method, body) => Promise.resolve({
+      ...kioskAccount, avatar: body.avatar, avatarVersion: body.expectedVersion + 1,
+      accountVersion: kioskAccount.accountVersion + 1
+    });
+    kioskApi = () => { throw new Error('Unchanged avatar was sent'); };
+  `);
+  assert.deepEqual(plain(run("checkAchievements({ ids: ['avatar_anlegen'] })")), [],
+    'the legacy account flag from registration is not eligible');
+  await run('saveKioskAvatar()');
+  await run("kioskApi = put; tryKioskItem(kioskItem('skin-blue')); saveKioskAvatar()");
+  assert.equal(state.avatar.skinColor, 'skin-blue');
+  assert.deepEqual(modals, []);
+  await run(`
+    kioskApi = () => Promise.reject(Object.assign(new Error('Conflict'), { code: 'VERSION' }));
+    tryKioskItem(kioskItem('skin-natural-01')); saveKioskAvatar();
+  `);
+  assert.equal(state.avatar.skinColor, 'skin-blue');
+  assert.deepEqual(modals, []);
+  await run('kioskApi = put; saveKioskAvatar()');
+  assert.equal(state.avatar.skinColor, 'skin-natural-01');
+  assert.deepEqual(modals, ['avatar_anlegen']);
+  await run("tryKioskItem(kioskItem('skin-natural-10')); saveKioskAvatar()");
+  assert.deepEqual(modals, ['avatar_anlegen']);
+  assert.equal(state.unlockedAchievements.find((item) => item.id === 'avatar_anlegen').ts, 1);
+  assert.equal(snapshot.avatar.skinColor, DEFAULT_AVATAR.skinColor);
+});
+
+test('the default skin is selectable in onboarding and Gesicht zeigen is grouped with shop achievements', () => {
+  const skinPicker = app.match(/\{ slot: 'skinColor', label: 'Hautton', options: \[.*\] \}/)[0];
+  assert.ok(skinPicker.includes(`'${DEFAULT_AVATAR.skinColor}'`));
+  const avatar = achievements.findIndex((entry) => entry.id === 'avatar_anlegen');
+  assert.equal(achievements[avatar].name, 'Gesicht zeigen');
+  assert.equal(achievements[avatar].group, achievements[avatar + 1].group);
+  assert.equal(achievements[avatar + 1].id, 'buy_1');
+  assert.ok(avatar > achievements.findLastIndex((item) => item.group === 'office_map'));
 });

@@ -134,3 +134,14 @@ async function nlSetDirectAccountPin(name, pin, oldPin, localDetails = state) {
   }
   await nlWriteBrowserAccount(profile, pin, account);
 }
+
+window.firebaseReplaceDirectUserPin = async function (name, oldPin, newPin) {
+  if (!_directLeaderboard() || !NLSecurity.isAdmin() || state.adminPreview) throw nlPinError('ADMIN');
+  if (!nlPinFormat(oldPin) || !nlPinFormat(newPin) || oldPin === newPin) throw nlPinError('PIN_FORMAT');
+  const account = await nlReadBrowserAccount(name);
+  if (!account) throw nlPinError('NO_ACCOUNT');
+  const profile = await nlUnsealBrowserAccount(account, name, oldPin);
+  if (!NLSecurity.isAdmin() || state.adminPreview) throw nlPinError('ADMIN');
+  await nlWriteBrowserAccount(profile, newPin, account);
+  return { name };
+};

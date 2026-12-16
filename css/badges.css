@@ -45,9 +45,26 @@
   font-family: var(--font-main);
 }
 .badge-wrap:has(.rarity-pill:hover) .badge-tooltip { visibility:hidden; }
-.rarity-very-common { background:rgba(61,186,122,0.15);  border:1px solid rgba(61,186,122,0.4);  color:#3dba7a; }
-.rarity-common      { background:rgba(59,130,246,0.15);  border:1px solid rgba(59,130,246,0.4);  color:#3b82f6; }
-.rarity-uncommon    { background:rgba(120,138,172,0.15); border:1px solid rgba(120,138,172,0.4); color:#7a8aac; }
-.rarity-rare        { background:rgba(245,158,11,0.15);  border:1px solid rgba(245,158,11,0.4);  color:#f59e0b; }
-.rarity-very-rare   { background:rgba(224,85,85,0.15);   border:1px solid rgba(224,85,85,0.4);   color:#e05555; }
+.rarity-very-common { --rarity: #a1aabc; }
+.rarity-common      { --rarity: #4bc485; }
+.rarity-uncommon    { --rarity: #6ca8ff; }
+.rarity-rare        { --rarity: #bc8af4; }
+.rarity-very-rare   { --rarity: #fc854f; }
+.rarity-unknown     { --rarity: #637087; }
+.rarity-pill, .vitrine-item, button.lb-showcase-item, button.lb-showcase-item:hover,
+.lb-highlight-list .lb-vitrine-highlight {
+  border: 1px solid var(--rarity, var(--border));
+  background: color-mix(in srgb, var(--rarity, #637087) 15%, var(--navy));
+}
+.rarity-pill { color: var(--rarity); }
+.vitrine-item {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-width: 2px;
+  border-radius: 10px;
+  font-size: 1.3rem;
+}
+.lb-highlight-list .lb-vitrine-highlight { border-radius: 8px; padding: 4px 8px; }
 

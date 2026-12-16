@@ -97,42 +97,30 @@
     </section>
 
     <section id="adminPaneRewards" class="admin-pane" hidden>
-      <div class="admin-card" id="customRewardAdminCard" hidden>
+      <div class="admin-card reward-create">
         <div class="admin-card-head">
           <div>
-            <h3>Eigene Belohnungscodes</h3>
-            <p>Offene Einlösungen und Wirkung aus Firebase. Der lesbare Code bleibt in diesem Browser.</p>
+            <h3>Bonus-Code erstellen</h3>
+            <p>Größe wählen und Einmalcode erstellen.</p>
           </div>
-          <div class="admin-test-row">
-            <button type="button" class="btn btn-ghost btn-sm" onclick="nlLoadCustomRewardHistory()">Aktualisieren</button>
-            <button type="button" class="btn btn-gold btn-sm" onclick="openCustomRewardCode(false)">Eigenen Code erstellen …</button>
-          </div>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="openCustomRewardCode(false)">Eigener Code …</button>
         </div>
-        <div id="customRewardHistory" class="au-reward-history" aria-live="polite"></div>
-      </div>
-      <div class="admin-card">
-        <h3>Bonus-Code erzeugen</h3>
-        <p>Jeder Code gilt einmal. Die Nachricht ist freiwillig, der Azubi sieht sie beim Einlösen.</p>
-        <div class="admin-field" style="margin-bottom:12px"><label for="rewardMsg">Nachricht (optional)</label><input type="text" id="rewardMsg" maxlength="240" placeholder="Danke für deinen Einsatz beim Umzug!" /></div>
-        <h4 class="reward-sub">Standardset</h4>
-        <div class="reward-sets" id="rewardSets"></div>
-        <h4 class="reward-sub">Eigene Werte</h4>
-        <div class="admin-gen-row">
-          <div class="admin-field"><label for="rewardXp">XP</label><input type="number" id="rewardXp" min="0" max="5000" value="50" /></div>
-          <div class="admin-field"><label for="rewardKohle">Kohle</label><input type="number" id="rewardKohle" min="0" max="5000" value="10" /></div>
-          <button type="button" class="btn btn-gold" onclick="nlMakeReward('')">Code erzeugen</button>
+        <div class="admin-field reward-message" id="rewardMessageField" hidden>
+          <label for="rewardMsg">Nachricht beim Einlösen (optional)</label>
+          <input type="text" id="rewardMsg" maxlength="240" />
         </div>
-        <div class="admin-result reward-result" id="rewardResult" hidden></div>
+        <div class="reward-sets" id="rewardSets" role="group" aria-label="Bonus-Code aus einem Preset erstellen"></div>
+        <div class="admin-result reward-result" id="rewardResult" role="status" hidden></div>
       </div>
-      <div class="admin-card">
+      <div class="admin-card reward-history-card">
         <div class="admin-card-head">
           <div>
             <h3>Historie</h3>
-            <p id="rewardCount">Die letzten 100 Codes.</p>
+            <p id="rewardCount" role="status"></p>
           </div>
           <button type="button" class="btn btn-ghost btn-sm" onclick="nlLoadRewards()">Aktualisieren</button>
         </div>
-        <div id="rewardHistory" class="reward-history"><p class="hint">Wird beim Öffnen geladen.</p></div>
+        <div id="rewardHistory" class="au-reward-history"></div>
       </div>
     </section>
 

@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
@@ -21,7 +22,8 @@ function setup() {
   const context = vm.createContext({
     document: { addEventListener: noop, getElementById: (id) => elements[id], querySelectorAll: () => [] },
     setInterval: noop, setTimeout: noop, showToast: (text) => toasts.push(text), openModal: noop, closeModal: noop,
-    confirm: () => true, CODES: [], NLSecurity: { esc: String, isAdmin: () => true },
+    confirm: () => true, CODES: [],
+    NLSecurity: { esc: String, isAdmin: () => true, sha256: (value) => createHash('sha256').update(value).digest('hex') },
     state: { name: 'Test', streakFactor: 4, totalXP: 123 },
     getCurrentRank: () => ({ name: 'Rang A', icon: '⭐' }), _setEl: (id, value) => { elements[id] = value; },
     showAdminPane: noop, _showLevelUpModalNow: noop, openSettings: noop, confirmResetAll: noop
@@ -82,6 +84,7 @@ test('publishing a pin sets a single pointer, and unpinning respects a concurren
   assert.equal(elements.newsPinned.checked, true);
   elements.newsPinned.checked = false;
   await run('saveNews()');
+  assert.deepEqual(Object.keys(patch).sort(), ['older/edited', 'older/text'], 'editing does not replace existing reactions');
   assert.deepEqual(current, { key: 'other' }, 'A newer pin must not be removed');
   current = { key: 'older' };
   await run('saveNews()');

@@ -5,7 +5,7 @@
       <div><p class="au-kicker">Benutzer verwalten</p><h3 id="adminUserEditorTitle">Benutzer</h3></div>
       <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('adminUserEditorModal')">Schließen</button>
     </div>
-    <p class="au-note" id="adminUserDirectNote" hidden>Im Firebase-Browsermodus liegt der Spielstand auf dem Gerät. Profil, XP-Stand und PIN können hier nicht direkt geändert werden. Einen einlösbaren Code kannst du trotzdem erstellen.</p>
+    <p class="au-note" id="adminUserDirectNote" hidden>Modul und XP werden mit dem aktiven Bestenlisteneintrag auf den Spielstand übertragen. Der Nickname ist der feste Kontoschlüssel.</p>
     <div class="au-sections">
       <section class="au-section">
         <h4>Profil</h4>
@@ -31,7 +31,15 @@
       </section>
       <section class="au-section">
         <h4>Zugang</h4>
-        <p>Ersetzt den bisherigen PIN des Kontos.</p>
+        <p id="adminUserPinHelp">Ersetzt den bisherigen PIN des Kontos.</p>
+        <div class="au-fields" id="adminUserCurrentPinField" hidden>
+          <label>Bisherige PIN
+            <input class="field-input" id="adminUserCurrentPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" disabled />
+          </label>
+          <label>Neue PIN
+            <input class="field-input" id="adminUserNewPin" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" disabled />
+          </label>
+        </div>
         <button type="button" class="btn btn-ghost btn-sm" id="adminUserPinReset" onclick="adminResetUserPin()">PIN zurücksetzen</button>
       </section>
       <section class="au-section">
@@ -59,11 +67,11 @@
       <button type="button" class="btn btn-ghost btn-sm" onclick="closeCustomRewardCode()">Schließen</button>
     </div>
     <form class="au-section" id="adminCustomRewardForm" onsubmit="event.preventDefault(); saveCustomRewardCode()">
-      <label>Code <span>· Pflichtfeld</span>
+      <label data-custom-reward-direct>Code
         <input class="field-input" id="customRewardCode" type="text" minlength="4" maxlength="32" required autocomplete="off" spellcheck="false" aria-describedby="customRewardCodeHelp" placeholder="z. B. TEAMTAG26" />
       </label>
-      <p id="customRewardCodeHelp">4–32 Zeichen: Buchstaben, Ziffern, Bindestrich und Unterstrich. Groß- und Kleinschreibung sind egal.</p>
-      <label><span id="customRewardEffectLabel" class="au-label">Was löst der Code aus?</span>
+      <p id="customRewardCodeHelp" data-custom-reward-direct>4–32 Zeichen: A–Z, 0–9, Bindestrich oder Unterstrich. Groß- und Kleinschreibung sind egal.</p>
+      <label data-custom-reward-direct><span id="customRewardEffectLabel" class="au-label">Wirkung</span>
         <select class="field-input au-select" id="customRewardEffect" aria-labelledby="customRewardEffectLabel" onchange="updateCustomRewardEffect()">
           <option value="amount">XP / Kohle sofort</option>
           <option value="boost">Persönlicher XP- / Kohle-Boost auf Zeit</option>
@@ -81,8 +89,8 @@
         <label>Dauer in Minuten<input class="field-input" id="customRewardBoostMinutes" type="number" min="1" max="1440" step="1" value="60" required disabled /></label>
         <p>1 = unverändert. Der Boost startet beim Einlösen und gilt nur für den jeweiligen Spielstand. Bei mehreren Boosts gilt je Belohnung der stärkste Faktor.</p>
       </div>
-      <div class="au-fields">
-        <label><span id="customRewardAudienceLabel" class="au-label">Wer darf einlösen?</span>
+      <div class="au-fields" data-custom-reward-direct>
+        <label><span id="customRewardAudienceLabel" class="au-label">Einlösbar für</span>
           <select class="field-input au-select" id="customRewardAudience" aria-labelledby="customRewardAudienceLabel" onchange="updateCustomRewardAudience()">
             <option value="all">Alle</option><option value="user">Nur ein Nickname</option>
           </select>
@@ -92,10 +100,13 @@
           <span id="customRewardTargetHelp">Groß- und Kleinschreibung wie im Profil.</span>
         </label>
       </div>
-      <div class="au-fields">
+      <div class="au-fields" data-custom-reward-direct>
         <label>Einlösungen insgesamt<input class="field-input" id="customRewardTotal" type="number" required min="1" max="1000" step="1" value="1" /></label>
         <label>Je Nickname<input class="field-input" id="customRewardPerUser" type="number" required min="1" max="1000" step="1" value="1" /></label>
       </div>
+      <label id="customRewardMessageField" hidden>Nachricht beim Einlösen (optional)
+        <input class="field-input" id="customRewardMessage" maxlength="240" disabled />
+      </label>
       <button type="submit" class="btn btn-gold btn-sm" id="customRewardSave">Code speichern</button>
       <p class="au-result" id="customRewardResult" role="status"></p>
       <button type="button" class="btn btn-ghost btn-sm" id="customRewardCopy" hidden>Code kopieren</button>

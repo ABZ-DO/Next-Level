@@ -26,7 +26,7 @@ function setup(iso = '2027-01-01T10:00:00Z') {
     SECRET_ACHIEVEMENT: { id: 'secret' },
     COOKIE_ACHIEVEMENT: { id: 'cookie' },
     PAUSE_ACHIEVEMENT: { id: 'pause' },
-    NLSecurity: { isAdmin: () => context.admin },
+    NLSecurity: { isAdmin: () => context.admin, leaderTimestamp: (value) => Number.isSafeInteger(value) ? value : null },
     state: { name: 'Spieler' },
     getCurrentRank: () => context.rank,
     showAdminPane: noop, _showLevelUpModalNow: noop, openSettings: noop, confirmResetAll: noop,
@@ -121,6 +121,29 @@ test('missing or malformed account responses never masquerade as a zero or a pla
   assert.equal(run('_nlStatsNodes'), null);
 });
 
+test('direct Firebase counts anonymous recorded player activity without requesting account data', async () => {
+  const { context, run, data, reads, requests } = setup();
+  context.nlUsesDirectFirebase = () => true;
+  const retired = 'a'.repeat(16);
+  context.progress = {
+    [retired]: { days: { '2027-01-01': { xp: 1 } } },
+    active: { previousKey: retired, updated: Date.parse('2027-01-01T04:30Z'), days: { '2027-01-01': { xp: 10 } } },
+    legacy: { base: { xp: 90 }, b: { n: [0] } },
+    badge: { b: { n: [Date.parse('2026-12-31T23:01Z')] } },
+    older: { days: { '2025-11-07': { xp: 110 }, '2027-02-31': { xp: 100 } } }
+  };
+  await run('Promise.all([nlLoadStats(), nlLoadStats()])');
+  assert.deepEqual(reads, ['stats']);
+  assert.deepEqual(requests, []);
+  const card = (filter) => data(`nlStatsAccountCard(nlStatsRange('${filter}'))`);
+  assert.deepEqual(card('all'), [4, 'Spielstände mit Statistik']);
+  assert.deepEqual(card('today'), [2, 'Spielstände mit erfasster Aktivität im Zeitraum']);
+  assert.equal(card('lastYear')[0], 0);
+  context.firebase = { database() { throw new Error('permissions'); } };
+  await run('nlLoadStats()');
+  assert.deepEqual(card('all'), [null, 'Spielerzahl derzeit nicht verfügbar']);
+});
+
 test('Berlin calendar observes midnight, Monday weeks and leap years', () => {
   const { data } = setup('2024-04-07T22:30:00Z');
   const week = data('nlStatsRange("week")');
@@ -175,7 +198,8 @@ test('statistics upload uses one account key, preserves older days and marks the
   const writes = [];
   const legacy = 'aaaaaaaaaaaaaaaa';
   const key = 'b'.repeat(32);
-  context.state.x = { statsKey: legacy, days: { '2026-12-09': { xp: 80, kohle: 7, spent: 5 } } };
+  const createdAt = Date.parse('2026-12-08T11:30:00Z');
+  context.state.x = { statsKey: legacy, browserRegistrationAt: createdAt, days: { '2026-12-09': { xp: 80, kohle: 7, spent: 5 } } };
   context.NLSecurity.sha256 = () => 'b'.repeat(64);
   let record = { days: { '2026-12-08': { xp: 50, kohle: 5, spent: 0 } } };
   context.firebase = { database: () => ({
@@ -190,9 +214,11 @@ test('statistics upload uses one account key, preserves older days and marks the
   }) };
   await run('nlUploadStats()');
   context.state.x.days = { '2026-12-09': { xp: 10, kohle: 1, spent: 0 } };
+  delete context.state.x.browserRegistrationAt;
   await run('nlUploadStats()');
   assert.deepEqual(writes, ['stats/' + key, 'stats/' + key]);
   assert.equal(record.previousKey, legacy);
+  assert.equal(record.createdAt, createdAt);
   assert.equal(record.days['2026-12-08'].xp, 50);
   assert.equal(record.days['2026-12-09'].xp, 80);
 });

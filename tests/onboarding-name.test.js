@@ -13,7 +13,7 @@ const script = block(data, 'function _fbKey', 'window.firebaseLeaveLeaderboard')
   pinClient +
   block(app, 'async function obDirectNameStatus', 'async function obClaimNo') +
   block(app, 'function obGoToPin', 'let obPromiseCopyStage') +
-  block(app, 'async function obFinishNew', 'const _obAvatarAchievements');
+  block(app, 'async function obFinishNew', 'function obEnterApp');
 
 function fixture(name, { direct = true, rows = {}, response = { exists: false }, saved = false } = {}) {
   const reads = [];
@@ -50,7 +50,7 @@ function fixture(name, { direct = true, rows = {}, response = { exists: false },
       }
     }; } },
     _obName: name, _obClaim: null, _obPin: '', _obPinPurpose: 'new', _obDirectPinSaving: false, _obSelectedGender: 'divers',
-    _obSelectedModule: 'Digital', _obDraft: {}, _obAvatarAchievements: [], kioskNeedsPin: false,
+    _obSelectedModule: 'Digital', _obDraft: {}, kioskNeedsPin: false,
     state: { name: '' },
     document: { getElementById: lookup }, localStorage: { getItem: () => saved },
     accountSaveKey: (nickname) => nickname,
@@ -62,7 +62,7 @@ function fixture(name, { direct = true, rows = {}, response = { exists: false },
     openAccountSession: async (...args) => { calls.push(['session', ...args]); return 'ok'; },
     obShowStep: (step) => calls.push(step),
     obEnterApp: () => calls.push('app'),
-    defaultAvatar: () => ({}), grantStarterRewards() {}, recordAvatarCreation: () => []
+    defaultAvatar: () => ({}), grantStarterRewards() {}
   });
   context.window = context;
   vm.runInContext(script, context);

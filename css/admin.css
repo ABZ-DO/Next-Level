@@ -129,7 +129,6 @@ html.light-mode .au-select { color-scheme:light; }
 .au-reward-line { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 12px; }
 .au-reward-list { list-style:none; margin:0; padding:0; }
 .au-reward-list li { display:grid; gap:5px; padding:10px 12px; border:1px solid var(--card-border); border-radius:9px; background:var(--card-bg); min-width:0; }
-.au-reward-list li > button { justify-self:start; }
 .au-reward-reassign form { display:flex; flex-wrap:wrap; align-items:end; gap:8px; margin-top:8px; }
 .au-reward-reassign form[hidden] { display:none; }
 .au-reward-reassign label { flex:1 1 200px; min-width:0; color:var(--text-light); font-size:.8rem; }
@@ -139,7 +138,6 @@ html.light-mode .au-select { color-scheme:light; }
 .au-reward-list code, .au-reward-list strong { color:var(--cream); overflow-wrap:anywhere; }
 .au-reward-status { font-size:.75rem; font-weight:700; color:var(--text-light); }
 .au-reward-status.is-active { color:var(--success); }
-#customRewardAdminCard[hidden] { display:none; }
 .admin-detail-section {
   font-size: 0.68rem; font-weight: 800;
   color: var(--text-muted); text-transform: uppercase;

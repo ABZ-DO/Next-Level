@@ -87,7 +87,7 @@ function appFixture() {
   });
   ctx.window = ctx;
   const run = (script) => vm.runInContext(script, ctx);
-  ['security', 'app', 'leaderboard', 'extras'].forEach((script) => run(fs.readFileSync(`js/${script}.js`, 'utf8')));
+  ['security', 'app', 'leaderboard', 'admin-reports', 'extras'].forEach((script) => run(fs.readFileSync(`js/${script}.js`, 'utf8')));
   Object.assign(ctx, {
     renderLiveLeaderboard: noop, nlRenderTimeline: noop, nlRenderExtras: noop, nlAdminUnlockKiosk: noop, nlDropBadgeAdmin: noop,
     awardXp: (xp) => ({ xp, kohle: 10 }), addLogbuchEntry: noop,
@@ -97,6 +97,39 @@ function appFixture() {
   run(`state.name = 'Anna'; state.lbToggles = 9;`);
   return { ctx, elements, run, events, classes, savedState: () => saved };
 }
+
+test('secret achievements are selectable and show the same rarity without exposing descriptions', () => {
+  const { ctx, run, elements } = appFixture();
+  elements.vitrineWrap = { style: {} };
+  elements.vitrineRow = {};
+  run(fs.readFileSync('js/firebase-api.js', 'utf8'));
+  run(`
+    state.unlockedAchievements = [{ id: 'erwischt' }];
+    state.showcase = ['erwischt', 'cookie_clicker'];
+    const earned = { version: 1, achievement: [rarityAwardKey('achievement', 'erwischt')] };
+    const locked = { version: 1 };
+    liveRarityAggregate = nlAggregateRarity({ earned: { rarity: earned },
+      locked1: { rarity: locked }, locked2: { rarity: locked }, locked3: { rarity: locked },
+      locked4: { rarity: locked }, legacy: { a: { s: [123] } } });
+    renderVitrine();
+  `);
+  assert.match(run('achievementShowcaseButton(SECRET_ACHIEVEMENT, true)'), /aria-pressed="true"/);
+  assert.equal(run('achievementShowcaseButton(COOKIE_ACHIEVEMENT, false)'), '');
+  const publicEntry = run('leaderboardScorePayload(state)');
+  assert.equal(publicEntry.showcase.length, 1);
+  assert.equal(publicEntry.showcase[0].id, 'erwischt');
+  assert.equal(Object.hasOwn(publicEntry.showcase[0], 'desc'), false);
+  for (const html of [elements.vitrineRow.innerHTML, ctx.lbShowcaseIcons(publicEntry),
+    ctx.lbHighlightList(publicEntry.showcase)]) {
+    assert.match(html, /rarity-rare/);
+    assert.match(html, /1 von 5 ausgewerteten Profilen/);
+    assert.doesNotMatch(html, /Mogeln|Cookie Clicker/);
+  }
+  assert.deepEqual(JSON.parse(run('JSON.stringify([80, 79.9, 60, 59.9, 40, 39.9, 20, 19.9].map(getRarityClass))')), [
+    'rarity-very-common', 'rarity-common', 'rarity-common', 'rarity-uncommon',
+    'rarity-uncommon', 'rarity-rare', 'rarity-rare', 'rarity-very-rare'
+  ]);
+});
 
 test('static leaderboard joins, subscribes and leaves directly in Firebase without a PIN API', async () => {
   const { ctx, run, elements, savedState } = appFixture();
@@ -274,4 +307,176 @@ test('Admin login is attempted before the rank prestige gate', () => {
   run('state.prestige = 0; state.xp = MAX_XP; redeemCode();');
   assert.equal(opened, true);
   assert.equal(elements.codeInput.value, '');
+});
+
+test('the first ranking page counts its three cards toward the 20 players', () => {
+  const entries = Array.from({ length: 41 }, (_, i) => ({ rank: i + 1 }));
+  const first = context.lbPageOf(entries, 1, false);
+  assert.equal(first.totalPages, 3);
+  assert.deepEqual(Array.from(first.leaders, ({ rank }) => rank), [1, 2, 3]);
+  assert.equal(first.rows.length, 17);
+  assert.equal(first.rows.at(-1).rank, 20);
+  const second = context.lbPageOf(entries, 2, false);
+  assert.equal(second.leaders.length, 0);
+  assert.equal(second.rows.length, 20);
+  assert.equal(second.rows[0].rank, 21);
+  const last = context.lbPageOf(entries, 99, false);
+  assert.equal(last.page, 3);
+  assert.equal(last.rows[0].rank, 41);
+  const search = context.lbPageOf(entries.slice(12, 38), 1, true);
+  assert.equal(search.leaders.length, 0);
+  assert.equal(search.rows.length, 20);
+  assert.equal(search.rows[0].rank, 13, 'search preserves the actual rank');
+});
+
+test('players have card art and small row avatars, and Kohle only appears in admin markup', () => {
+  const { ctx, elements, run } = appFixture();
+  const entry = { name: '<Test & Team>', prestige: 2, totalXP: 0, xp: 99, badges: 7, kohle: 7564 };
+  const podium = ctx.lbPodiumMarkup([{ entry, rank: 1 }]);
+  const rows = ctx.lbRowsMarkup([{ entry, rank: 4 }]);
+  assert.match(podium, /class="lb-podium-card lb-rank-1"/);
+  assert.match(podium, /lb-card-art" data-lb-face/);
+  assert.match(podium, /lb-podium-step[^>]*>1/);
+  assert.match(rows, />Platz<\/th><th[^>]+>Bild<\/th><th[^>]+>Name<\/th><th[^>]+>Prestige<\/th>\s*<th[^>]+>XP<\/th><th[^>]+>ABZeichen<\/th>/);
+  assert.match(rows, /lb-row-avatar" data-lb-face/);
+  assert.match(rows, /<td class="lb-row-xp">99<\/td>/);
+  assert.match(rows, /&lt;Test &amp; Team&gt;/);
+  assert.doesNotMatch(podium + rows, /Kohle|7\.564/);
+  run('state.lbConsent = true;');
+  ctx.showProfileFace = (face, row) => { face.profile = row.name; };
+  const face = {};
+  const content = {};
+  const section = { querySelector: () => content, addEventListener() {} };
+  elements.lbProfile = {
+    showModal() { this.open = true; },
+    querySelector(selector) { return selector === '[data-lb-face]' ? face : selector === '.lb-profile-admin' ? section : null; }
+  };
+  ctx.openLeaderboardProfile(entry);
+  assert.equal(face.profile, entry.name);
+  assert.match(elements.lbProfile.innerHTML, /lb-card-art/);
+  assert.doesNotMatch(elements.lbProfile.innerHTML, /Kohle|7\.564|Erweiterte Admin-Ansicht/);
+  ctx.NLSecurity.isAdmin = () => true;
+  ctx.openLeaderboardProfile(entry);
+  assert.match(elements.lbProfile.innerHTML, /Erweiterte Admin-Ansicht/);
+  assert.match(content.innerHTML, /<dt>Kohle<\/dt><dd>7\.564<\/dd>/);
+});
+
+function bootcampFixture() {
+  const { ctx, elements, run } = appFixture();
+  const makeNode = (node = {}) => ({ innerHTML: '', textContent: '', contains: () => false, querySelector: () => null, ...node });
+  elements['tab-leaderboard'] = { classList: { contains: () => true } };
+  for (const id of ['Panel', 'Gate', 'Results', 'Search', 'Status', 'Retry', 'Admin', 'Table', 'Pages', 'Form', 'Save', 'Cancel', 'AdminStatus', 'Tab']) {
+    elements['lbBootcamp' + id] = makeNode();
+  }
+  elements.lbRankingTabs = makeNode();
+  elements.lbPlayersPanel = makeNode();
+  elements.lbPlayersTab = makeNode({ setAttribute() {} });
+  elements.lbBootcampTab.setAttribute = () => {};
+  elements.lbBootcampSearch.value = '';
+  elements.lbBootcampForm.reset = () => {};
+  let admin = false;
+  let serial = 0;
+  let unsubscribed = 0;
+  const connections = [];
+  const rows = new Map([
+    ['slow', { team: 'Laufgruppe', seconds: 750, date: '2026-03-01' }],
+    ['fast', { team: '<Blitz>', seconds: 65, date: '2026-03-25', tips: 0 }],
+    ['bad', { team: 'Ungültig', seconds: 65.5, date: '2026-03-25' }]
+  ]);
+  const send = (receive) => receive({ forEach: (fn) => rows.forEach((value, key) => fn({ key, val: () => value })) });
+  ctx.NLSecurity.isAdmin = () => admin;
+  ctx._db = { ref(path) {
+    assert.equal(path, 'bootcampLeaderboard');
+    return {
+      on(event, receive, denied) {
+        assert.equal(event, 'value');
+        connections.push({ receive, denied });
+        send(receive);
+      },
+      off(event, receive) {
+        assert.equal(event, 'value');
+        assert.ok(connections.some((item) => item.receive === receive));
+        unsubscribed++;
+      },
+      push() { return { set: async (value) => { rows.set(`new-${++serial}`, value); } }; },
+      child(id) {
+        return { transaction: async (update) => {
+          const value = update(rows.get(id) || null);
+          if (value === undefined) return { committed: false };
+          if (value === null) rows.delete(id);
+          else rows.set(id, value);
+          return { committed: true };
+        } };
+      }
+    };
+  } };
+  run('state.lbConsent = false;');
+  return { ctx, elements, run, connections, rows, send, setAdmin: (value) => { admin = value; }, unsubscribed: () => unsubscribed };
+}
+
+test('Bootcamp subscribes separately, supports renamed or legacy badges, and clears cached results when access is lost', () => {
+  const { ctx, elements, run, connections, send, unsubscribed } = bootcampFixture();
+  run('syncBootcampLeaderboard()');
+  assert.equal(elements.lbRankingTabs.hidden, true);
+  assert.equal(elements.lbBootcampGate.hidden, false);
+  assert.equal(connections.length, 0);
+  run(`state.unlockedBadges = [{ bid: 'unrelated', name: LB_BOOTCAMP_BADGE }]; syncBootcampLeaderboard();`);
+  assert.equal(connections.length, 0);
+  run(`state.unlockedBadges = [{ bid: LB_BOOTCAMP_BADGE_ID, name: 'Umbenannt' }]; syncBootcampLeaderboard(); lbSelectRankingTab(true);`);
+  assert.equal(connections.length, 1);
+  assert.equal(elements.lbBootcampGate.hidden, true);
+  assert.equal(elements.lbBootcampResults.hidden, false);
+  const html = elements.lbBootcampTable.innerHTML;
+  assert.ok(html.indexOf('&lt;Blitz&gt;') < html.indexOf('Laufgruppe'));
+  assert.match(html, /class="lb-bootcamp-tips">0</);
+  assert.doesNotMatch(html, /Ungültig|Verwalten/);
+  elements.lbBootcampSearch.value = 'LAUF';
+  ctx.lbRenderBootcamp();
+  assert.match(elements.lbBootcampTable.innerHTML, /<td class="lb-row-rank">2<\/td>[\s\S]*Laufgruppe/);
+  assert.doesNotMatch(elements.lbBootcampTable.innerHTML, /Blitz/);
+  run('state.unlockedBadges = []; syncBootcampLeaderboard();');
+  send(connections[0].receive);
+  assert.equal(unsubscribed(), 1);
+  assert.equal(elements.lbBootcampTable.innerHTML, '');
+  assert.equal(elements.lbBootcampSearch.value, '');
+  run('state.unlockedBadges = [{ name: LB_BOOTCAMP_BADGE }]; syncBootcampLeaderboard(); lbSelectRankingTab(true);');
+  assert.equal(connections.length, 2);
+});
+
+test('Bootcamp keeps direct writes admin-only, checks stale edits, and handles denied reads', async () => {
+  const { ctx, elements, run, connections, rows, setAdmin } = bootcampFixture();
+  setAdmin(true);
+  run('syncBootcampLeaderboard(); lbSelectRankingTab(true)');
+  const result = { team: 'Neues Team', seconds: 272, date: '2026-12-01', tips: 2 };
+  await ctx.lbWriteBootcamp(null, result);
+  assert.deepEqual(rows.get('new-1'), result);
+  const previous = ctx.lbBootcampResult('new-1', result);
+  await ctx.lbWriteBootcamp(previous, { ...result, seconds: 200 });
+  assert.equal(rows.get('new-1').seconds, 200);
+  await ctx.lbWriteBootcamp(previous, null);
+  assert.equal(rows.has('new-1'), true);
+  assert.match(elements.lbBootcampAdminStatus.textContent, /hat sich geändert/);
+  await ctx.lbWriteBootcamp(ctx.lbBootcampResult('new-1', rows.get('new-1')), null);
+  assert.equal(rows.has('new-1'), false);
+  run('state.adminPreview = true; syncBootcampLeaderboard()');
+  await ctx.lbWriteBootcamp(null, result);
+  assert.equal(rows.has('new-2'), false);
+  assert.equal(elements.lbBootcampAdmin.hidden, true);
+  setAdmin(false);
+  run('state.unlockedBadges = [{ name: LB_BOOTCAMP_BADGE }]; syncBootcampLeaderboard(); lbSelectRankingTab(true)');
+  connections.at(-1).denied({ code: 'PERMISSION_DENIED' });
+  assert.equal(elements.lbBootcampTable.innerHTML, '');
+  assert.equal(elements.lbBootcampRetry.hidden, false);
+  assert.match(elements.lbBootcampStatus.textContent, /Zugriff.*verweigert/);
+});
+
+test('Bootcamp time and calendar dates round-trip and reject malformed entries', () => {
+  assert.equal(context.lbBootcampSeconds('65:02'), 3902);
+  assert.equal(context.lbBootcampTime(3902), '1:05:02');
+  assert.equal(context.lbBootcampSeconds('1:05:02'), 3902);
+  assert.equal(context.lbBootcampSeconds('00:00'), 0);
+  assert.equal(context.lbBootcampSeconds('2:99'), 0);
+  assert.equal(context.lbBootcampSeconds('100:00:00'), 0);
+  assert.equal(context.lbBootcampDate('2026-02-29'), '');
+  assert.equal(context.lbBootcampDate('2028-02-29'), '2028-02-29');
 });

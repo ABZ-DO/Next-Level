@@ -5,6 +5,117 @@ const reportValue = (id) => reportEl(id).value;
 const reportSearch = (value) => String(value ?? '').trim().toLocaleLowerCase('de');
 const reportNumber = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
 const reportDateTime = new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', timeStyle: 'medium' });
+const adminUserMinute = new Intl.DateTimeFormat('de-DE', {
+  day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin'
+});
+
+function adminUserDates(entry, activity = {}) {
+  const timestamp = NLSecurity.leaderTimestamp;
+  return {
+    registeredAt: entry.isTestUser ? null : timestamp(activity.createdAt) ?? timestamp(entry.createdAt) ?? timestamp(entry.firstLogin),
+    lastActiveAt: Math.max(0, ...[entry.updated, entry.lastActiveAt, entry.lastLoginAt, activity.lastLoginAt,
+      activity.latestActivity].map(timestamp)) || null
+  };
+}
+
+function adminUserDateLabel(ts) {
+  return ts == null ? 'Unbekannt' : adminUserMinute.format(ts);
+}
+
+function adminUserRank(xp, gender) {
+  const ranks = gender === 'male' ? RANKS_MALE : gender === 'divers' ? RANKS_DIVERS : RANKS_FEMALE;
+  return ranks.reduce((name, rank) => xp >= rank.xp ? rank.name : name, ranks[0].name);
+}
+
+function adminProfileStats(node) {
+  if (!node || typeof node !== 'object') return {};
+  const sum = (field) => {
+    const values = [node.base?.[field], ...Object.values(node.days || {}).map((day) => day?.[field])]
+      .filter((value) => Number.isSafeInteger(value) && value >= 0);
+    return values.length ? values.reduce((total, value) => total + value, 0) : undefined;
+  };
+  return { earnedKohle: sum('kohle'), spentKohle: sum('spent') };
+}
+
+function adminProfileData(entry, { row, stats, dates, history } = {}) {
+  // Only known legacy fields are admitted; never infer a private fact from an absent value.
+  const raw = row || entry;
+  const legacy = raw._admin || {};
+  const result = {
+    ...entry, ...NLSecurity.sanitizeLeaderEntry(raw),
+    allBadges: legacy.badges, allAchievements: legacy.achievements, allTitles: legacy.titles,
+    badges: legacy.badgeCount, achievements: legacy.achCount,
+    streakFactor: legacy.streak, streakMax: legacy.streakMax, streakCount: legacy.dailyCount,
+    totalKohleSpent: legacy.totalKohleSpent
+  };
+  const fields = ['streakFreezes', 'streakFrozen', 'activityPos', 'dailyDoneToday', 'weeklyDoneThisWeek',
+    'weeklyCount', 'modulDailyCount', 'modulWeeklyCount', 'officeMapStreak', 'officeMapTotal',
+    'schoolDayCount', 'absenceCount', 'totalOpenCount', 'introCompleted', 'surveyDone', 'firstOpenTs', 'lastCodeTs',
+    'allBadges', 'allAchievements', 'allTitles', 'badges', 'achievements', 'streakFactor', 'streakMax', 'streakCount',
+    'totalKohleSpent'];
+  for (const field of fields) result[field] = raw[field] ?? result[field] ?? legacy[field];
+  // A missing balance cannot be reconstructed from total XP or cumulative kiosk statistics.
+  const balance = raw.kohle ?? legacy.kohle;
+  result.kohle = (typeof balance === 'number' || (typeof balance === 'string' && balance.trim())) &&
+    Number.isSafeInteger(Number(balance)) && Number(balance) >= 0 ? Number(balance) : undefined;
+  const activity = {
+    createdAt: dates?.createdAt, lastLoginAt: dates?.lastLoginAt,
+    latestActivity: Math.max(NLSecurity.leaderTimestamp(stats?.updated) || 0, history?.latestActivity || 0)
+  };
+  return {
+    ...result, ...adminProfileStats(stats), ...adminUserDates({ ...raw, ...result }, activity),
+    lastLoginAt: NLSecurity.leaderTimestamp(activity.lastLoginAt) ?? result.lastLoginAt,
+    lastCodeTs: Math.max(NLSecurity.leaderTimestamp(result.lastCodeTs) || 0, history?.lastCodeTs || 0) || null
+  };
+}
+
+async function loadAdminProfileData(entry) {
+  if (!NLSecurity.isAdmin() || state.adminPreview) return null;
+  const results = await Promise.allSettled([
+    window.firebaseGetAdminBoardProfile?.(entry.name, !!entry.isArchived),
+    entry.isTestUser ? null : window.firebaseGetAdminPlayerStats?.(entry.name),
+    entry.isTestUser || entry.isArchived ? null : loadAdminAccountActivity(entry.name),
+    entry.isTestUser ? null : window.firebaseGetProfileUnlocks?.(entry.name)
+  ]);
+  if (!NLSecurity.isAdmin() || state.adminPreview) return null;
+  const [row, stats, dates, history] = results.map((item) => item.status === 'fulfilled' ? item.value : null);
+  return { entry: adminProfileData(entry, { row, stats, dates, history }), history,
+    incomplete: results.some((item) => item.status === 'rejected') };
+}
+
+async function loadAdminAccountActivity(name) {
+  if (!NLSecurity.isAdmin() || state.adminPreview) return null;
+  const direct = typeof nlUsesDirectFirebase === 'function' && nlUsesDirectFirebase();
+  if (direct) return window.firebaseGetDirectAdminAccountActivity?.(name);
+  if (typeof kioskAdminApi !== 'function') return null;
+  try {
+    return await kioskAdminApi('/api/admin/account-activity?name=' + encodeURIComponent(name), 'GET');
+  } catch (error) {
+    if (error.code === 'NO_ACCOUNT') return null;
+    throw error;
+  }
+}
+
+async function loadAdminRosterActivity(entries, isCurrent) {
+  const results = new Map();
+  const eligible = entries.filter((entry) => !entry.isTestUser);
+  let next = 0;
+  let denied = false;
+  await Promise.all(Array.from({ length: Math.min(eligible.length, 6) }, async () => {
+    while (isCurrent() && !denied && next < eligible.length) {
+      const { name } = eligible[next++];
+      try {
+        const activity = await loadAdminAccountActivity(name);
+        if (activity) results.set(name, activity);
+      } catch (error) {
+        // Avoid retrying every nickname when the entire account path is protected.
+        denied = ['PERMISSION_DENIED', 'ADMIN', 'TIMEOUT'].includes(String(error.code || '').toUpperCase());
+      }
+    }
+  }));
+  return results;
+}
+
 function reportDate(value, followingDay = false) {
   if (!value) return undefined;
   const date = new Date(value + 'T00:00:00');

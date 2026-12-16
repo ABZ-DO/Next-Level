@@ -11,6 +11,7 @@ let kioskPage = 1;
 const KIOSK_PAGE_SIZE = 12;
 let kioskOwnedOnly = false;
 let kioskOffersOnly = false;
+let kioskBudgetOnly = false;
 let kioskBusy = false;
 let kioskBuyId = '';
 let kioskBuyOffer = null;
@@ -36,9 +37,9 @@ function kioskShopAccount() {
   if (!state.name || kioskNeedsPin || kioskSigningOut || signedOutAccount()?.name === state.name) return null;
   return {
     name: state.name,
-    avatar: state.avatar || defaultAvatar(),
+    avatar: kioskBrowserAvatar(state.avatar),
     kohle: kioskSpent(state.kohle),
-    ownedIds: state.ownedCosmetics || [],
+    ownedIds: [...new Set([...(state.ownedCosmetics || []), ...(state.kioskPurchasedIds || [])])],
     catalog: kioskBrowserCatalog()
   };
 }
@@ -78,6 +79,7 @@ function cloneAvatar(avatar) {
 }
 
 const AVATAR_GENDERS = new Set(['male', 'female', 'divers']);
+const KIOSK_AVATAR_META = new Set(['schemaVersion', 'assetVersion', 'style', 'styleVersion', 'seed', 'version', 'updatedAt']);
 const KIOSK_HISTORY_ACHIEVEMENTS = ['buy_1', 'buy_5', 'buy_10', 'spend_100', 'spend_1k', 'spend_10k'];
 // Older API versions did not distinguish starter gifts from purchases. These items
 // could have been gifts; a newer snapshot or a confirmed purchase can disambiguate.
@@ -127,14 +129,6 @@ function restoreKioskAchievements(account) {
     changed = true;
   }
   return changed;
-}
-
-function recordAvatarCreation(gender) {
-  state.avatarCreated = true;
-  if (AVATAR_GENDERS.has(gender)) state.avatarGender = gender;
-  const unlocked = typeof checkAchievements === 'function' ? checkAchievements({ ids: ['avatar_anlegen'] }) : [];
-  if (typeof saveState === 'function') saveState({ syncKiosk: false });
-  return unlocked;
 }
 
 function applyKioskAccount(data, { acceptSavedAvatar = false, syncProgress = false, freshLogin = false, purchase } = {}) {
@@ -297,7 +291,11 @@ async function openAccountSession(pin, nameOverride, reauthenticate = false, sta
       } else return 'offline';
     }
     kioskNeedsPin = false;
-    if (profile) (state.x ||= {}).browserPinAccount = true;
+    if (profile) {
+      (state.x ||= {}).browserPinAccount = true;
+      const registeredAt = NLSecurity.leaderTimestamp(profile.createdAt);
+      if (registeredAt != null) state.x.browserRegistrationAt = registeredAt;
+    }
     window._kioskPinSet = !!state.x?.browserPinAccount;
     if (nameOverride && typeof saveState === 'function') {
       saveState();
@@ -723,8 +721,7 @@ function kioskItem(id) {
   return kioskShopAccount()?.catalog?.items.find((entry) => entry.id === id) || null;
 }
 
-function kioskOwns(id) {
-  const account = kioskShopAccount();
+function kioskOwns(id, account = kioskShopAccount()) {
   if (!account) return false;
   if (account.coreIds?.includes(id) || account.ownedIds?.includes(id)) return true;
   // Wie der Server: Teile mit Grundpreis 0 gehören jedem. Sonst ließe sich eine kostenlose Frisur nie speichern.
@@ -734,15 +731,34 @@ function kioskOwns(id) {
 
 function draftDirty() {
   const account = kioskShopAccount();
-  if (!account || !kioskDraft) return false;
-  return JSON.stringify(kioskDraft) !== JSON.stringify(account.avatar);
+  return !!(account && kioskDraft && kioskChangedParts(account.avatar, kioskDraft).length);
 }
 
 function draftUnowned() {
-  if (!kioskDraft) return [];
-  // Diese Felder beschreiben das Format und sind keine Teile aus dem Katalog. Der Server überspringt dieselben.
-  const meta = ['schemaVersion', 'assetVersion', 'style', 'styleVersion', 'seed', 'version', 'updatedAt'];
-  return Object.keys(defaultAvatar()).filter((slot) => !meta.includes(slot) && !kioskOwns(kioskDraft[slot]));
+  const account = kioskShopAccount();
+  if (!kioskDraft || !account) return [];
+  return kioskChangedParts(account.avatar, kioskDraft).filter((slot) => {
+    const item = account.catalog?.items.find((entry) => entry.id === kioskDraft[slot] && entry.slot === slot);
+    return !item || !kioskOwns(item.id, account);
+  });
+}
+
+function kioskChangedParts(before, after) {
+  return Object.keys(defaultAvatar()).filter((slot) => !KIOSK_AVATAR_META.has(slot) && before?.[slot] !== after?.[slot]);
+}
+
+function kioskSavedStandardPart(account, avatar) {
+  if (!avatar) return false;
+  const newMotif = avatar.clothesGraphic && avatar.clothesGraphic !== 'graphic-none' &&
+    avatar.clothesGraphic !== account.avatar?.clothesGraphic;
+  return kioskChangedParts(account.avatar, avatar).some((slot) => {
+    // Ein gekauftes Motiv benutzt das Basisshirt automatisch, ohne dass es ausgewählt wurde.
+    if (newMotif && ((slot === 'clothes' && avatar.clothes === 'top-tee') ||
+        (slot === 'costume' && avatar.costume === 'costume-none'))) return false;
+    return account.catalog?.items.some(
+      (item) => item.slot === slot && item.id === avatar[slot] && item.isCore && item.basePrice === 0
+    );
+  });
 }
 
 function renderKiosk() {
@@ -751,6 +767,7 @@ function renderKiosk() {
   const account = kioskShopAccount();
   const wallet = document.getElementById('kioskKohle');
   if (wallet) wallet.textContent = (account?.kohle ?? state.kohle ?? 0).toLocaleString('de-DE');
+  if (account && kioskBuyOffer) renderKioskBuyPrice(account, kioskBuyOffer);
   updateKioskGear();
   const signedOut = document.getElementById('kioskSignedOut');
   const lock = document.getElementById('kioskLock');
@@ -775,7 +792,7 @@ function renderKiosk() {
   if (!unlocked || !account?.catalog) return;
   if (direct) {
     if (kioskBrowserDraftName !== account.name || kioskBrowserDraftBase !== state.avatar || !kioskDraft) {
-      kioskDraft = { ...defaultAvatar(), ...account.avatar };
+      kioskDraft = cloneAvatar(account.avatar);
       kioskBrowserDraftName = account.name;
       kioskBrowserDraftBase = state.avatar;
     }
@@ -813,7 +830,8 @@ function renderKioskDraft(animateSlot) {
     stageTitle.textContent = titleText ? (state.name || 'Du') + ' ' + titleText : '';
   }
   const pending = document.getElementById('kioskPending');
-  const missing = draftUnowned().map((slot) => kioskItem(kioskDraft[slot])).filter(Boolean);
+  const unavailable = draftUnowned();
+  const missing = unavailable.map((slot) => kioskItem(kioskDraft[slot])).filter(Boolean);
   const missingKey = JSON.stringify(missing.map(({ id, name, price }) => [id, name, price]));
   if (pending && pending._items !== missingKey) {
     pending._items = missingKey;
@@ -831,7 +849,7 @@ function renderKioskDraft(animateSlot) {
         label.textContent = entry.name;
         const buy = document.createElement('button');
         buy.type = 'button';
-        buy.className = 'btn btn-gold btn-sm';
+        buy.className = 'btn btn-sm kiosk-purchase-btn';
         buy.textContent = 'Kaufen · ' + entry.price + ' Kohle';
         buy.addEventListener('click', () => openKioskBuy(entry.id));
         row.append(label, buy);
@@ -839,8 +857,9 @@ function renderKioskDraft(animateSlot) {
       });
     }
   }
+  pending?.querySelectorAll('button').forEach((button) => { button.disabled = kioskBusy; });
   const save = document.getElementById('kioskSaveBtn');
-  if (save) save.disabled = kioskBusy || !dirty || missing.length > 0;
+  if (save) save.disabled = kioskBusy || !dirty || unavailable.length > 0;
 }
 
 /** Die Vorschau bleibt beim Scrollen stehen. Der Abstand nach oben richtet sich nach der Kopfzeile. */
@@ -878,7 +897,7 @@ function renderKioskFilters() {
     button.addEventListener('click', () => {
       if (kioskCategory === category.id) return;
       kioskCategory = category.id;
-      kioskSlot = category.groups[0]?.slot || '';
+      kioskSlot = '';
       kioskPage = 1;
       renderKiosk();
       filters.querySelector('.active')?.focus({ preventScroll: true });
@@ -889,7 +908,7 @@ function renderKioskFilters() {
   subs.textContent = '';
   subs.hidden = current.groups.length < 2;
   if (subs.hidden) return;
-  current.groups.forEach((group) => {
+  [{ slot: '', label: 'Alle' }, ...current.groups].forEach((group) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'kiosk-filter' + (kioskSlot === group.slot ? ' active' : '');
@@ -927,15 +946,22 @@ function setKioskOffersOnly(checked) {
   renderKioskCards();
 }
 
+function setKioskBudgetOnly(checked) {
+  kioskBudgetOnly = !!checked;
+  kioskPage = 1;
+  paintKioskToggle('kioskBudgetOnly', kioskBudgetOnly);
+  renderKioskCards();
+}
+
 /**
- * Look mit einem Teil angezogen. Ein Motiv gibt es nur auf dem „Shirt mit Motiv“, das kommt dann gleich mit.
- * Die Motive von Avataaars sind weiß: Auf einem weißen Shirt wären sie unsichtbar, daher wird es dann marineblau.
+ * Motive werden auf dem Basisshirt angezeigt, wenn der aktuelle Schnitt sie
+ * nicht zeigen kann. Die Anprobe legt keine weiteren Kaufartikel in den Look.
  */
 function kioskLookWith(entry, base) {
   const look = { ...(base || kioskDraft), [entry.slot]: entry.id };
   if (entry.slot === 'clothesGraphic' && entry.id !== 'graphic-none') {
-    look.clothes = 'clothes-graphic';
-    if (look.clothesColor === 'top-color-white') look.clothesColor = 'top-color-navy';
+    if (look.clothes !== 'clothes-graphic') look.clothes = 'top-tee';
+    if (renderSpec(look.costume)?.clothesVariant) look.costume = 'costume-none';
   }
   return look;
 }
@@ -961,7 +987,7 @@ function tryKioskItem(entry) {
 function refreshKioskTryCards(previous) {
   // A normal choice only changes the selected slot. Other cards in that slot already
   // show the right look. Graphics can also change the shirt cut and color.
-  const updateThumbnails = kioskSlot && kioskSlot !== 'title' && Object.keys(kioskDraft).some(
+  const updateThumbnails = previous && kioskDraft && kioskSlot && kioskSlot !== 'title' && Object.keys(kioskDraft).some(
     (slot) => slot !== kioskSlot && !['title', 'version', 'updatedAt'].includes(slot) && previous[slot] !== kioskDraft[slot]
   );
   const grid = document.getElementById('kioskGrid');
@@ -969,11 +995,13 @@ function refreshKioskTryCards(previous) {
   grid._draft = kioskDraft;
   grid.querySelectorAll('[data-cosmetic-id]').forEach((card) => {
     const id = card.dataset.cosmeticId;
-    const selected = kioskDraft[card.dataset.slot] === id;
+    const selected = kioskDraft?.[card.dataset.slot] === id;
     if (selected !== card.classList.contains('equipped')) {
       paintKioskTryButton(card, card.querySelector('.kiosk-try-btn'), selected);
     }
     card.querySelector('.kiosk-try-btn').disabled = kioskBusy;
+    const buy = card.querySelector('.kiosk-purchase-btn');
+    if (buy) buy.disabled = kioskBusy;
     if (updateThumbnails) {
       const item = kioskItem(id);
       if (item) renderAvatar(card.querySelector('.kiosk-card-preview'), kioskLookWith(item));
@@ -1006,22 +1034,32 @@ function renderKioskPages(total, count) {
     <button type="button" class="btn btn-ghost btn-sm" onclick="changeKioskPage(1)" ${kioskPage >= total ? 'disabled' : ''}>Weiter</button>`;
 }
 
+function kioskMatchingItems(account) {
+  const direct = kioskInBrowser();
+  return account.catalog.items.filter((entry) => {
+    if (kioskCategory !== 'all' && entry.category !== kioskCategory) return false;
+    if (kioskSlot && entry.slot !== kioskSlot) return false;
+    const owned = (kioskOwnedOnly || kioskBudgetOnly) && kioskOwns(entry.id, account);
+    if (direct && !entry.isVisible && !(kioskOwnedOnly && owned)) return false;
+    if (entry.season && !entry.isVisible && !kioskOwnedOnly) return false;
+    if (kioskOwnedOnly && !owned) return false;
+    if (kioskOffersOnly && !(entry.percent > 0)) return false;
+    if (kioskBudgetOnly && !owned && !(entry.price <= account.kohle)) return false;
+    return true;
+  });
+}
+
 function renderKioskCards() {
   const grid = document.getElementById('kioskGrid');
   const account = kioskShopAccount();
   if (!grid || !account?.catalog) return;
-  const matching = account.catalog.items.filter((entry) => {
-    if (kioskSlot && entry.slot !== kioskSlot) return false;
-    if (kioskInBrowser() && !entry.isVisible && !(kioskOwnedOnly && kioskOwns(entry.id))) return false;
-    if (entry.season && !entry.isVisible && !kioskOwnedOnly) return false;
-    if (kioskOwnedOnly && !kioskOwns(entry.id)) return false;
-    if (kioskOffersOnly && !(entry.percent > 0)) return false;
-    return true;
-  });
-  const pages = Math.max(1, Math.ceil(matching.length / KIOSK_PAGE_SIZE));
+  const matching = kioskMatchingItems(account);
+  // Show the entire skin palette together, including the paid fantasy colors.
+  const pageSize = kioskCategory === 'skin' ? Math.max(KIOSK_PAGE_SIZE, matching.length) : KIOSK_PAGE_SIZE;
+  const pages = Math.max(1, Math.ceil(matching.length / pageSize));
   kioskPage = Math.max(1, Math.min(kioskPage, pages));
-  const start = (kioskPage - 1) * KIOSK_PAGE_SIZE;
-  const cards = matching.slice(start, start + KIOSK_PAGE_SIZE);
+  const start = (kioskPage - 1) * pageSize;
+  const cards = matching.slice(start, start + pageSize);
   const count = document.getElementById('kioskResultCount');
   const countLabel = `${matching.length} Artikel`;
   if (count && count.textContent !== countLabel) count.textContent = countLabel;
@@ -1029,26 +1067,24 @@ function renderKioskCards() {
   // Mixed categories show thumbnails on the saved look so one try-on never redraws a whole page.
   const thumbnailBase = !kioskSlot ? account.avatar : null;
   // Leaving the same cards in place keeps pointer and keyboard focus through account updates.
-  const key = JSON.stringify([kioskSlot, kioskOffersOnly, kioskOwnedOnly, thumbnailBase, cards.some((entry) => entry.slot === 'title') ? [state.name, state.gender] : null,
-    cards.map((entry) => [entry, kioskOwns(entry.id)])]);
+  const key = JSON.stringify([kioskCategory, kioskSlot, kioskOffersOnly, kioskOwnedOnly, kioskBudgetOnly, thumbnailBase, cards.some((entry) => entry.slot === 'title') ? [state.name, state.gender] : null,
+    cards.map((entry) => [entry, kioskOwns(entry.id, account)])]);
   if (key === grid._catalog) {
     refreshKioskTryCards(grid._draft);
     return;
   }
-  grid._catalog = key;
-  grid._draft = kioskDraft;
-  grid.textContent = '';
+  const content = document.createDocumentFragment();
   if (!cards.length) {
     const empty = document.createElement('p');
     empty.className = 'kiosk-stage-note';
-    empty.textContent = kioskOffersOnly ? 'Keine passenden Angebote.' : kioskOwnedOnly ? 'Keine passenden Teile in deinem Besitz.' : 'Keine Teile in dieser Auswahl.';
-    grid.appendChild(empty);
-    return;
+    empty.textContent = kioskBudgetOnly ? 'Keine passenden Teile in deinem Budget.' : kioskOffersOnly ? 'Keine passenden Angebote.'
+      : kioskOwnedOnly ? 'Keine passenden Teile in deinem Besitz.' : 'Keine Teile in dieser Auswahl.';
+    content.appendChild(empty);
   }
   cards.forEach((entry) => {
       const card = document.createElement('article');
       const selected = kioskDraft && kioskDraft[entry.slot] === entry.id;
-      const owned = kioskOwns(entry.id);
+      const owned = kioskOwns(entry.id, account);
       card.className = 'kiosk-card' + (owned ? ' owned' : '');
       card.dataset.cosmeticId = entry.id;
       card.dataset.slot = entry.slot;
@@ -1107,10 +1143,11 @@ function renderKioskCards() {
       paintKioskTryButton(card, button, selected);
       button.addEventListener('click', () => tryKioskItem(entry));
       actions.appendChild(button);
-      if (!owned && entry.price > 0) {
+      if (!owned && entry.isVisible !== false && entry.price > 0) {
         const buy = document.createElement('button');
         buy.type = 'button';
-        buy.className = 'btn btn-gold btn-sm';
+        buy.className = 'btn btn-sm kiosk-purchase-btn';
+        buy.disabled = kioskBusy;
         buy.textContent = 'Kaufen';
         buy.addEventListener('click', () => openKioskBuy(entry.id));
         actions.appendChild(buy);
@@ -1124,8 +1161,11 @@ function renderKioskCards() {
       }
       if (until) card.appendChild(until);
       card.appendChild(actions);
-      grid.appendChild(card);
+      content.appendChild(card);
     });
+  grid.replaceChildren(content);
+  grid._catalog = key;
+  grid._draft = kioskDraft;
 }
 
 function resetKioskDraft() {
@@ -1139,26 +1179,48 @@ function resetKioskDraft() {
 
 async function saveKioskAvatar() {
   const account = kioskShopAccount();
-  if (kioskBusy || !account || !isKioskUnlocked() || !kioskDraft || draftUnowned().length) return;
+  if (kioskBusy || !account || !isKioskUnlocked() || !draftDirty() || draftUnowned().length) return;
+  const direct = kioskInBrowser();
+  const name = state.name;
+  const draft = cloneAvatar(kioskDraft);
   kioskBusy = true;
-  renderKiosk();
   try {
+    renderKiosk();
     const titleBefore = account.avatar?.title || '';
-    let data;
-    if (kioskInBrowser()) {
-      const avatar = cloneAvatar(kioskDraft);
-      persistBrowserKiosk({ avatar });
-      data = { avatar };
-      renderSettingsAvatarCorner();
-      if (typeof render === 'function') render();
+    let avatar;
+    let standardPartSaved;
+    if (direct) {
+      avatar = draft;
+      standardPartSaved = kioskSavedStandardPart(account, avatar);
+      persistBrowserKiosk(standardPartSaved
+        ? { avatar, x: { ...state.x, kioskStandardAvatarSaved: true } }
+        : { avatar });
     } else {
-      data = await kioskApi('/api/me/avatar', 'PUT', {
+      const data = await kioskApi('/api/me/avatar', 'PUT', {
         expectedVersion: account.avatarVersion,
-        avatar: kioskDraft
+        avatar: draft
       });
+      if (name !== state.name || name !== kioskName) return;
+      avatar = data.avatar;
+      if (!avatar) throw new Error('API_RESPONSE');
+      standardPartSaved = kioskSavedStandardPart(account, avatar);
       applyKioskAccount(data, { acceptSavedAvatar: true });
     }
-    if (typeof nlAfterAvatarSave === 'function') nlAfterAvatarSave(titleBefore, (data.avatar && data.avatar.title) || '');
+    if (typeof renderHeaderAvatar === 'function') renderHeaderAvatar();
+    renderSettingsAvatarCorner();
+    if (typeof renderLiveLeaderboard === 'function') renderLiveLeaderboard();
+    if (typeof nlAfterAvatarSave === 'function') nlAfterAvatarSave(titleBefore, state.avatar?.title || '');
+    let unlocked = [];
+    if (standardPartSaved) {
+      (state.x ||= {}).kioskStandardAvatarSaved = true;
+      if (typeof checkAchievements === 'function') unlocked = checkAchievements({ ids: ['avatar_anlegen'] });
+      if (unlocked.length) {
+        try { saveState({ syncKiosk: false }); }
+        catch { /* The avatar and eligibility were already stored in the browser or confirmed by the API. */ }
+        if (typeof scheduleModals === 'function') scheduleModals([], unlocked);
+      }
+    }
+    if ((direct || unlocked.length) && typeof render === 'function') render();
     showToast('Avatar gespeichert.');
   } catch (error) {
     showToast(
@@ -1172,15 +1234,8 @@ async function saveKioskAvatar() {
   }
 }
 
-function openKioskBuy(id) {
-  const account = kioskShopAccount();
-  const item = kioskItem(id);
-  if (!item || !account || !isKioskUnlocked() || (kioskInBrowser() && (!item.isVisible || kioskOwns(id)))) return;
-  kioskBuyId = id;
-  kioskBuyOffer = item;
-  const title = document.getElementById('kioskBuyTitle');
+function renderKioskBuyPrice(account, item) {
   const text = document.getElementById('kioskBuyText');
-  const preview = document.getElementById('kioskBuyPreview');
   const confirm = document.getElementById('kioskBuyConfirm');
   const short = item.price - account.kohle;
   const fmt = (value) => Number(value).toLocaleString('de-DE') + ' Kohle';
@@ -1188,7 +1243,6 @@ function openKioskBuy(id) {
     const el = document.getElementById(id);
     if (el) el.textContent = value;
   };
-  if (title) title.textContent = item.name;
   set('kioskBuyPrice', fmt(item.price));
   set('kioskBuyHave', fmt(account.kohle));
   set('kioskBuyRestLabel', short > 0 ? 'Es fehlen' : 'Danach');
@@ -1200,6 +1254,23 @@ function openKioskBuy(id) {
         : 'Nach dem Kauf gehört dir das Teil für immer. Anziehen und speichern kannst du es danach.';
     text.classList.toggle('short', short > 0);
   }
+  if (confirm) {
+    confirm.disabled = kioskBusy || short > 0;
+    confirm.textContent = short > 0 ? 'Zu wenig Kohle' : 'Für ' + item.price + ' Kohle kaufen';
+  }
+}
+
+function openKioskBuy(id) {
+  const account = kioskShopAccount();
+  const item = kioskItem(id);
+  if (!item || !account || !isKioskUnlocked() || item.isVisible === false || kioskOwns(id, account)) return;
+  kioskBuyId = id;
+  kioskBuyOffer = item;
+  const title = document.getElementById('kioskBuyTitle');
+  const preview = document.getElementById('kioskBuyPreview');
+  const confirm = document.getElementById('kioskBuyConfirm');
+  if (title) title.textContent = item.name;
+  renderKioskBuyPrice(account, item);
   if (preview) {
     preview.classList.toggle('kiosk-title-preview', item.slot === 'title');
     if (item.slot === 'title') {
@@ -1209,10 +1280,6 @@ function openKioskBuy(id) {
     } else {
       renderAvatar(preview, kioskLookWith(item));
     }
-  }
-  if (confirm) {
-    confirm.disabled = short > 0;
-    confirm.textContent = short > 0 ? 'Zu wenig Kohle' : 'Für ' + item.price + ' Kohle kaufen';
   }
   const modal = document.getElementById('kioskBuyModal');
   if (modal) {
@@ -1233,9 +1300,14 @@ function closeKioskBuy() {
 async function confirmKioskBuy() {
   const account = kioskShopAccount();
   const direct = kioskInBrowser();
-  const item = direct ? kioskBuyOffer : kioskItem(kioskBuyId);
+  const item = kioskBuyOffer;
   const confirm = document.getElementById('kioskBuyConfirm');
   if (!item || kioskBusy || !account || !isKioskUnlocked()) return;
+  if (kioskOwns(item.id, account)) {
+    closeKioskBuy();
+    renderKiosk();
+    return showToast('Bereits in deinem Besitz.');
+  }
   if (account.kohle < item.price) {
     showToast('Dafür reicht die Kohle nicht.');
     return;
@@ -1266,7 +1338,7 @@ async function confirmKioskBuy() {
         totalKohleSpent: kioskSpent(state.totalKohleSpent) + offer.price
       });
       closeKioskBuy();
-      kioskDraft = kioskLookWith(item);
+      kioskDraft = kioskLookWith(offer, kioskDraft || latest.avatar);
       const achievements = typeof checkAchievements === 'function'
         ? checkAchievements({ ids: KIOSK_HISTORY_ACHIEVEMENTS }) : [];
       if (achievements.length && typeof scheduleModals === 'function') scheduleModals([], achievements);
