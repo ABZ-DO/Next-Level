@@ -894,7 +894,7 @@ const ACHIEVEMENTS = [
     desc: '100 Kohle im Kiosk ausgegeben.',
     bonus: null,
     title: null,
-    check: (s) => (s.totalKohleSpent || 0) >= 100
+    check: (s) => (s.kioskPurchasedIds || []).length > 0 && (s.totalKohleSpent || 0) >= 100
   },
   {
     id: 'spend_1k',
@@ -905,7 +905,7 @@ const ACHIEVEMENTS = [
     desc: '1.000 Kohle im Kiosk ausgegeben.',
     bonus: null,
     title: null,
-    check: (s) => (s.totalKohleSpent || 0) >= 1000
+    check: (s) => (s.kioskPurchasedIds || []).length > 0 && (s.totalKohleSpent || 0) >= 1000
   },
   {
     id: 'spend_10k',
@@ -916,7 +916,7 @@ const ACHIEVEMENTS = [
     desc: '2.500 Kohle im Kiosk ausgegeben.',
     bonus: null,
     title: { female: 'die Großzügige', male: 'der Großzügige', position: 'suffix' },
-    check: (s) => (s.totalKohleSpent || 0) >= 2500
+    check: (s) => (s.kioskPurchasedIds || []).length > 0 && (s.totalKohleSpent || 0) >= 2500
   },
   {
     id: 'kettenreaktion',
@@ -1302,6 +1302,7 @@ function loadState(raw = localStorage.getItem('nlv6') || localStorage.getItem('n
 
 function init() {
   loadState();
+  const clearedFalseSpend = reconcileUnspentKohleAchievements();
   applyFontCombo(state.fontCombo, false);
   applyTheme(state.theme);
   applyPrestigeTheme(state.prestige);
@@ -1313,6 +1314,7 @@ function init() {
   } else {
     document.getElementById('onboarding').classList.add('hidden');
     if (typeof nlUsesDirectFirebase === 'function' && nlUsesDirectFirebase() && signedOutAccount()?.name === state.name) {
+      if (clearedFalseSpend) saveState();
       render();
       return;
     }
@@ -3531,7 +3533,24 @@ function recordPersonalDailyDone(today) {
 
 /* 30. ACHIEVEMENTS PRÜFEN */
 
+function reconcileUnspentKohleAchievements() {
+  if (!Array.isArray(state.kioskPurchasedIds) || state.kioskPurchasedIds.length) return false;
+  let changed = false;
+  if (state.totalKohleSpent) {
+    state.totalKohleSpent = 0;
+    changed = true;
+  }
+  if (!Array.isArray(state.unlockedAchievements)) return changed;
+  const spendIds = new Set(['spend_100', 'spend_1k', 'spend_10k']);
+  const kept = state.unlockedAchievements.filter((entry) => !spendIds.has(entry?.id));
+  if (kept.length === state.unlockedAchievements.length) return changed;
+  if (spendIds.has(state.activeTitle)) state.activeTitle = null;
+  state.unlockedAchievements = kept;
+  return true;
+}
+
 function checkAchievements({ ids } = {}) {
+  reconcileUnspentKohleAchievements();
   const newAchs = [];
 
   ACHIEVEMENTS.forEach((ach) => {

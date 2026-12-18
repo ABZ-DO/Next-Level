@@ -254,3 +254,38 @@ test('server-granted kiosk achievements restore without rewarding twice', () => 
   assert.equal(state.avatarGender, 'divers');
   assert.deepEqual(plain(run("recordAvatarCreation('divers')")), []);
 });
+
+test('kohle earned from a code is not kiosk spending', async () => {
+  const accounts = new Map();
+  const service = createKioskService({
+    async get(name) { return accounts.has(name) ? plain(accounts.get(name)) : null; },
+    async put(name, data) { accounts.set(name, plain(data)); }
+  }, { now: () => 1_790_000_000_000 });
+  await service.open('Kohle', { pin: '1234' });
+  const credited = await service.credit('Kohle', {
+    kind: 'badge', id: 'b_95c1d6fbb9bfa46f', badgeId: 'b_95c1d6fbb9bfa46f', xp: 100
+  });
+  assert.equal(credited.kohle, 125);
+  assert.equal(credited.totalKohleSpent, 0);
+  assert.deepEqual(credited.purchasedIds, []);
+  assert.deepEqual(credited.kioskAchievementIds, []);
+  await assert.rejects(service.credit('Kohle', { kind: 'achievement', id: 'ach-spend_100', xp: 25 }), { code: 'SPEND' });
+  await assert.rejects(service.credit('Kohle', { kind: 'achievement', id: 'ach-spend_10k', xp: 500 }), { code: 'SPEND' });
+
+  const { run, state, modals } = kioskPage();
+  run(app.slice(app.indexOf('function reconcileUnspentKohleAchievements'), app.indexOf('function checkAchievements')));
+  run(`
+    state.kohle = 125;
+    state.totalKohleSpent = 2500;
+    state.activeTitle = 'spend_10k';
+    state.kioskPurchasedIds = [];
+    state.unlockedAchievements = [{ id: 'spend_100', ts: 1 }, { id: 'spend_10k', ts: 1 }, { id: 'starter', ts: 1 }];
+    reconcileUnspentKohleAchievements();
+    applyKioskAccount({ ...snapshot, accountVersion: 4, serverTime: 5, kohle: 125, totalKohleSpent: 2500, purchasedIds: [] });
+  `);
+  assert.equal(state.totalKohleSpent, 0);
+  assert.equal(state.kohle, 125);
+  assert.equal(state.activeTitle, null);
+  assert.deepEqual(plain(state.unlockedAchievements).map((entry) => entry.id), ['starter']);
+  assert.deepEqual(modals.filter((id) => String(id).startsWith('spend_')), []);
+});

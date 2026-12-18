@@ -6,6 +6,22 @@ const { scryptSync, randomBytes, timingSafeEqual } = require('crypto');
 const { BY_ID, DEFAULT_AVATAR, STARTER_AVATAR_CHOICES, UNLOCK_XP, CATEGORIES, ITEMS, migrateAvatar } = require('./catalog');
 const AVATAR_GENDERS = new Set(['male', 'female', 'divers']);
 const KIOSK_ACHIEVEMENTS = ['avatar_anlegen', 'buy_1', 'buy_5', 'buy_10', 'spend_100', 'spend_1k', 'spend_10k'];
+const SPEND_KOHLE = { spend_100: 100, spend_1k: 1000, spend_10k: 2500 };
+
+function purchasedIdsOf(account) {
+  return Object.keys(account.owned || {}).filter((id) => !!account.owned[id]?.purchaseId);
+}
+
+function kohleSpentOf(account) {
+  if (Number.isSafeInteger(account.totalKohleSpent) && account.totalKohleSpent >= 0) return account.totalKohleSpent;
+  return Object.values(account.purchases || {}).reduce((sum, purchase) => sum + (Number(purchase?.result?.price) || 0), 0);
+}
+
+function spendAchievementEarned(account, id) {
+  const need = SPEND_KOHLE[id];
+  if (!need) return true;
+  return purchasedIdsOf(account).length > 0 && kohleSpentOf(account) >= need;
+}
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value));
@@ -332,17 +348,17 @@ function publicAccount(account, nowMs) {
     lbToggles: Number.isSafeInteger(account.lbToggles) ? account.lbToggles : null,
     undercoverUnlocked: !!account.grants?.['achievement:ach-undercover'],
     shareKiosk: typeof account.shareKiosk === 'boolean' ? account.shareKiosk : null,
-    kioskAchievementIds: KIOSK_ACHIEVEMENTS.filter((id) => account.grants?.['achievement:ach-' + id]),
+    kioskAchievementIds: KIOSK_ACHIEVEMENTS.filter((id) =>
+      account.grants?.['achievement:ach-' + id] && spendAchievementEarned(account, id)),
     accountActivityXP: account.accountActivityXP || 0,
     accountActivityKohle: account.accountActivityKohle || 0,
     adminRevision: account.adminRevision || 0,
     kioskUnlockedAt: account.kioskUnlockedAt,
     kioskUnlockAcknowledgedAt: account.kioskUnlockAcknowledgedAt,
     showUnlockPopup: !!(account.kioskUnlockedAt && !account.kioskUnlockAcknowledgedAt),
-    ownedIds: Object.keys(account.owned),
-    purchasedIds: Object.keys(account.owned).filter((id) => !!account.owned[id]?.purchaseId),
-    totalKohleSpent: account.totalKohleSpent ??
-      Object.values(account.purchases || {}).reduce((sum, purchase) => sum + (Number(purchase?.result?.price) || 0), 0),
+    ownedIds: Object.keys(account.owned || {}),
+    purchasedIds: purchasedIdsOf(account),
+    totalKohleSpent: kohleSpentOf(account),
     coreIds: ITEMS.filter((entry) => entry.isCore).map((entry) => entry.id),
     avatar: clone(account.avatar),
     avatarVersion: account.avatarVersion,
@@ -1039,6 +1055,8 @@ function createKioskService(store, options) {
           if (body.id === 'ach-avatar_anlegen' && !account.avatarStandardSaved && !account.grants?.['achievement:ach-avatar_anlegen']) {
             throw fail(403, 'AVATAR_NOT_SAVED');
           }
+          const spendId = String(body.id || '').startsWith('ach-') ? body.id.slice(4) : '';
+          if (SPEND_KOHLE[spendId] && !spendAchievementEarned(account, spendId)) throw fail(403, 'SPEND');
         }
         const prior = account.grants?.[grant.id] || grant.legacy?.map((id) => account.grants?.[id]).find(Boolean);
         if (!prior || !grant.direct) {

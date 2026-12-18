@@ -106,8 +106,11 @@ function mergeKioskHistory(account, purchase) {
   const confirmed = [...new Set([...receipts, purchase?.id].filter((id) => typeof id === 'string' && id))];
   const confirmedChanged = JSON.stringify(state.kioskPurchasedIds || []) !== JSON.stringify(confirmed);
   const previousSpent = kioskSpent(state.totalKohleSpent);
-  const spent = Math.max(previousSpent, kioskSpent(account.totalKohleSpent),
-    purchase ? purchase.spentBefore + purchase.price : 0);
+  // Kohle aus Codes und anderen Gutschriften steht nicht in den Kaufbelegen.
+  const spent = confirmed.length
+    ? Math.max(previousSpent, kioskSpent(account.totalKohleSpent),
+      purchase ? purchase.spentBefore + purchase.price : 0)
+    : 0;
   const changed = owned.length !== localIds.length || owned.some((id, i) => id !== localIds[i]) || spent !== previousSpent;
   state.ownedCosmetics = owned;
   state.kioskPurchasedIds = confirmed;
