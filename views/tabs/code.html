@@ -6,11 +6,12 @@
   <p style="color:var(--text-muted);font-size:0.84rem;margin-bottom:14px">Erhalte Codes bei Schulungen, Workshops oder besonderen Anlässen.</p>
   <div class="code-row">
     <div class="code-input-wrap">
-      <input type="password" class="code-input" id="codeInput" placeholder="Code hier eingeben..." onkeydown="if(event.key==='Enter') redeemCode()" />
+      <input type="password" class="code-input" id="codeInput" placeholder="Code hier eingeben..." onkeydown="updateCodeCapsWarning(event); if(event.key==='Enter') redeemCode()" onkeyup="updateCodeCapsWarning(event)" onfocus="updateCodeCapsWarning(event)" onblur="updateCodeCapsWarning(event)" />
       <button class="eye-btn" id="eyeBtn" onclick="toggleCodeVisibility()" title="Code anzeigen" type="button">👁️</button>
     </div>
     <button class="btn btn-gold" onclick="redeemCode()">✓ Einlösen</button>
   </div>
+  <p class="code-caps" id="codeCapsWarn" hidden role="status">Feststelltaste ist aktiv. Groß- und Kleinschreibung können den Code ändern.</p>
   <div class="eye-countdown" id="eyeCountdown">🔒 Wird in <span id="eyeTimer">10</span>s automatisch verborgen</div>
   <div class="code-feedback" id="codeFeedback"></div>
 </div>

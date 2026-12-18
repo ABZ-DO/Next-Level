@@ -50,6 +50,13 @@
         ".validate": "newData.child('name').isString() && newData.child('name').val().length <= 80 && newData.child('ts').isNumber()"
       }
     },
+    "awardIndex": {
+      ".read": "auth != null && (auth.token.admin == true || auth.token.super == true)",
+      "$id": {
+        ".write": "auth != null && (auth.token.admin == true || auth.token.super == true || (auth.token.nlBoardKey == $id && newData.child('name').val() == auth.token.nlName))",
+        ".validate": "newData.child('name').isString() && newData.child('name').val().length <= 80 && newData.child('badges').isString() && newData.child('badges').val().length <= 8000 && newData.child('achievements').isString() && newData.child('achievements').val().length <= 4000 && newData.child('updated').isNumber()"
+      }
+    },
     "timeline": {
       ".read": "auth != null && (auth.token.admin == true || auth.token.super == true)",
       ".indexOn": ["ts", "name"],

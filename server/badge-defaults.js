@@ -16,6 +16,7 @@ const BUILT_IN = {
   b_f3e70d7f1938386f: '0PROBLEM',
   b_c005b972c2ef993c: 'MJAMMJAM',
   b_d3fd1199ceff2988: 'i-B-DAY',
+  b_95c1d6fbb9bfa46f: 'KOHLEKOHLEKOHLE',
   b_eea1ccfbdcc515be: 'BUGFIX',
   b_eef19d7062c18c87: 'Rekrut',
   b_dc3db299a1fde345: 'OLYMP1',

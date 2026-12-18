@@ -357,6 +357,10 @@ function createApp(options) {
         const { name } = await requireSession(req);
         return send(res, 200, await service.credit(name, await readBody(req)));
       }
+      if (req.method === 'POST' && url.pathname === '/api/me/reward-sync') {
+        const { name } = await requireSession(req);
+        return send(res, 200, await service.syncCatalogRewards(name, await readBody(req)));
+      }
       if (req.method === 'POST' && url.pathname === '/api/me/progress') {
         const { name } = await requireSession(req);
         return send(res, 200, await service.reportProgress(name, await readBody(req)));

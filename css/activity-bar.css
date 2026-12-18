@@ -1,6 +1,7 @@
 /* 3. AKTIVITÄTSLEISTE */
 
 #activityBar {
+  --act: 50%;
   position: sticky; top: 0; z-index: 300; height: 28px;
   background: linear-gradient(to right,
     #1d4ed8 0%, #3b82f6 20%, #8b5cf6 40%,
@@ -46,7 +47,11 @@
   pointer-events:none;white-space:nowrap;
 }
 
-#actPointer { position:absolute;width:22px;height:22px;background:#fff;border-radius:50%;border:3px solid rgba(0,0,0,0.2);box-shadow:0 2px 8px rgba(0,0,0,0.4);transform:translate(-50%,-50%);top:50%;transition:left 0.6s cubic-bezier(0.34,1.56,0.64,1);z-index:1; }
+#actPointer { position:absolute;left:var(--act);width:22px;height:22px;background:#fff;border-radius:50%;border:3px solid rgba(0,0,0,0.2);box-shadow:0 2px 8px rgba(0,0,0,0.4);transform:translate(-50%,-50%);top:50%;transition:left 0.6s cubic-bezier(0.34,1.56,0.64,1),background .4s,border-color .4s;z-index:1; }
+#activityBar.is-cold .act-label.left { color:#fff; text-shadow:0 0 8px #bfdbfe; }
+#activityBar.is-hot .act-label.right { color:#fff; text-shadow:0 0 8px #fecaca; }
+#activityBar.is-cold #actPointer { background:#dbeafe; border-color:#3b82f6; }
+#activityBar.is-hot #actPointer { background:#ffedd5; border-color:#ef4444; }
 
 #adminModePill {
   display: inline-flex;

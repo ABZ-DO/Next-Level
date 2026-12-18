@@ -38,6 +38,8 @@
 .code-input-wrap { position:relative;flex:1; }
 .code-input { width:100%;padding:12px 44px 12px 16px;background:var(--navy);border:1.5px solid var(--slate);border-radius:10px;color:var(--cream);font-family:var(--font-main);font-size:0.97rem;outline:none;transition:border-color .2s;letter-spacing:0.04em; }
 .code-input:focus { border-color:var(--prestige-color); }
+.code-caps { margin:8px 0 0; color:var(--warning, #e0a070); font-size:.78rem; font-weight:700; }
+.code-caps[hidden] { display:none; }
 .code-input::placeholder { letter-spacing:normal;color:var(--text-muted); }
 .eye-btn { position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--text-muted);font-size:1.05rem;padding:4px;border-radius:6px;transition:color .2s,background .2s;line-height:1;user-select:none; }
 .eye-btn:hover { color:var(--prestige-color);background:rgba(255,255,255,0.06); }

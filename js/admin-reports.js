@@ -247,7 +247,10 @@ async function renderTimeline({ older = false } = {}) {
   tlReport.busy = !(from >= until);
   if (!tlReport.busy) tlReport.error = 'Das Von-Datum liegt nach dem Bis-Datum.';
   tlRenderFiltered();
-  if (!tlReport.busy) return;
+  if (!tlReport.busy) {
+    if (!older) tlLoadRoster();
+    return;
+  }
   try {
     const page = await window.firebaseGetTimeline({
       from, to: until === undefined ? undefined : until - 1, cursor: tlReport.cursor
@@ -262,6 +265,7 @@ async function renderTimeline({ older = false } = {}) {
     if (request === tlReport.request) {
       tlReport.busy = false;
       tlRenderFiltered();
+      if (!older) tlLoadRoster();
     }
   }
 }
@@ -313,7 +317,7 @@ function tlRenderFiltered() {
     return;
   }
   list.innerHTML = `<div class="timeline-log">
-    <div class="timeline-log-head" aria-hidden="true"><span>Zeitpunkt</span><span>Nickname</span><span>Typ</span><span>Ereignis</span><span>XP</span></div>
+    <div class="timeline-log-head" aria-hidden="true"><span>Zeitpunkt</span><span>Nickname</span><span>Typ</span><span>Ereignis</span><span>XP</span><span>Kohle</span></div>
     <ol aria-label="Log-Einträge">${hits.slice(start, start + TL_PAGE_SIZE).map((row) => `
       <li><time>${reportTime(row.ts)}</time>
         <button type="button" class="timeline-user" data-user="${reportEsc(row.name)}" onclick="umOpenUserDetail(this.dataset.user)">${reportEsc(row.name || '–')}</button>
@@ -321,7 +325,42 @@ function tlRenderFiltered() {
         <div class="timeline-event"><strong>${reportEsc(row.title || row.label || '–')}</strong>
           ${row.label && row.label !== row.title && row.title ? `<small>${reportEsc(row.label)}</small>` : ''}</div>
         <span class="timeline-xp">${row.xp ? `+${reportNumber.format(row.xp)} XP` : '–'}</span>
+        <span class="timeline-kohle">${Number.isFinite(row.kohle) ? `+${reportNumber.format(row.kohle)} Kohle` : '–'}</span>
       </li>`).join('')}</ol></div>`;
+}
+
+function tlHolderGroups(rows, field) {
+  const groups = new Map();
+  for (const row of rows) {
+    for (const id of row[field] || []) {
+      if (!groups.has(id)) groups.set(id, []);
+      groups.get(id).push(row.name);
+    }
+  }
+  return [...groups.entries()].sort((a, b) => String(a[0]).localeCompare(String(b[0]), 'de'));
+}
+
+function tlHolderMarkup(groups, labelFor) {
+  if (!groups.length) return '<p class="report-empty">Noch keine Einträge. Die Liste füllt sich, sobald Personen die App öffnen.</p>';
+  return `<div class="award-roster">${groups.map(([id, names]) => `
+    <details><summary>${reportEsc(labelFor(id))} <span>${names.length}</span></summary>
+      <p>${names.map((name) => reportEsc(name)).join(', ')}</p></details>`).join('')}</div>`;
+}
+
+async function tlLoadRoster() {
+  const badges = reportEl('tlBadgeHolders');
+  const achievements = reportEl('tlAchievementHolders');
+  if (!badges || !achievements || !window.firebaseListAwards || !NLSecurity.isSuper() || state.adminPreview) return;
+  try {
+    const rows = await window.firebaseListAwards();
+    if (!NLSecurity.isSuper() || state.adminPreview) return;
+    badges.innerHTML = tlHolderMarkup(tlHolderGroups(rows, 'badges'), (name) => name);
+    achievements.innerHTML = tlHolderMarkup(tlHolderGroups(rows, 'achievements'), (id) =>
+      (typeof getAchById === 'function' && getAchById(id)?.name) || id);
+  } catch {
+    badges.innerHTML = '<p class="report-empty">Inhaber konnten nicht geladen werden.</p>';
+    achievements.innerHTML = '';
+  }
 }
 
 async function tlDeleteOld() {

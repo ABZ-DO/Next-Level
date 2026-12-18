@@ -40,7 +40,7 @@ function fixture({ now = day + 'T09:00:00Z', state = {}, remote = {} } = {}) {
   const run = (source) => vm.runInContext(source, context);
   run(`let _lastRank, _resetting = false; ${app.match(/^const gameCalendar = .+;$/m)[0]}`);
   for (const name of ['getTodayStr', 'getWeekKey', 'stringSeed', 'isSchoolOrAbsenceDay', 'persistableState',
-    'saveState', 'loadState', 'processHistory', 'refreshDailyHistory', 'recordPersonalDailyDone']) {
+    'saveState', 'loadState', 'processHistory', 'applyDailyHistory', 'refreshDailyHistory', 'recordPersonalDailyDone']) {
     run(app.match(new RegExp(`^function ${name}\\([\\s\\S]*?\\n\\}`, 'm'))[0]);
   }
   run(challenges);

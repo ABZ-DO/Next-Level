@@ -160,6 +160,138 @@ function nlMergeBadge(base, set) {
   return code;
 }
 
+const NL_REWARD_LEGACY = { 'badge:b_d3fd1199ceff2988': { xp: 0, kohle: 0 } };
+let _nlRewardSyncTimer = null;
+let _nlRewardSyncRunning = null;
+let _nlRewardSyncAttempts = 0;
+
+function nlRewardTarget(xp, kohle) {
+  const base = Math.max(0, Math.trunc(Number(xp) || 0));
+  return { xp: base, kohle: Math.max(0, Math.trunc(kohle == null ? Math.floor(base / 10) : Number(kohle) || 0)) };
+}
+
+function nlNoteReward(kind, id, xp, kohle) {
+  if (!id) return;
+  const seen = ((state.x ||= {}).rewardSeen ||= {});
+  seen[kind + ':' + id] = nlRewardTarget(xp, kohle);
+}
+
+function nlApplyRewardDelta(dx, dk) {
+  const xp = Math.trunc(Number(dx) || 0);
+  const kohle = Math.trunc(Number(dk) || 0);
+  if (!xp && !kohle) return;
+  const clamp = (value) => Math.max(0, Math.min(5000000, Math.trunc(value) || 0));
+  state.xp = clamp((state.xp || 0) + xp);
+  state.totalXP = clamp((state.totalXP || 0) + xp);
+  if (state.totalXP < state.xp) state.totalXP = state.xp;
+  state.kohle = clamp((state.kohle || 0) + kohle);
+  if (typeof nlTrackGain === 'function' && (xp > 0 || kohle > 0)) nlTrackGain(Math.max(0, xp), Math.max(0, kohle));
+}
+
+function nlQueueRewardSync(reset) {
+  if (!state?.name || typeof setTimeout !== 'function') return;
+  if (reset) _nlRewardSyncAttempts = 0;
+  if (typeof clearTimeout === 'function') clearTimeout(_nlRewardSyncTimer);
+  _nlRewardSyncTimer = setTimeout(() => { nlSyncCatalogRewards(); }, 500);
+}
+
+function nlLocalRewardSync(badges, achievements) {
+  const bases = ((state.x ||= {}).rewardBases ||= {});
+  const seen = state.x.rewardSeen || {};
+  let dx = 0;
+  let dk = 0;
+  const apply = (key, target, baseline) => {
+    const recorded = bases[key];
+    let deltaXp = 0;
+    let deltaKohle = 0;
+    if (recorded && Number.isInteger(recorded.xp) && Number.isInteger(recorded.kohle)) {
+      deltaXp = target.xp - recorded.xp;
+      deltaKohle = target.kohle - recorded.kohle;
+    } else {
+      const paid = seen[key] || NL_REWARD_LEGACY[key] || baseline;
+      deltaXp = Math.max(0, target.xp - (paid.xp || 0));
+      deltaKohle = Math.max(0, target.kohle - (paid.kohle || 0));
+    }
+    bases[key] = target;
+    dx += deltaXp;
+    dk += deltaKohle;
+  };
+  for (const id of badges) {
+    const code = CODES.find((entry) => entry.bid === id);
+    if (!code) continue;
+    const target = nlRewardTarget(code.xp, code.kohle);
+    const base = nlBaseBadge(id);
+    apply('badge:' + id, target, nlRewardTarget(base?.xp ?? target.xp, base?.kohle));
+  }
+  for (const id of achievements) {
+    const ach = typeof getAchById === 'function' ? getAchById(id) : null;
+    if (!ach || !(ach.xp > 0)) continue;
+    const target = nlRewardTarget(ach.xp);
+    apply('achievement:' + id, target, target);
+  }
+  if (!dx && !dk) return;
+  nlApplyRewardDelta(dx, dk);
+  addLogbuchEntry({
+    type: 'misc', icon: '✨', typeLabel: 'Belohnung', title: 'Aktualisierte Belohnungen',
+    reward: (dx ? (dx > 0 ? '+' : '') + dx + ' XP' : '') + (dx && dk ? ' · ' : '') + (dk ? (dk > 0 ? '+' : '') + dk + ' Kohle' : ''),
+    xp: Math.max(0, dx), kohle: dk > 0 ? dk : 0, desc: 'Geänderte XP und Kohle für bereits freigeschaltete Abzeichen oder Achievements.',
+    ts: Date.now()
+  });
+  saveState({ syncKiosk: false });
+  if (typeof render === 'function') render();
+}
+
+async function nlSyncCatalogRewards() {
+  if (!state.name) return;
+  if (_nlRewardSyncRunning) return _nlRewardSyncRunning;
+  const name = state.name;
+  const badges = [];
+  const known = new Set();
+  for (const owned of state.unlockedBadges || []) {
+    const code = CODES.find((entry) => entry.bid && (entry.bid === owned?.bid || entry.badge?.name === owned?.name));
+    if (!code?.bid || known.has(code.bid)) continue;
+    known.add(code.bid);
+    badges.push(code.bid);
+  }
+  const achievements = [...new Set((state.unlockedAchievements || []).map((entry) => entry?.id).filter(Boolean))];
+  const direct = typeof nlUsesDirectFirebase === 'function' && nlUsesDirectFirebase();
+  const run = (async () => {
+    if (direct || typeof kioskApi !== 'function') {
+      nlLocalRewardSync(badges, achievements);
+      return;
+    }
+    if (kioskNeedsPin || kioskName !== name) {
+      if (_nlRewardSyncAttempts < 8) {
+        _nlRewardSyncAttempts += 1;
+        nlQueueRewardSync();
+      }
+      return;
+    }
+    _nlRewardSyncAttempts = 0;
+    const data = await kioskApi('/api/me/reward-sync', 'POST', {
+      badges, achievements, seen: state.x?.rewardSeen || {}
+    });
+    if (state.name !== name) return;
+    const adjust = data?.rewardAdjust || {};
+    const dx = Math.trunc(Number(adjust.xp) || 0);
+    const dk = Math.trunc(Number(adjust.kohle) || 0);
+    if (!dx && !dk) return;
+    nlApplyRewardDelta(dx, dk);
+    addLogbuchEntry({
+      type: 'misc', icon: '✨', typeLabel: 'Belohnung', title: 'Aktualisierte Belohnungen',
+      reward: (dx ? (dx > 0 ? '+' : '') + dx + ' XP' : '') + (dx && dk ? ' · ' : '') + (dk ? (dk > 0 ? '+' : '') + dk + ' Kohle' : ''),
+      xp: Math.max(0, dx), ...(dk > 0 ? { kohle: dk } : {}),
+      desc: 'Geänderte XP und Kohle für bereits freigeschaltete Abzeichen oder Achievements.',
+      ts: Date.now()
+    });
+    saveState({ syncKiosk: false });
+    if (typeof render === 'function') render();
+    showToast('Belohnungen angepasst.');
+  })().catch(() => {});
+  _nlRewardSyncRunning = run.finally(() => { if (_nlRewardSyncRunning === run) _nlRewardSyncRunning = null; });
+  return _nlRewardSyncRunning;
+}
+
 /** CODES aus Auslieferungsstand und Einstellungen neu aufbauen. Die Galerie liest danach wie bisher. */
 function nlApplyBadgeSettings() {
   const settings = _nlBadgeSettings || {};
@@ -181,6 +313,7 @@ function nlApplyBadgeSettings() {
   });
   CODES.splice(0, CODES.length, ...next);
   nlSyncOwnedBadges();
+  nlQueueRewardSync();
 }
 
 /** Eigene Abzeichen an umbenannte Einträge anpassen. Der Besitz hängt an der Kennung, nicht am Namen. */
@@ -237,6 +370,10 @@ function nlGrantBadge(bid, options = {}) {
   state.unlockedBadges.push({ emoji: code.badge.emoji, name: code.badge.name, desc: code.badge.desc, bid: code.bid, ts });
   const gained = awardXp(code.xp, { kohle: code.kohle ?? undefined, kind: options.kind || 'badge',
     badgeId: options.kind ? undefined : bid, grantId: options.grantId || bid });
+  if (typeof nlNoteReward === 'function') {
+    const coal = code.kohle ?? (typeof kohleFromXp === 'function' ? kohleFromXp(code.xp) : Math.floor((code.xp || 0) / 10));
+    nlNoteReward('badge', bid, code.xp, coal);
+  }
   addLogbuchEntry({
     type: 'badge',
     icon: code.badge.emoji,
@@ -1318,9 +1455,35 @@ async function reactSocial(key, index) {
   if (hadHeart) updates['social/' + key + '/hearts/' + me] = null;
   try {
     await db.ref().update(updates);
+    nlRememberFeedReaction(post, mine);
   } catch (error) {
     showToast('Die Reaktion wurde nicht gespeichert.');
   }
+}
+
+function nlRememberFeedReaction(post, previous) {
+  if (!state.name || !post || previous || nlOwnSocialPost(post)) return;
+  nlCountFeedReactions(Object.entries(_nlSocial || {}).map(([key, value]) => ({ key, value: value === post ? {
+    ...post, reactions: { ...(post.reactions || {}), [nlKey(state.name)]: '✓' }
+  } : value })));
+}
+
+function nlCountFeedReactions(posts) {
+  if (!state.name || !Array.isArray(posts)) return;
+  const me = nlKey(state.name);
+  let count = 0;
+  for (const row of posts) {
+    const post = row.value;
+    if (!post || post.deleted || nlOwnSocialPost(post)) continue;
+    if ((post.reactions || {})[me] || (post.hearts || {})[me]) count += 1;
+  }
+  const x = state.x ||= {};
+  if (count <= (x.feedReactions || 0)) return;
+  x.feedReactions = count;
+  saveState({ syncKiosk: false });
+  if (typeof checkAchievements !== 'function') return;
+  const fresh = checkAchievements({ ids: ['kettenreaktion'] });
+  if (fresh.length && typeof scheduleModals === 'function') scheduleModals([], fresh);
 }
 
 function nlNewsAuthUid() {
@@ -1877,6 +2040,7 @@ function nlRenderTimeline({ social = true, news = true } = {}) {
       button.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     nlRenderFeedPager(socialFeed, pages);
+    nlCountFeedReactions(posts);
   }
   nlRenderRail(posts, notices, people);
 }

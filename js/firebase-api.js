@@ -166,7 +166,7 @@ function leaderboardScorePayload(st) {
       updated: Date.now(),
       streakFactor: st.streakFactor || 0,
       streakMax: st.streakMax || 0,
-      activityPos: st.activityPos || 20,
+      activityPos: st.activityPos ?? 20,
       streakCount: st.streakCount || 0,
       weeklyCount: Object.keys(st.weeklyDone || {}).length,
       officeMapStreak: st.officeMapStreak || 0,
@@ -429,6 +429,45 @@ window.firebaseGetUmfrage = async function () {
 };
 
 /** Timeline: XP-Ereignis global loggen */
+let _awardPublishTimer = null;
+let _awardPublishState = null;
+window.firebasePublishAwards = function (st) {
+  if (!st?.name || typeof setTimeout !== 'function') return;
+  _awardPublishState = st;
+  if (typeof clearTimeout === 'function') clearTimeout(_awardPublishTimer);
+  _awardPublishTimer = setTimeout(async () => {
+    const current = _awardPublishState;
+    _awardPublishTimer = null;
+    if (!current?.name || typeof _db === 'undefined' || !_db) return;
+    const badges = [...new Set((current.unlockedBadges || []).map((badge) => badge?.name).filter(Boolean))].slice(0, 80);
+    const achievements = [...new Set((current.unlockedAchievements || []).map((entry) => entry?.id).filter(Boolean))].slice(0, 80);
+    try {
+      if (typeof nlSyncFirebaseSession === 'function' && !(await nlSyncFirebaseSession())) return;
+      if (current.name !== _awardPublishState?.name) return;
+      await _db.ref('awardIndex/' + _fbKey(current.name)).set({
+        name: NLSecurity.clip(current.name, 80),
+        badges: badges.join('\n'),
+        achievements: achievements.join('\n'),
+        updated: Date.now()
+      });
+    } catch { /* Die Liste füllt sich beim nächsten Speichern. */ }
+  }, 800);
+};
+
+window.firebaseListAwards = async function () {
+  if (!_adminOk() || (typeof state !== 'undefined' && state.adminPreview)) throw new Error('ADMIN');
+  const snap = await _fbDeadline(_db.ref('awardIndex').once('value'));
+  const rows = [];
+  snap.forEach((child) => {
+    const value = child.val() || {};
+    const name = NLSecurity.clip(value.name, 80);
+    if (!name) return;
+    const list = (text) => String(text || '').split('\n').map((item) => NLSecurity.clip(item, 80)).filter(Boolean).slice(0, 80);
+    rows.push({ name, badges: list(value.badges), achievements: list(value.achievements) });
+  });
+  return rows;
+};
+
 window.firebaseLogTimeline = async function (entry) {
   if (!entry || !entry.name) return;
   try {

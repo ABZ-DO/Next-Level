@@ -53,7 +53,7 @@ function fixture({ state = {}, pool = [], now = day + 'T09:00:00Z' } = {}) {
   context.window = context;
   const run = (source) => vm.runInContext(source, context);
   const functions = ['getTodayStr', 'getWeekKey', 'stringSeed', 'dateSeed', 'isSchoolOrAbsenceDay',
-    'processHistory', 'recordPersonalDailyDone', '_handleDailyChallengeCode',
+    'processHistory', 'applyDailyHistory', 'recordPersonalDailyDone', '_handleDailyChallengeCode',
     '_completeModulChallengeByCode', 'confirmChallengeDone'];
   run(`let _lastRank; ${app.match(/^const gameCalendar = .+;$/m)[0]}`);
   for (const name of functions) {

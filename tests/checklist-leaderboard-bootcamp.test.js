@@ -39,7 +39,7 @@ test('a live page shows 20 players including the podium, preserving ranks and se
   assert.deepEqual(ctx.rendered[0].map((row) => row.rank), [1, 2, 3]);
   assert.deepEqual(ctx.rendered[1].map((row) => row.rank), Array.from({ length: 17 }, (_, i) => 4 + i));
   run('setLeaderboardPage(2);');
-  assert.deepEqual(ctx.rendered[0], []);
+  assert.deepEqual(ctx.rendered[0].map((row) => row.rank), [1, 2, 3]);
   assert.deepEqual(ctx.rendered[1].map((row) => row.rank), Array.from({ length: 20 }, (_, i) => 21 + i));
   run('setLeaderboardPage(3);');
   assert.deepEqual(ctx.rendered[1].map((row) => row.rank), [41, 42, 43, 44]);

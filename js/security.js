@@ -362,7 +362,7 @@
     if (!item || typeof item !== 'object') return null;
     const name = clip(item.name, 40);
     if (!name) return null;
-    return {
+    const row = {
       name,
       xp: num(item.xp, 0, 1000000, 0),
       title: clip(item.title, 120),
@@ -370,6 +370,8 @@
       type: clip(item.type, 40),
       ts: num(item.ts, 0, 1e15, 0)
     };
+    if (Number.isFinite(item.kohle)) row.kohle = num(item.kohle, 0, 1000000, 0);
+    return row;
   }
 
   function sanitizeAnswers(answers) {

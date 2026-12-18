@@ -216,7 +216,7 @@ const CODES = [
   },
   {
     hash: 'd3fd1199ceff2988c3098415b8023e3b9aacbfcc4e20bf2df5b81751ebbf0058',
-    xp: 0,
+    xp: 100,
     msg: '🎂 Herzlichen Glückwunsch!',
     badge: { emoji: '🎂', name: 'Geburtstagskind', desc: 'Herzlichen Glückwunsch zum Geburtstag!' },
     secret: true,
@@ -374,6 +374,19 @@ const CODES = [
     msg: '📸 Danke fürs Folgen!',
     badge: { emoji: '📸', name: 'Insider', desc: '@stadtdortmundkarriere auf Instagram gefolgt.' },
     secret: false,
+    adminOnly: false
+  },
+  {
+    hash: '95c1d6fbb9bfa46f1577c4e9f8fe06792b9f5248db55ba6d8e37db8c763e6d89',
+    xp: 100,
+    kohle: 125,
+    msg: '⛏️ Gronkh mag dich!',
+    badge: {
+      emoji: '⛏️',
+      name: 'Gronkh mag dich',
+      desc: 'Du weißt worauf es in Minecraft ankommt'
+    },
+    secret: true,
     adminOnly: false
   }
 ];
@@ -900,10 +913,21 @@ const ACHIEVEMENTS = [
     emoji: '💎',
     name: 'Großzügig',
     xp: 500,
-    desc: '10.000 Kohle im Kiosk ausgegeben.',
+    desc: '2.500 Kohle im Kiosk ausgegeben.',
     bonus: null,
     title: { female: 'die Großzügige', male: 'der Großzügige', position: 'suffix' },
-    check: (s) => (s.totalKohleSpent || 0) >= 10000
+    check: (s) => (s.totalKohleSpent || 0) >= 2500
+  },
+  {
+    id: 'kettenreaktion',
+    group: 'misc',
+    emoji: '🔗',
+    name: 'Kettenreaktion',
+    xp: 150,
+    desc: 'Mindestens 100 Reaktionen auf Beiträge anderer Personen gegeben.',
+    bonus: null,
+    title: null,
+    check: (s) => (s.x?.feedReactions || 0) >= 100
   }
 ];
 
@@ -959,12 +983,34 @@ function getVisibleBadgeCount() {
   return state.unlockedBadges.filter((b) => !eb.has(b.name)).length;
 }
 
-/** Anzahl freigeschalteter Easter-Egg-Abzeichen (ohne introOnly) */
+function secretBadgeOwned(spec) {
+  return (state.unlockedBadges || []).some((owned) => owned && (
+    (spec.bid && owned.bid === spec.bid) ||
+    owned.name === spec.name ||
+    (spec.nameFemale && owned.name === spec.nameFemale)
+  ));
+}
+
+/** Geheime Code-Abzeichen und Easter Eggs, wie in der geheimen Galerie. */
 function getSecretBadgeCount() {
-  const secretNames = new Set(
-    CODES.filter((c) => c.secret && !c.adminOnly).map((c) => c.badge.name)
-  );
-  return state.unlockedBadges.filter((b) => secretNames.has(b.name)).length;
+  const seen = new Set();
+  let count = 0;
+  const add = (key, spec) => {
+    if (!key || seen.has(key) || !secretBadgeOwned(spec)) return;
+    seen.add(key);
+    count += 1;
+  };
+  for (const code of CODES) {
+    if (!code.secret || code.adminOnly || !code.badge) continue;
+    add(code.bid || code.badge.name, {
+      bid: code.bid, name: code.badge.name, nameFemale: code.badge.nameFemale
+    });
+  }
+  for (const badge of EASTER_BADGES) {
+    if (badge.introOnly) continue;
+    add('easter:' + badge.id, { name: badge.name });
+  }
+  return count;
 }
 
 /** Prüft ob alle Easter-Egg-Abzeichen (ohne introOnly) freigeschaltet sind */
@@ -1165,6 +1211,7 @@ function saveState({ syncKiosk = true, syncLeaderboard = true } = {}) {
   if (syncLeaderboard && !leaderboardLeavePending() && typeof window.firebaseUploadScore === 'function') {
     window.firebaseUploadScore(state).catch((e) => console.warn('Firebase Upload:', e));
   }
+  if (state.name && typeof window.firebasePublishAwards === 'function') window.firebasePublishAwards(state);
 }
 
 function loadState(raw = localStorage.getItem('nlv6') || localStorage.getItem('nlv5'), { countOpen = true } = {}) {
@@ -2695,14 +2742,19 @@ function addLogbuchEntry(entry) {
   // Global Timeline loggen
   const tlName = state.name || state._lastKnownName || '';
   if (tlName) {
-    const xpMatch = String(entry.reward || '').match(/\d+/);
-    const xpNum = NLSecurity.num(entry.xp, 0, 1000000, xpMatch ? parseInt(xpMatch[0], 10) : 0);
+    const rewardText = String(entry.reward || '');
+    const xpMatch = rewardText.match(/(\d[\d.]*)\s*XP/i);
+    const kohleMatch = rewardText.match(/(\d[\d.]*)\s*Kohle/i);
+    const rewardNumber = (match) => match ? parseInt(match[1].replace(/\./g, ''), 10) : undefined;
+    const xpNum = NLSecurity.num(entry.xp, 0, 1000000, rewardNumber(xpMatch) || 0);
+    const kohleNum = Number.isFinite(entry.kohle) ? NLSecurity.num(entry.kohle, 0, 1000000, 0) : rewardNumber(kohleMatch);
     const tlEntry = {
       name: tlName,
       xp: xpNum,
       title: entry.title || '',
       label: entry.typeLabel || '',
-      type: entry.type || 'misc'
+      type: entry.type || 'misc',
+      ...(kohleNum == null ? {} : { kohle: kohleNum })
     };
     const doLog = () => {
       if (typeof window.firebaseLogTimeline === 'function') {
@@ -3335,7 +3387,15 @@ function checkInOfficeMap() {
 function updateActivityBar() {
   const pos = Math.max(0, Math.min(40, state.activityPos ?? 20));
   const pct = (pos / 40) * 100;
+  const bar = document.getElementById('activityBar');
   const pointer = document.getElementById('actPointer');
+  if (bar) {
+    bar.style.setProperty('--act', pct + '%');
+    bar.classList.toggle('is-cold', pos < 16);
+    bar.classList.toggle('is-hot', pos > 24);
+    bar.setAttribute('aria-valuenow', String(pos));
+    bar.setAttribute('aria-valuetext', pos < 16 ? 'Eher Cold' : pos > 24 ? 'Eher Hot' : 'Mitte');
+  }
   if (pointer) pointer.style.left = pct + '%';
 }
 
@@ -3352,6 +3412,32 @@ function pulseActivityBar(dir) {
 let _lastRank = null;
 
 function processHistory({ today = getTodayStr(), persist = true, initializeRank = true } = {}) {
+  const visit = state.x?.streakLastVisit;
+  const snapshot = {
+    streakFactor: state.streakFactor,
+    streakMax: state.streakMax,
+    streakFrozen: state.streakFrozen,
+    streakFreezesUsed: state.streakFreezesUsed,
+    streakCount: state.streakCount,
+    activityPos: state.activityPos,
+    activityConsecutive: state.activityConsecutive,
+    activityHistoryThrough: state.activityHistoryThrough,
+    activityLastProcessed: state.activityLastProcessed
+  };
+  try {
+    return applyDailyHistory({ today, persist, initializeRank });
+  } catch (error) {
+    Object.assign(state, snapshot);
+    if (state.x) {
+      if (visit) state.x.streakLastVisit = visit;
+      else delete state.x.streakLastVisit;
+    }
+    console.warn('Streak, Freeze und Aktivitätsleiste bleiben unverändert.', error);
+    return false;
+  }
+}
+
+function applyDailyHistory({ today = getTodayStr(), persist = true, initializeRank = true } = {}) {
   if (initializeRank) _lastRank = getCurrentRank();
   const end = Date.parse(today + 'T00:00:00Z');
   const through = new Date(end - 86_400_000).toISOString().slice(0, 10);
@@ -3461,12 +3547,13 @@ function checkAchievements({ ids } = {}) {
     if (ach.xp > 0) {
       const gained = awardXp(ach.xp, { float: false, kind: 'achievement', grantId: 'ach-' + ach.id });
       rewardText = rewardLabel(gained.xp, gained.kohle);
+      if (typeof nlNoteReward === 'function') nlNoteReward('achievement', ach.id, ach.xp, kohleFromXp(ach.xp));
     }
     if (ach.bonus?.includes('Streak Freeze')) {
       state.streakTotalFreezes = (state.streakTotalFreezes || 3) + 1;
     }
     if (ach.bonus?.includes('Activity')) {
-      state.activityPos = Math.min(40, (state.activityPos || 20) + 5);
+      state.activityPos = Math.min(40, (state.activityPos ?? 20) + 5);
     }
 
     addLogbuchEntry({
@@ -3528,6 +3615,13 @@ function checkRankUp() {
 /* 31. CODE EINLÖSEN */
 
 let _eyeInterval = null;
+
+function updateCodeCapsWarning(event) {
+  const warn = document.getElementById('codeCapsWarn');
+  if (!warn) return;
+  const on = !!event?.getModifierState?.('CapsLock');
+  warn.hidden = !on;
+}
 
 function redeemCode() {
   const input = document.getElementById('codeInput');
@@ -3643,6 +3737,12 @@ function processCode(found, input, fb, redemption) {
     badgeId,
     grantId: badgeId || found.hash
   });
+  if (badgeId && typeof nlNoteReward === 'function') {
+    const coal = fixedKohle === undefined
+      ? (typeof kohleFromXp === 'function' ? kohleFromXp(found.xp) : Math.floor((found.xp || 0) / 10))
+      : fixedKohle;
+    nlNoteReward('badge', badgeId, found.xp, coal);
+  }
 
   if (found.badge) {
     const badgeName =
@@ -4812,6 +4912,15 @@ function adminForceShowSurvey() {
   openModal('surveyModal');
 }
 
+function clearShowcase() {
+  if (!(state.showcase || []).length) return;
+  state.showcase = [];
+  saveState();
+  renderVitrine();
+  renderAchievements();
+  showToast('Vitrine geleert. Du kannst neue Achievements auswählen.');
+}
+
 function toggleShowcase(achId, button) {
   if (!state.unlockedAchievements.some((entry) => entry.id === achId)) return;
   if (!state.showcase) state.showcase = [];
@@ -5069,7 +5178,7 @@ function getRarityClass(pct) {
 function getRarityLabel(pct) {
   if (pct >= 80) return 'sehr häufig';
   if (pct >= 60) return 'oft';
-  if (pct >= 40) return 'unüblich';
+  if (pct >= 40) return 'ungewöhnlich';
   if (pct >= 20) return 'selten';
   return 'sehr selten';
 }
@@ -5879,8 +5988,8 @@ function renderLiveLeaderboard() {
   if (_lbPage > totalPages) _lbPage = totalPages;
   const start = (_lbPage - 1) * LB_PAGE_SIZE;
   const visible = ranked.slice(start, start + LB_PAGE_SIZE);
-  const leaders = !query && _lbPage === 1 ? visible.slice(0, LB_PODIUM_SIZE) : [];
-  const page = visible.slice(leaders.length);
+  const leaders = !query ? ranked.slice(0, Math.min(LB_PODIUM_SIZE, ranked.length)) : [];
+  const page = !query && _lbPage === 1 ? visible.slice(leaders.length) : visible;
   const count = document.getElementById('lbCount');
   if (count) {
     const text = `${ranked.length} ${ranked.length === 1 ? 'Eintrag' : 'Einträge'}${totalPages > 1 ? ` · Seite ${_lbPage} von ${totalPages}` : ''}`;
@@ -6758,7 +6867,7 @@ function openAdminPanel(quiet) {
 
   // Streak + Activity Displays
   _setEl('adminStreakDisplay', String(state.streakFactor || 0));
-  _setEl('adminActivityDisplay', String(state.activityPos || 20));
+  _setEl('adminActivityDisplay', String(state.activityPos ?? 20));
   if (typeof nlAdminChanged === 'function') nlAdminChanged();
   if (!quiet) switchTab('admin', document.getElementById('adminTabBtn'));
 }
@@ -6838,7 +6947,7 @@ function adminResetStreakCount() {
 function adminAdjustActivity(dir) {
   if (!NLSecurity.isAdmin()) return;
   if (dir === 'reset') state.activityPos = 20;
-  else state.activityPos = Math.max(0, Math.min(40, (state.activityPos || 20) + dir));
+  else state.activityPos = Math.max(0, Math.min(40, (state.activityPos ?? 20) + dir));
   _setEl('adminActivityDisplay', String(state.activityPos));
   saveState();
   updateActivityBar();

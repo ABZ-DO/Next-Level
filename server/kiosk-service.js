@@ -247,10 +247,11 @@ function resolveGrant(body, nowMs, boost, badge, configured) {
   if (kind === 'badge' && /^[A-Za-z0-9_-]{1,100}$/.test(body.badgeId || '') &&
       id === body.badgeId && !/^[a-f0-9]{64}$/i.test(id)) {
     if (badge?.deleted) return null;
-    const base = badge && Number.isInteger(badge.xp) && badge.xp >= 0 && badge.xp <= 5000
-      ? badge.xp : Math.min(GRANT_MAX, Math.max(0, xp));
-    const kohle = badge && Number.isInteger(badge.kohle) && badge.kohle >= 0 && badge.kohle <= 5000
-      ? badge.kohle : coalOf(base);
+    const catalog = require('./badge-redemption').badgeBase(body.badgeId, badge, false);
+    const fromSetting = (field, max) => badge && Number.isInteger(badge[field]) && badge[field] >= 0 && badge[field] <= max
+      ? badge[field] : null;
+    const base = fromSetting('xp', 5000) ?? catalog?.xp ?? Math.min(GRANT_MAX, Math.max(0, xp));
+    const kohle = fromSetting('kohle', 5000) ?? catalog?.kohle ?? coalOf(base);
     return reward('badge:' + id, base, kohle);
   }
   if (kind === 'revoke' && xp >= 1 && xp <= GRANT_MAX && /^[A-Za-z0-9:_-]{4,80}$/.test(id)) {
@@ -533,6 +534,91 @@ function adminItem(entry, config, nowMs) {
     changed: !!set && Object.keys(set).some((key) => key !== 'rev' && key !== 'updatedAt'),
     defaults: { name: entry.name, description: entry.description, basePrice: entry.basePrice }
   };
+}
+
+const REWARD_CLAMP = 5000000;
+const BADGE_SYNC_ID = /^(?:b_[a-z0-9_]{1,60}|c_[a-z0-9]{4,20})$/;
+const ACH_SYNC_ID = /^[a-z0-9_]{1,40}$/;
+const BIRTHDAY_BADGE = 'b_d3fd1199ceff2988';
+
+function clampReward(value) {
+  return Math.max(0, Math.min(REWARD_CLAMP, Math.trunc(Number(value) || 0)));
+}
+
+function rewardIdList(value, pattern) {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter((id) => typeof id === 'string' && pattern.test(id)))].slice(0, 80);
+}
+
+function rewardSeen(value) {
+  const out = {};
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return out;
+  for (const [key, row] of Object.entries(value).slice(0, 160)) {
+    if (!/^(?:badge|achievement):[A-Za-z0-9_-]{1,80}$/.test(key)) continue;
+    const xp = Math.trunc(Number(row?.xp));
+    const kohle = Math.trunc(Number(row?.kohle));
+    if ([xp, kohle].every((amount) => Number.isInteger(amount) && amount >= 0 && amount <= 5000)) out[key] = { xp, kohle };
+  }
+  return out;
+}
+
+function paidBadgeReward(account, id) {
+  const grant = account.grants?.['badge:' + id];
+  if (grant && typeof grant === 'object') return { xp: grant.xp || 0, kohle: grant.kohle || 0 };
+  const receipts = Object.values(account.badgeSingleReceipts || {}).filter((row) => row?.badgeId === id);
+  if (!receipts.length) return null;
+  return receipts.reduce((sum, row) => ({
+    xp: sum.xp + (Number(row.xp) || 0), kohle: sum.kohle + (Number(row.kohle) || 0)
+  }), { xp: 0, kohle: 0 });
+}
+
+function paidAchievementReward(account, id) {
+  const grant = account.grants?.['achievement:ach-' + id];
+  return grant && typeof grant === 'object' ? { xp: grant.xp || 0, kohle: grant.kohle || 0 } : null;
+}
+
+/** Gleicht bereits ausgezahlte Katalogbelohnungen an den aktuellen Wert an. */
+function reconcileCatalogRewards(account, entries) {
+  if (!account.rewardBases || typeof account.rewardBases !== 'object' || Array.isArray(account.rewardBases)) {
+    account.rewardBases = {};
+  }
+  let xp = 0;
+  let kohle = 0;
+  for (const entry of entries) {
+    const key = entry.kind + ':' + entry.id;
+    const target = { xp: entry.xp, kohle: entry.kohle };
+    const recorded = account.rewardBases[key];
+    let deltaXp = 0;
+    let deltaKohle = 0;
+    if (recorded && Number.isInteger(recorded.xp) && Number.isInteger(recorded.kohle)) {
+      deltaXp = target.xp - recorded.xp;
+      deltaKohle = target.kohle - recorded.kohle;
+    } else {
+      const paid = entry.kind === 'badge' ? paidBadgeReward(account, entry.id) : paidAchievementReward(account, entry.id);
+      const seen = entry.seen;
+      if (!paid && seen && seen.xp >= target.xp && seen.kohle >= target.kohle) {
+        account.rewardBases[key] = target;
+        continue;
+      }
+      if (!paid && !seen && !entry.allowMissing) continue;
+      const basis = paid || seen || { xp: 0, kohle: 0 };
+      if (entry.cap && target.xp > entry.cap && (basis.xp || 0) >= Math.min(entry.cap, target.xp)) {
+        account.rewardBases[key] = target;
+        continue;
+      }
+      deltaXp = Math.max(0, target.xp - (basis.xp || 0));
+      deltaKohle = Math.max(0, target.kohle - (basis.kohle || 0));
+    }
+    account.rewardBases[key] = target;
+    if (!deltaXp && !deltaKohle) continue;
+    account.xp = clampReward((account.xp || 0) + deltaXp);
+    account.totalXP = clampReward((account.totalXP || 0) + deltaXp);
+    if (account.totalXP < account.xp) account.totalXP = account.xp;
+    account.kohle = clampReward((account.kohle || 0) + deltaKohle);
+    xp += deltaXp;
+    kohle += deltaKohle;
+  }
+  return { xp, kohle };
 }
 
 function createKioskService(store, options) {
@@ -884,6 +970,50 @@ function createKioskService(store, options) {
       });
     },
 
+    async syncCatalogRewards(name, body) {
+      return withName(name, async () => {
+        const account = await load(name);
+        if (!accountExists(account)) throw fail(404, 'NO_ACCOUNT');
+        const { badgeBase } = require('./badge-redemption');
+        const { ACHIEVEMENT_XP } = require('./reward-catalog');
+        const seen = rewardSeen(body?.seen);
+        const badgeIds = new Set(rewardIdList(body?.badges, BADGE_SYNC_ID));
+        for (const key of Object.keys(account.grants || {})) {
+          if (key.startsWith('badge:')) badgeIds.add(key.slice(6));
+        }
+        for (const receipt of Object.values(account.badgeSingleReceipts || {})) {
+          if (receipt?.badgeId) badgeIds.add(receipt.badgeId);
+        }
+        const entries = [];
+        for (const id of badgeIds) {
+          if (!BADGE_SYNC_ID.test(id)) continue;
+          const setting = typeof store.getBadgeSetting === 'function' ? await store.getBadgeSetting(id) : null;
+          if (setting?.deleted) continue;
+          const base = badgeBase(id, setting, false);
+          if (!base) continue;
+          entries.push({
+            kind: 'badge', id, xp: base.xp, kohle: base.kohle,
+            allowMissing: id === BIRTHDAY_BADGE, seen: seen['badge:' + id]
+          });
+        }
+        const achievementIds = new Set(rewardIdList(body?.achievements, ACH_SYNC_ID));
+        for (const key of Object.keys(account.grants || {})) {
+          if (key.startsWith('achievement:ach-')) achievementIds.add(key.slice('achievement:ach-'.length));
+        }
+        for (const id of achievementIds) {
+          if (!Number.isInteger(ACHIEVEMENT_XP[id])) continue;
+          const xp = ACHIEVEMENT_XP[id];
+          entries.push({
+            kind: 'achievement', id, xp, kohle: Math.floor(xp / 10), cap: 500, seen: seen['achievement:' + id]
+          });
+        }
+        const rewardAdjust = reconcileCatalogRewards(account, entries);
+        if (rewardAdjust.xp || rewardAdjust.kohle) account.accountVersion = (account.accountVersion || 0) + 1;
+        await save(account);
+        return { ...publicAccount(account, now()), rewardAdjust };
+      });
+    },
+
     async credit(name, body) {
       return withName(name, async () => {
         const account = await load(name);
@@ -1164,5 +1294,6 @@ module.exports = {
   discountIsActive,
   finalPrice,
   blankAccount,
-  eligible
+  eligible,
+  reconcileCatalogRewards
 };

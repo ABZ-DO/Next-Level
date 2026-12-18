@@ -351,6 +351,7 @@ async function openAccountSession(pin, nameOverride, reauthenticate = false, sta
       kioskNeedsPin = false;
       if (signedOut) localStorage.removeItem(KIOSK_SIGNED_OUT);
       applyKioskAccount(data, { syncProgress: !data.created, freshLogin: newLocalProfile && !restored });
+      if (typeof nlQueueRewardSync === 'function') nlQueueRewardSync(true);
       if (data.shareKiosk == null && state.x?.shareKiosk === false) {
         saveKioskSharePreference(false, true).catch(() => {});
       }

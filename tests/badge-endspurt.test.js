@@ -62,7 +62,7 @@ test('all recovered permacodes match the shipped badge hashes, including mixed c
   const { permacodes, hashes } = badgeDefaults({});
   const builtIn = vm.runInNewContext(app.match(/const CODES = \[[\s\S]*?\n\];/)[0] + '\nCODES');
   const recovered = Object.keys(permacodes).filter((id) => /^b_[a-f0-9]{16}$/.test(id));
-  assert.equal(recovered.length, 29);
+  assert.equal(recovered.length, 30);
   for (const id of recovered) {
     const expected = builtIn.find((entry) => 'b_' + entry.hash.slice(0, 16) === id && entry.badge);
     assert.ok(expected, id);

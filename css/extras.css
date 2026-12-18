@@ -152,7 +152,7 @@ html.light-mode #tab-social {
 #tab-social .abzbox-send:hover:not(:disabled) { border-color:var(--social-gift); }
 #tab-social .abzbox-send:disabled { color:var(--text-muted); cursor:default; }
 
-/* Kompakte Karten; die Anzahl der Spalten folgt der verfügbaren Feed-Breite. */
+/* Ein Feed zum Runterscrollen. Kurze Beiträge stehen untereinander, nicht als Kachelwand. */
 #tab-social .social-filters { display:flex; border-block:1px solid var(--card-border); }
 #tab-social .social-filter { position:relative; flex:1; min-height:44px; padding:8px; border:0; background:none; color:var(--text-muted); font:700 .84rem var(--font-main); cursor:pointer; }
 #tab-social .social-filter:hover { background:var(--social-quiet); }
@@ -165,7 +165,7 @@ html.light-mode #tab-social {
 #tab-social .social-page-btn:hover:not(:disabled) { background:var(--social-accent-bg); color:var(--social-accent); }
 #tab-social .social-page-btn:disabled { opacity:.55; cursor:default; }
 #tab-social .social-page-status { color:var(--text-muted); font:700 .78rem var(--font-main); text-align:center; }
-#tab-social #socialFeed { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap:8px; padding:12px var(--social-pad) var(--social-pad); }
+#tab-social #socialFeed { display:flex; flex-direction:column; gap:8px; padding:12px var(--social-pad) var(--social-pad); }
 #tab-social #socialFeed .feed-post { display:grid; grid-template-columns:auto minmax(0, 1fr); align-items:start; gap:8px; min-width:0; padding:9px; border:1px solid var(--card-border); border-radius:12px; background:var(--social-quiet); }
 #tab-social #socialFeed .social-face { width:32px; height:32px; font-size:.9rem; }
 #tab-social .feed-post.fresh { animation:social-new-post 1s ease-out; }
@@ -185,7 +185,7 @@ html.light-mode #tab-social {
 #tab-social .feed-copy, #tab-social .news-text { color:var(--cream); font-size:.92rem; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
 #tab-social #socialFeed .feed-copy { margin-bottom:auto; }
 #tab-social .feed-empty { padding:32px var(--social-pad); text-align:center; color:var(--text-muted); font-size:.84rem; line-height:1.5; }
-#tab-social #socialFeed .feed-empty { grid-column:1 / -1; }
+#tab-social #socialFeed .feed-empty { width:100%; }
 #tab-social .social-tool { display:inline-flex; align-items:center; justify-content:center; gap:4px; min-width:34px; min-height:34px; padding:3px 6px; border:0; border-radius:999px; background:none; color:var(--text-muted); font:800 .77rem var(--font-main); cursor:pointer; }
 #tab-social .social-tool:hover { background:var(--social-hover); color:var(--cream); }
 #tab-social .social-delete:hover { color:var(--error); }
