@@ -99,7 +99,7 @@ test('custom code creation is atomic and case-insensitive; a duplicate never ove
   const row = rows.get(rewardPath('TEAM-2026'));
   assert.equal(row.xp, 125);
   assert.equal(row.used, 0);
-  assert.ok(!JSON.stringify(row).includes('TEAM-2026'));
+  assert.equal(row.code, 'TEAM-2026');
 });
 
 test('custom codes refuse collisions with existing code families and reject invalid inputs', async () => {
@@ -206,7 +206,7 @@ test('the history shows only explicitly targeted codes for a nickname, open firs
   assert.equal(context.nlCustomRewardHistoryRows(data).length, 4);
 });
 
-test('known legacy codes can be remembered in their original casing without any Firebase write', async () => {
+test('created codes keep their plaintext for the admin history and this browser can still show the original casing', async () => {
   const { context, rows, storage, create } = fixture();
   const hash = sha256('BASTI123');
   await create('basti123', { ...terms, target: 'Basti', total: 1, perUser: 1 });
@@ -216,7 +216,11 @@ test('known legacy codes can be remembered in their original casing without any 
   assert.equal(context.nlKnownCustomRewardCode(sha256('OTHER')), null);
   assert.equal(storage.size, 1);
   assert.equal(rows.size, 1);
-  assert.ok(!JSON.stringify(rows.get(rewardPath('BASTI123'))).includes('basti123'));
+  assert.equal(rows.get(rewardPath('BASTI123')).code, 'BASTI123');
+  assert.equal(context.nlStoredRewardCode(hash, rows.get(rewardPath('BASTI123'))), 'basti123');
+  assert.equal(context.nlStoredRewardCode(hash, { code: 'BASTI123' }), 'basti123');
+  context.localStorage = { getItem: () => null, setItem() {} };
+  assert.equal(context.nlStoredRewardCode(hash, { code: 'BASTI123' }), 'BASTI123');
 });
 
 test('a time boost validates its effect and starts only on redemption without crediting immediate XP', async () => {

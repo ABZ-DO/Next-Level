@@ -130,6 +130,28 @@ test('checklist: changing filter or identity resets the page; live updates prese
   assert.equal(status.textContent, 'Seite 1 von 7');
 });
 
+test('checklist: the three share categories can be shown on their own', () => {
+  const { social, run, elements } = setup();
+  social({
+    streak: { name: 'Eva', text: 'Streak-Beitrag', kind: 'streak', ts: 30 },
+    xp: { name: 'Tom', text: 'XP-Beitrag', kind: 'xp', ts: 20 },
+    prestige: { name: 'Eva', text: 'Prestige-Beitrag', kind: 'prestige', ts: 10 },
+    other: { name: 'Tom', text: 'Kiosk-Beitrag', kind: 'kiosk', ts: 5 }
+  });
+  assert.match(elements.socialFeed.innerHTML, /Streak-Beitrag/);
+  assert.match(elements.socialFeed.innerHTML, /Kiosk-Beitrag/);
+  run('nlSetFeedKind("streak")');
+  assert.match(elements.socialFeed.innerHTML, /Streak-Beitrag/);
+  assert.doesNotMatch(elements.socialFeed.innerHTML, /XP-Beitrag|Prestige-Beitrag|Kiosk-Beitrag/);
+  run('nlSetFeedKind("xp"); nlSetFeedFilter("mine")');
+  assert.match(elements.socialFeed.innerHTML, /Keine Beiträge in dieser Kategorie|Du hast in dieser Kategorie/);
+  run('nlSetFeedKind("prestige")');
+  assert.match(elements.socialFeed.innerHTML, /Prestige-Beitrag/);
+  assert.doesNotMatch(elements.socialFeed.innerHTML, /Streak-Beitrag|XP-Beitrag/);
+  run('nlSetFeedFilter("all"); nlSetFeedKind("all")');
+  assert.match(elements.socialFeed.innerHTML, /Kiosk-Beitrag/);
+});
+
 function newsBackend() {
   const rows = { entry: { text: 'News alt', ts: 42 }, _pinned: { key: 'entry' } };
   const transactions = [];

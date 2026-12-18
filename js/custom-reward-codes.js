@@ -84,7 +84,7 @@ async function nlCreateCustomReward(db, raw, { xp = 0, kohle = 0, target, total,
     throw nlCustomRewardError('DUPLICATE');
   }
   if (!nlAdminView()) throw nlCustomRewardError('ADMIN');
-  const row = { xp, kohle, target: target ? NLSecurity.sha256(target) : '', total, perUser, used: 0, createdAt: Date.now() };
+  const row = { code, xp, kohle, target: target ? NLSecurity.sha256(target) : '', total, perUser, used: 0, createdAt: Date.now() };
   if (boost) row.boost = { xp: boost.xp, kohle: boost.kohle, minutes: boost.minutes };
   const result = await db.ref(`${NL_CUSTOM_REWARD_ROOT}/${hash}`).transaction(
     (current) => current == null ? row : undefined, undefined, false
@@ -324,6 +324,23 @@ function nlKnownCustomRewardCode(hash) {
   return null;
 }
 
+/** Klartext aus dem Datensatz, sonst aus diesem Browser. Nur wenn der Hash dazu passt. */
+function nlStoredRewardCode(hash, row) {
+  const known = nlKnownCustomRewardCode(hash);
+  if (known?.code) return String(known.code).trim();
+  const canonical = nlCustomRewardKey(row?.code);
+  return canonical && NLSecurity.sha256(canonical) === hash ? canonical : '';
+}
+
+function nlPublishRewardCode(hash, code) {
+  const canonical = nlCustomRewardKey(code);
+  const db = typeof nlDb === 'function' ? nlDb() : null;
+  if (!canonical || !db || NLSecurity.sha256(canonical) !== hash || !nlAdminView()) return;
+  db.ref(`${NL_CUSTOM_REWARD_ROOT}/${hash}/code`).transaction(
+    (current) => current ? undefined : canonical, undefined, false
+  ).catch(() => {});
+}
+
 function nlCustomRewardHistoryRows(value, filterTarget = null) {
   return Object.entries(value || {})
     .filter(([hash, row]) => /^[a-f0-9]{64}$/.test(hash) && nlParseCustomReward(row) &&
@@ -439,7 +456,12 @@ async function nlLoadCustomRewardHistory(name = '') {
     const counts = `${rows.length} Codes · ${active} offen · ${rows.length - active} aufgebraucht`;
     if (name) summary.append(counts);
     else count.textContent = counts;
-    const knownCodes = new Map(rows.map(({ hash }) => [hash, nlKnownCustomRewardCode(hash)]));
+    const knownCodes = new Map(rows.map(({ hash, row }) => {
+      const saved = nlKnownCustomRewardCode(hash);
+      const visible = nlStoredRewardCode(hash, row);
+      if (visible && !nlCustomRewardKey(row.code)) nlPublishRewardCode(hash, visible);
+      return [hash, saved || (visible ? { code: visible, target: '' } : null)];
+    }));
     if ([...knownCodes.values()].some((saved) => !saved)) {
       if (!name) summary.append('Klartext bleibt in diesem Browser.');
       summary.append(nlRewardButton('Bekannten Code zuordnen …', () => {

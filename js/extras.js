@@ -1567,6 +1567,7 @@ async function deleteSocialPost(key) {
 /* Der Feed: Gesichter, Ränge und Zeiten kommen dazu, damit man sieht, wer hier gerade etwas feiert. */
 
 let _nlFeedFilter = 'all';
+let _nlFeedKind = 'all';
 let _nlFeedPage = 1;
 let _nlFeedIdentity;
 const NL_FEED_PAGE_SIZE = 12;
@@ -2026,16 +2027,23 @@ function nlRenderTimeline({ social = true, news = true } = {}) {
       _nlFeedIdentity = identity;
     }
     const mine = _nlFeedFilter === 'mine';
-    const matching = mine ? posts.filter((row) => nlOwnSocialPost(row.value)) : posts;
+    const kind = ['streak', 'xp', 'prestige'].includes(_nlFeedKind) ? _nlFeedKind : '';
+    const matching = posts.filter((row) =>
+      (!mine || nlOwnSocialPost(row.value)) && (!kind || row.value.kind === kind));
     const pages = Math.max(1, Math.ceil(matching.length / NL_FEED_PAGE_SIZE));
     _nlFeedPage = Math.max(1, Math.min(_nlFeedPage, pages));
     const start = (_nlFeedPage - 1) * NL_FEED_PAGE_SIZE;
     nlPatchTimeline(socialFeed, nlTimelineRows(matching.slice(start, start + NL_FEED_PAGE_SIZE), _nlFeedKnown.social,
       (row) => nlPostHtml(row.key, row.value, people),
-      mine ? 'Du hast noch nichts geteilt. Teile oben deinen ersten Fortschritt.' : 'Hier erscheinen geteilte Fortschritte und Momente aus dem ABZ.'));
+      mine && kind ? 'Du hast in dieser Kategorie noch nichts geteilt.'
+        : mine ? 'Du hast noch nichts geteilt. Teile oben deinen ersten Fortschritt.'
+          : kind ? 'Keine Beiträge in dieser Kategorie.'
+            : 'Hier erscheinen geteilte Fortschritte und Momente aus dem ABZ.'));
     socialFeed.querySelectorAll('[data-face]').forEach((el) => nlFillFace(el, el.getAttribute('data-face'), people));
     document.querySelectorAll('.social-filter').forEach((button) => {
-      const on = button.getAttribute('data-feed') === _nlFeedFilter;
+      const feed = button.getAttribute('data-feed');
+      const selectedKind = button.getAttribute('data-kind');
+      const on = selectedKind ? selectedKind === _nlFeedKind : feed === _nlFeedFilter;
       button.classList.toggle('active', on);
       button.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
@@ -2118,6 +2126,14 @@ function nlSetFeedFilter(filter) {
   const next = filter === 'mine' ? 'mine' : 'all';
   if (_nlFeedFilter === next) return;
   _nlFeedFilter = next;
+  _nlFeedPage = 1;
+  nlRenderTimeline({ news: false });
+}
+
+function nlSetFeedKind(kind) {
+  const next = ['streak', 'xp', 'prestige'].includes(kind) ? kind : 'all';
+  if (_nlFeedKind === next) return;
+  _nlFeedKind = next;
   _nlFeedPage = 1;
   nlRenderTimeline({ news: false });
 }
