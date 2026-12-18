@@ -2041,12 +2041,12 @@ function nlRenderTimeline({ social = true, news = true } = {}) {
             : 'Hier erscheinen geteilte Fortschritte und Momente aus dem ABZ.'));
     socialFeed.querySelectorAll('[data-face]').forEach((el) => nlFillFace(el, el.getAttribute('data-face'), people));
     document.querySelectorAll('.social-filter').forEach((button) => {
-      const feed = button.getAttribute('data-feed');
-      const selectedKind = button.getAttribute('data-kind');
-      const on = selectedKind ? selectedKind === _nlFeedKind : feed === _nlFeedFilter;
+      const on = button.getAttribute('data-feed') === _nlFeedFilter;
       button.classList.toggle('active', on);
       button.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
+    const kindSelect = document.getElementById('socialKindFilter');
+    if (kindSelect && kindSelect.value !== _nlFeedKind) kindSelect.value = _nlFeedKind;
     nlRenderFeedPager(socialFeed, pages);
     nlCountFeedReactions(posts);
   }

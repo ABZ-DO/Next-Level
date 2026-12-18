@@ -38,11 +38,15 @@
         <button type="button" class="social-filter active" data-feed="all" aria-pressed="true" onclick="nlSetFeedFilter('all')">Alle Beiträge</button>
         <button type="button" class="social-filter" data-feed="mine" aria-pressed="false" onclick="nlSetFeedFilter('mine')">Meine</button>
       </div>
-      <div class="social-filters social-kind-filters" role="group" aria-label="Art der geteilten Beiträge">
-        <button type="button" class="social-filter active" data-kind="all" aria-pressed="true" onclick="nlSetFeedKind('all')">Alle Arten</button>
-        <button type="button" class="social-filter" data-kind="streak" aria-pressed="false" onclick="nlSetFeedKind('streak')">Streak</button>
-        <button type="button" class="social-filter" data-kind="xp" aria-pressed="false" onclick="nlSetFeedKind('xp')">Gesamt-XP</button>
-        <button type="button" class="social-filter" data-kind="prestige" aria-pressed="false" onclick="nlSetFeedKind('prestige')">Prestige</button>
+      <div class="social-kind-filter">
+        <label for="socialKindFilter">Anzeigen
+          <select id="socialKindFilter" onchange="nlSetFeedKind(this.value)">
+            <option value="all">Alle Arten</option>
+            <option value="streak">Streak</option>
+            <option value="xp">Gesamt-XP</option>
+            <option value="prestige">Prestige</option>
+          </select>
+        </label>
       </div>
 
       <nav class="social-pager" id="socialFeedPager" aria-label="Community-Seiten" hidden></nav>

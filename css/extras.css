@@ -154,8 +154,9 @@ html.light-mode #tab-social {
 
 /* Ein Feed zum Runterscrollen. Kurze Beiträge stehen untereinander, nicht als Kachelwand. */
 #tab-social .social-filters { display:flex; border-block:1px solid var(--card-border); }
-#tab-social .social-kind-filters { flex-wrap:wrap; border-top:0; }
-#tab-social .social-kind-filters .social-filter { flex:1 1 7rem; }
+#tab-social .social-kind-filter { display:flex; justify-content:flex-end; padding:6px var(--social-pad) 0; }
+#tab-social .social-kind-filter label { display:inline-flex; align-items:center; gap:6px; color:var(--text-muted); font:600 .72rem var(--font-main); }
+#tab-social .social-kind-filter select { height:28px; max-width:11rem; padding:0 6px; border:1px solid var(--card-border); border-radius:8px; background:transparent; color:var(--text-muted); font:600 .74rem var(--font-main); }
 #tab-social .social-filter { position:relative; flex:1; min-height:44px; padding:8px; border:0; background:none; color:var(--text-muted); font:700 .84rem var(--font-main); cursor:pointer; }
 #tab-social .social-filter:hover { background:var(--social-quiet); }
 #tab-social .social-filter:focus-visible { outline-offset:-3px; }
