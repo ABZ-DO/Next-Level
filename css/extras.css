@@ -169,8 +169,14 @@ html.light-mode #tab-social {
 #tab-social .social-page-btn:disabled { opacity:.55; cursor:default; }
 #tab-social .social-page-status { color:var(--text-muted); font:700 .78rem var(--font-main); text-align:center; }
 #tab-social #socialFeed { display:flex; flex-direction:column; gap:8px; padding:12px var(--social-pad) var(--social-pad); }
-#tab-social #socialFeed .feed-post { display:grid; grid-template-columns:auto minmax(0, 1fr); align-items:start; gap:8px; min-width:0; padding:9px; border:1px solid var(--card-border); border-radius:12px; background:var(--social-quiet); }
-#tab-social #socialFeed .social-face { width:32px; height:32px; font-size:.9rem; }
+#tab-social #socialFeed .feed-post { display:grid; grid-template-columns:auto minmax(0, 1fr); align-items:center; gap:12px; min-width:0; padding:10px 12px; border:1px solid var(--card-border); border-radius:12px; background:var(--social-quiet); }
+#tab-social #socialFeed .social-face:not(.social-face-initial) { width:108px; height:128px; border:0; border-radius:0; background:none; box-shadow:none; overflow:visible; }
+#tab-social #socialFeed .social-face:not(.social-face-initial) svg { width:100%; height:100%; display:block; object-fit:contain; transform-origin:50% 88%; animation:social-wave 2.6s ease-in-out infinite; }
+#tab-social #socialFeed .social-face svg > rect { display:none; }
+@keyframes social-wave {
+  0%, 100% { transform:rotate(-5deg); }
+  50% { transform:rotate(6deg); }
+}
 #tab-social .feed-post.fresh { animation:social-new-post 1s ease-out; }
 @keyframes social-new-post { from { background:var(--social-accent-bg); } }
 #tab-social .feed-body { display:flex; flex-direction:column; min-width:0; min-height:100%; }
@@ -247,6 +253,7 @@ html.light-mode #tab-social {
   #tab-social { --social-pad:12px; }
   #tab-social .social-composer { gap:9px; }
   #tab-social .social-face { width:36px; height:36px; }
+  #tab-social #socialFeed .social-face:not(.social-face-initial) { width:88px; height:104px; }
   #tab-social .social-page-label { display:none; }
   #tab-social .social-page-btn { min-width:44px; min-height:44px; font-size:1rem; }
   #tab-social .social-share-row { margin-inline-start:-45px; }
@@ -256,7 +263,7 @@ html.light-mode #tab-social {
   #tab-social .react-pick { width:38px; height:38px; }
 }
 @media (prefers-reduced-motion:reduce) {
-  #tab-social .feed-post.fresh { animation:none; }
+  #tab-social .feed-post.fresh, #tab-social #socialFeed .social-face svg { animation:none; }
 }
 
 /* Boost */
