@@ -3,11 +3,6 @@
   <div class="tile-title"><span class="icon">📊</span> Live-Bestenliste
     <button type="button" class="gear-btn challenge-gear" id="lbGear" onclick="nlAdminJump('users')" hidden aria-label="Benutzer verwalten" title="Benutzer verwalten">⚙️</button>
   </div>
-  <div class="lb-view-options lb-ranking-tabs" id="lbRankingTabs" role="tablist" aria-label="Bestenlisten" hidden>
-    <button type="button" class="lb-view-btn" id="lbPlayersTab" role="tab" aria-selected="true" aria-controls="lbPlayersPanel">Spieler-Ranking</button>
-    <button type="button" class="lb-view-btn" id="lbBootcampTab" role="tab" aria-selected="false" aria-controls="lbBootcampPanel" tabindex="-1">🏕️ Bootcamp</button>
-  </div>
-  <section id="lbPlayersPanel" role="tabpanel" aria-labelledby="lbPlayersTab">
   <section id="lbConsent" class="lb-consent" aria-labelledby="lbConsentTitle">
     <span class="lb-consent-icon" aria-hidden="true">🏆</span>
     <div>
@@ -15,6 +10,7 @@
       <h2 id="lbConsentTitle">Auf die Bestenliste?</h2>
       <p>In der Bestenliste werden deine Fortschritte mit denen der anderen Teilnehmer*innen geranked. Du kannst die Teilnahme an der Bestenliste jederzeit widerrufen, siehst dann aber auch nicht den Fortschritt der anderen Spieler*innen.</p>
       <button type="button" class="btn btn-gold" id="lbAcceptBtn" onclick="acceptLeaderboard()">Zustimmen &amp; weiter zur Bestenliste</button>
+      <button type="button" class="btn btn-ghost" id="lbBootcampGateBtn" onclick="filterLeaderboardLive('__bootcamp__')" hidden>Zum Bootcamp-Ranking</button>
       <p class="lb-consent-error" id="lbAcceptError" role="alert" hidden>Die Änderung konnte nicht gespeichert werden. Bitte versuch es erneut.</p>
     </div>
   </section>
@@ -24,6 +20,7 @@
       <button type="button" class="lb-view-btn" data-lb-mode="people" aria-pressed="true" onclick="filterLeaderboardLive('all')">Live</button>
       <button type="button" class="lb-view-btn" data-lb-mode="modules" id="lbModulRankingBtn" aria-pressed="false" onclick="showModuleStatsLive()">Modul-Ranking</button>
       <button type="button" class="lb-view-btn" data-lb-mode="eternity" id="lbEwigkeitsBtn" aria-pressed="false" onclick="showEwigkeitsRankingLive()">Ewigkeits-Ranking</button>
+      <button type="button" class="lb-view-btn" data-lb-mode="bootcamp" id="lbBootcampBtn" aria-pressed="false" onclick="filterLeaderboardLive('__bootcamp__')" hidden>Bootcamp</button>
     </div>
     <button type="button" class="lb-participation-switch" id="lbParticipationSwitch" role="switch" aria-checked="true" aria-haspopup="dialog" aria-controls="lbLeaveDialog" onclick="confirmLeaderboardLeave()">
       <span>Bestenlisten-Teilnahme</span><span class="lb-switch-track" aria-hidden="true"></span>
@@ -51,35 +48,34 @@
   <div id="lbTableWrap"></div>
   <nav id="lbPageBottom" class="lb-pages" aria-label="Bestenliste – Seiten unten"></nav>
   </div>
-  </section>
-  <section id="lbBootcampPanel" role="tabpanel" aria-labelledby="lbBootcampTab" hidden>
-    <div class="lb-view-intro">
-      <div><h2>Bootcamp-Bestenliste</h2><p>Die schnellsten Teams zuerst.</p></div>
-    </div>
-    <p id="lbBootcampGate" class="lb-empty" hidden>🔒 Das Ranking wird mit dem ABZeichen „Bootcamp-Überlebende/r“ freigeschaltet.</p>
-    <div id="lbBootcampResults" hidden>
-      <div class="lb-tools">
-        <input id="lbBootcampSearch" class="field-input" type="search" placeholder="Team suchen" aria-label="Team suchen" maxlength="80">
-        <span id="lbBootcampStatus" class="lb-empty" role="status"></span>
-        <button id="lbBootcampRetry" type="button" class="btn btn-ghost btn-sm" hidden>Erneut laden</button>
+  <section id="lbBootcamp" class="lb-bootcamp" aria-labelledby="lbBootcampTitle" hidden>
+    <header class="lb-bootcamp-head">
+      <div>
+        <p class="lb-kicker">Teamwertung</p>
+        <h2 id="lbBootcampTitle">🏕️ Bootcamp-Ranking</h2>
+        <p>Die schnellsten Teams zuerst. Findet eure Zeit und seht, wie viele Tipps ihr gebraucht habt.</p>
       </div>
-      <div id="lbBootcampTable"></div>
-      <nav id="lbBootcampPages" class="lb-pages" aria-label="Bootcamp-Bestenliste – Seiten"></nav>
-      <details id="lbBootcampAdmin" class="lb-profile-admin" hidden>
-        <summary>Bootcamp-Ergebnisse verwalten</summary>
-        <form id="lbBootcampForm">
-          <label>Teamname<input name="team" class="field-input" type="text" maxlength="80" required></label>
-          <label>Zeit (MM:SS oder H:MM:SS)<input name="time" class="field-input" type="text" placeholder="12:34" maxlength="8" required></label>
-          <label>Datum<input name="date" class="field-input" type="date" min="1000-01-01" max="9999-12-31" required></label>
-          <label>Anzahl Tipps<input name="tips" class="field-input" type="number" min="0" max="99999" step="1" value="0" required></label>
-          <div class="lb-bootcamp-actions">
-            <button type="submit" class="btn btn-gold btn-sm" id="lbBootcampSave">Ergebnis hinzufügen</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="lbBootcampCancel" hidden>Bearbeitung abbrechen</button>
-          </div>
-          <p id="lbBootcampAdminStatus" role="status"></p>
-        </form>
-      </details>
+      <button type="button" class="btn btn-ghost btn-sm" id="lbBootcampAdd" data-bootcamp-action="add" hidden>Team eintragen</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="lbBootcampBack" onclick="filterLeaderboardLive('all')" hidden>Zurück zur Bestenliste</button>
+    </header>
+    <div class="lb-tools">
+      <input class="field-input" id="lbBootcampSearch" type="search" placeholder="Team suchen" aria-label="Team suchen" />
+      <button type="button" class="btn btn-ghost btn-sm" id="lbBootcampReload" data-bootcamp-action="reload" hidden>Erneut laden</button>
     </div>
+    <p id="lbBootcampStatus" class="lb-empty" role="status"></p>
+    <div id="lbBootcampRows" class="lb-bootcamp-rows"></div>
+    <form id="lbBootcampForm" class="lb-bootcamp-form" hidden>
+      <h3 id="lbBootcampFormTitle">Team eintragen</h3>
+      <label>Teamname <input class="field-input" name="teamName" maxlength="80" required /></label>
+      <label>Zeit <input class="field-input" name="duration" placeholder="z. B. 12:34 oder 1:02:30" maxlength="8" required /></label>
+      <label>Datum <input class="field-input" name="date" type="date" required min="1900-01-01" max="9999-12-31" /></label>
+      <label>Anzahl Tipps <input class="field-input" type="number" name="tips" min="0" max="99999" step="1" value="0" required /></label>
+      <p class="lb-bootcamp-error" id="lbBootcampError" role="alert"></p>
+      <div class="lb-bootcamp-actions">
+        <button type="submit" class="btn btn-gold btn-sm" id="lbBootcampSave">Speichern</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-bootcamp-action="cancel">Abbrechen</button>
+      </div>
+    </form>
   </section>
 </div>
 <dialog id="lbLeaveDialog" class="lb-profile lb-leave-dialog" aria-labelledby="lbLeaveTitle">

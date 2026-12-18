@@ -332,7 +332,7 @@
             if (!item || typeof item !== 'object') return null;
             const id = clip(item.id, 40);
             if (!/^[A-Za-z0-9_-]{0,40}$/.test(id)) return null;
-            return { id, emoji: safeEmoji(item.emoji) || '⭐', name: clip(item.name, 80) };
+            return { id, emoji: safeEmoji(item.emoji) || '⭐', name: clip(item.name, 80), ...(item.secret === true ? { secret: true } : {}) };
           })
           .filter(Boolean);
         return;
@@ -455,11 +455,6 @@
     }
     return '';
   }
-
-  function isAdminCode(raw) {
-    const digest = sha256(String(raw ?? ''));
-    return eqHash(digest, ADMIN_HASH) || eqHash(digest, SUPER_HASH);
-  }
   /** Nach dem Neuladen: Adminmodus aus dem Sitzungsmerker wiederherstellen. */
   function restoreAdmin() {
     let token = '';
@@ -552,7 +547,6 @@
     sanitizeAvatar,
     validateImport,
     tryAdminCode,
-    isAdminCode,
     restoreAdmin,
     lockAdmin,
     adminProof,

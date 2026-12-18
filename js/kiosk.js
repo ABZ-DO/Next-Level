@@ -27,6 +27,8 @@ const kioskPendingGrants = new Set();
 const accountSaveKey = (name) => 'nlAccountSave:' + encodeURIComponent(name);
 let kioskBrowserDraftName = '';
 let kioskBrowserDraftBase;
+const kioskStandardTryOns = new Map();
+const KIOSK_AVATAR_META = new Set(['schemaVersion', 'assetVersion', 'style', 'styleVersion', 'seed', 'version', 'updatedAt']);
 
 function kioskInBrowser() {
   return typeof nlUsesDirectFirebase === 'function' && nlUsesDirectFirebase();
@@ -37,9 +39,9 @@ function kioskShopAccount() {
   if (!state.name || kioskNeedsPin || kioskSigningOut || signedOutAccount()?.name === state.name) return null;
   return {
     name: state.name,
-    avatar: kioskBrowserAvatar(state.avatar),
+    avatar: normalizeKioskAvatar(state.avatar),
     kohle: kioskSpent(state.kohle),
-    ownedIds: [...new Set([...(state.ownedCosmetics || []), ...(state.kioskPurchasedIds || [])])],
+    ownedIds: state.ownedCosmetics || [],
     catalog: kioskBrowserCatalog()
   };
 }
@@ -79,7 +81,6 @@ function cloneAvatar(avatar) {
 }
 
 const AVATAR_GENDERS = new Set(['male', 'female', 'divers']);
-const KIOSK_AVATAR_META = new Set(['schemaVersion', 'assetVersion', 'style', 'styleVersion', 'seed', 'version', 'updatedAt']);
 const KIOSK_HISTORY_ACHIEVEMENTS = ['buy_1', 'buy_5', 'buy_10', 'spend_100', 'spend_1k', 'spend_10k'];
 // Older API versions did not distinguish starter gifts from purchases. These items
 // could have been gifts; a newer snapshot or a confirmed purchase can disambiguate.
@@ -131,6 +132,18 @@ function restoreKioskAchievements(account) {
   return changed;
 }
 
+function recordAvatarCreation(gender) {
+  state.avatarCreated = true;
+  if (AVATAR_GENDERS.has(gender)) state.avatarGender = gender;
+  return [];
+}
+
+function kioskAvatarAchievements() {
+  if (!state.x?.kioskStandardAvatarSaved || typeof checkAchievements !== 'function' ||
+      state.unlockedAchievements?.some((entry) => entry.id === 'avatar_anlegen')) return [];
+  return checkAchievements({ ids: ['avatar_anlegen'] });
+}
+
 function applyKioskAccount(data, { acceptSavedAvatar = false, syncProgress = false, freshLogin = false, purchase } = {}) {
   const previous = kioskName === (state.name || '') ? kioskAccount : null;
   const catalog = data.catalog || previous?.catalog;
@@ -139,7 +152,7 @@ function applyKioskAccount(data, { acceptSavedAvatar = false, syncProgress = fal
     ? previous.accountVersion > data.accountVersion
     : previous?.serverTime > data.serverTime;
   const latest = stale ? previous : data;
-  const edits = previous && kioskDraft && !acceptSavedAvatar
+  const edits = previous && kioskDraft && (!acceptSavedAvatar || stale)
     ? Object.entries(kioskDraft).filter(([slot, value]) => previous.avatar?.[slot] !== value)
     : [];
   const avatar = cloneAvatar(latest.avatar);
@@ -148,8 +161,9 @@ function applyKioskAccount(data, { acceptSavedAvatar = false, syncProgress = fal
   const advanced = Number(latest.prestige) > (state.prestige || 0);
   const missingProgress = !(state.totalXP || state.xp || state.prestige) && latest.xp > 0;
   const syncXp = newRevision || advanced || (syncProgress && (freshLogin || missingProgress));
-  let changed = !previous || syncXp || state.kohle !== latest.kohle ||
-    state.kioskUnlocked !== unlocked || JSON.stringify(state.avatar) !== JSON.stringify(avatar);
+  const avatarChanged = JSON.stringify(state.avatar) !== JSON.stringify(avatar);
+  let changed = !previous || syncXp || state.kohle !== latest.kohle || state.kioskUnlocked !== unlocked || avatarChanged;
+  if (!previous || (acceptSavedAvatar && !stale)) kioskStandardTryOns.clear();
   kioskAccount = { ...latest, catalog };
   kioskName = state.name || '';
   kioskDraft = Object.assign(cloneAvatar(avatar), Object.fromEntries(edits));
@@ -187,6 +201,10 @@ function applyKioskAccount(data, { acceptSavedAvatar = false, syncProgress = fal
     changed = true;
   }
   const activity = state.x ||= {};
+  if (latest.avatarStandardSaved === true && !activity.kioskStandardAvatarSaved) {
+    activity.kioskStandardAvatarSaved = true;
+    changed = true;
+  }
   const activityXp = latest.accountActivityXP || 0;
   const activityKohle = latest.accountActivityKohle || 0;
   const deltaXp = Math.max(0, activityXp - (activity.accountActivityXP || 0));
@@ -210,10 +228,10 @@ function applyKioskAccount(data, { acceptSavedAvatar = false, syncProgress = fal
   }
   const historyChanged = mergeKioskHistory(latest, purchase);
   const restoredAchievements = restoreKioskAchievements(latest);
-  let historyAchievements = [];
+  const historyAchievements = kioskAvatarAchievements();
   if ((historyChanged || (!previous && (state.ownedCosmetics.length || state.totalKohleSpent))) &&
       typeof checkAchievements === 'function') {
-    historyAchievements = checkAchievements({ ids: KIOSK_HISTORY_ACHIEVEMENTS });
+    historyAchievements.push(...checkAchievements({ ids: KIOSK_HISTORY_ACHIEVEMENTS }));
   }
   if (Number.isSafeInteger(latest.lbToggles) && latest.lbToggles >= 10 && typeof checkAchievements === 'function') {
     historyAchievements.push(...checkAchievements({ ids: ['undercover'] }));
@@ -226,6 +244,7 @@ function applyKioskAccount(data, { acceptSavedAvatar = false, syncProgress = fal
     if (modal) modal.classList.remove('hidden');
   }
   renderSettingsAvatarCorner();
+  if (avatarChanged && typeof syncOwnLeaderboardAvatar === 'function') syncOwnLeaderboardAvatar();
   if (catalog !== previous?.catalog) scheduleKioskAvailability(catalog);
   if (changed && typeof render === 'function') render();
   if (consentChanged && typeof initLiveLeaderboard === 'function') initLiveLeaderboard();
@@ -253,26 +272,22 @@ async function openAccountSession(pin, nameOverride, reauthenticate = false, sta
   }
   if (typeof nlUsesDirectFirebase === 'function' && nlUsesDirectFirebase()) {
     let profile;
-    if (nameOverride || reauthenticate) {
+    if (nameOverride || (reauthenticate && (signedOut?.pinSet || state.x?.browserPinAccount))) {
       try {
         profile = await nlReadDirectPinProfile(name, pin);
       } catch (error) {
-        if (error.code === 'NO_ACCOUNT' && !nameOverride && !signedOut?.pinSet) {
-          // Lokaler Spielstand ohne registrierten PIN.
-        } else if (['PIN_WRONG', 'PIN_REQUIRED', 'PIN_FORMAT'].includes(error.code)) {
+        if (['PIN_WRONG', 'PIN_REQUIRED', 'PIN_FORMAT'].includes(error.code)) {
           kioskNeedsPin = true;
           showPinMessage(error.code);
           return 'pin';
-        } else {
-          return error.code === 'NO_LEGACY_PIN' ? 'no-pin' : 'offline';
         }
+        return error.code === 'NO_LEGACY_PIN' ? 'no-pin' : 'offline';
       }
       if (kioskSigningOut || (nameOverride && typeof _obName !== 'undefined' && _obName !== name)) return 'offline';
     }
     if (state.name !== name) {
       const saved = localStorage.getItem(accountSaveKey(name));
-      const restored = saved && loadState(saved, { countOpen: false }) && state.name === name;
-      if (restored) {
+      if (saved && loadState(saved, { countOpen: false }) && state.name === name) {
         applyTheme(state.theme);
         applyFontCombo(state.fontCombo, false);
         applyPrestigeTheme(state.prestige);
@@ -282,9 +297,9 @@ async function openAccountSession(pin, nameOverride, reauthenticate = false, sta
         if (AVATAR_GENDERS.has(profile.gender)) state.gender = profile.gender;
         state.avatarGender = AVATAR_GENDERS.has(profile.avatarGender) ? profile.avatarGender : state.gender;
         state.avatar = { ...defaultAvatar(), ...profile.avatar };
-        ['xp', 'totalXP', 'kohle', 'prestige'].forEach((key) => {
-          if (Number.isFinite(profile[key])) state[key] = Math.max(0, Math.min(5_000_000, Math.trunc(profile[key])));
-        });
+        for (const key of ['xp', 'totalXP', 'kohle', 'prestige']) {
+          if (Number.isFinite(profile[key])) state[key] = Math.max(0, Math.min(key === 'prestige' ? PRESTIGE_CONFIG.length - 1 : 5_000_000, Math.trunc(profile[key])));
+        }
         if (profile.owned) state.ownedCosmetics = Object.keys(profile.owned);
         if (profile.kioskUnlockedAt) state.kioskUnlocked = true;
         state.introCompleted = true;
@@ -500,7 +515,7 @@ async function suggestAccountName(name) {
 }
 
 async function setAccountPin(pin, oldPin) {
-  if (kioskInBrowser()) return nlSetDirectAccountPin(state.name, pin, oldPin);
+  if (kioskInBrowser()) return nlSetDirectAccountPin(state.name, pin, oldPin || '');
   return kioskApi('/api/me/pin', 'POST', { pin, oldPin: oldPin || '' });
 }
 
@@ -585,8 +600,7 @@ async function submitAccountPin() {
   if (result === 'ok') {
     const gate = document.getElementById('pinGate');
     if (gate) gate.classList.add('hidden');
-  } else if (result === 'no-pin') showToast('Wechsle den Nickname und lege für dieses Konto einen PIN fest.');
-  else if (result === 'offline') showToast('Dein Konto ist gerade nicht erreichbar.');
+  }
 }
 
 async function renameAccountSession(oldName, nextName) {
@@ -674,7 +688,11 @@ function resetDisplayedAvatar() {
 
 function renderSettingsAvatarCorner() {
   const pic = document.getElementById('settingsProfilePic');
-  if (pic && typeof renderAvatar === 'function') renderAvatar(pic, state.avatar || defaultAvatar());
+  if (pic && typeof renderAvatar === 'function') renderAvatar(pic, normalizeSavedKioskAvatar(state.avatar));
+}
+
+function normalizeSavedKioskAvatar(avatar) {
+  return typeof normalizeKioskAvatar === 'function' ? normalizeKioskAvatar(avatar) : avatar || defaultAvatar();
 }
 
 function paintBasicHair(group, selected) {
@@ -706,59 +724,48 @@ function showProfileFace(el, entry) {
   if (!el) return;
   const avatar = entry && entry.avatar;
   if (avatar && (avatar.style === 'avataaars' || avatar.schemaVersion === 2 || avatar.schemaVersion === 1)) {
-    renderAvatar(el, avatar);
+    renderAvatar(el, normalizeSavedKioskAvatar(avatar));
     return;
   }
-  if (entry === state && state.avatar && state.name === kioskName) {
-    renderAvatar(el, state.avatar);
+  if (entry === state && state.avatar && (kioskInBrowser() || state.name === kioskName)) {
+    renderAvatar(el, normalizeSavedKioskAvatar(state.avatar));
     return;
   }
   delete el.dataset.frame;
   if (window.NLSecurity) NLSecurity.fillPic(el, entry && entry.profilePic);
 }
 
-function kioskItem(id) {
-  return kioskShopAccount()?.catalog?.items.find((entry) => entry.id === id) || null;
+function kioskItem(id, account = kioskShopAccount()) {
+  return account?.catalog?.items.find((entry) => entry.id === id) || null;
 }
 
 function kioskOwns(id, account = kioskShopAccount()) {
   if (!account) return false;
   if (account.coreIds?.includes(id) || account.ownedIds?.includes(id)) return true;
   // Wie der Server: Teile mit Grundpreis 0 gehören jedem. Sonst ließe sich eine kostenlose Frisur nie speichern.
-  const item = account.catalog?.items.find((entry) => entry.id === id);
-  return !!(item && (Number(item.basePrice) === 0 || (kioskInBrowser() && account.avatar[item.slot] === id)));
-}
-
-function draftDirty() {
-  const account = kioskShopAccount();
-  return !!(account && kioskDraft && kioskChangedParts(account.avatar, kioskDraft).length);
-}
-
-function draftUnowned() {
-  const account = kioskShopAccount();
-  if (!kioskDraft || !account) return [];
-  return kioskChangedParts(account.avatar, kioskDraft).filter((slot) => {
-    const item = account.catalog?.items.find((entry) => entry.id === kioskDraft[slot] && entry.slot === slot);
-    return !item || !kioskOwns(item.id, account);
-  });
+  const item = kioskItem(id, account);
+  return !!(item && (item.isCore || Number(item.basePrice) === 0 || (kioskInBrowser() && account.avatar[item.slot] === id)));
 }
 
 function kioskChangedParts(before, after) {
   return Object.keys(defaultAvatar()).filter((slot) => !KIOSK_AVATAR_META.has(slot) && before?.[slot] !== after?.[slot]);
 }
 
-function kioskSavedStandardPart(account, avatar) {
-  if (!avatar) return false;
-  const newMotif = avatar.clothesGraphic && avatar.clothesGraphic !== 'graphic-none' &&
-    avatar.clothesGraphic !== account.avatar?.clothesGraphic;
-  return kioskChangedParts(account.avatar, avatar).some((slot) => {
-    // Ein gekauftes Motiv benutzt das Basisshirt automatisch, ohne dass es ausgewählt wurde.
-    if (newMotif && ((slot === 'clothes' && avatar.clothes === 'top-tee') ||
-        (slot === 'costume' && avatar.costume === 'costume-none'))) return false;
-    return account.catalog?.items.some(
-      (item) => item.slot === slot && item.id === avatar[slot] && item.isCore && item.basePrice === 0
-    );
+function draftDirty(account = kioskShopAccount()) {
+  return !!(account && kioskDraft && kioskChangedParts(account.avatar, kioskDraft).length);
+}
+
+function draftUnowned(account = kioskShopAccount()) {
+  if (!account || !kioskDraft) return [];
+  return kioskChangedParts(account.avatar, kioskDraft).filter((slot) => {
+    const item = kioskItem(kioskDraft[slot], account);
+    return item?.slot !== slot || !kioskOwns(item.id, account);
   });
+}
+
+function kioskChangedStandardPart(account, avatar) {
+  return kioskChangedParts(account.avatar, avatar).map((slot) => kioskItem(avatar[slot], account))
+    .find((item) => item?.isCore && item.basePrice === 0 && kioskStandardTryOns.get(item.slot) === item.id);
 }
 
 function renderKiosk() {
@@ -767,7 +774,7 @@ function renderKiosk() {
   const account = kioskShopAccount();
   const wallet = document.getElementById('kioskKohle');
   if (wallet) wallet.textContent = (account?.kohle ?? state.kohle ?? 0).toLocaleString('de-DE');
-  if (account && kioskBuyOffer) renderKioskBuyPrice(account, kioskBuyOffer);
+  if (account && kioskBuyOffer) paintKioskBuyPrice(account, kioskBuyOffer);
   updateKioskGear();
   const signedOut = document.getElementById('kioskSignedOut');
   const lock = document.getElementById('kioskLock');
@@ -793,6 +800,7 @@ function renderKiosk() {
   if (direct) {
     if (kioskBrowserDraftName !== account.name || kioskBrowserDraftBase !== state.avatar || !kioskDraft) {
       kioskDraft = cloneAvatar(account.avatar);
+      kioskStandardTryOns.clear();
       kioskBrowserDraftName = account.name;
       kioskBrowserDraftBase = state.avatar;
     }
@@ -831,16 +839,17 @@ function renderKioskDraft(animateSlot) {
   }
   const pending = document.getElementById('kioskPending');
   const unavailable = draftUnowned();
-  const missing = unavailable.map((slot) => kioskItem(kioskDraft[slot])).filter(Boolean);
-  const missingKey = JSON.stringify(missing.map(({ id, name, price }) => [id, name, price]));
+  const missing = unavailable.map((slot) => kioskItem(kioskDraft[slot])).filter((entry) => entry?.isVisible && entry.price > 0);
+  const missingKey = JSON.stringify([unavailable.length, missing.map(({ id, name, price }) => [id, name, price])]);
   if (pending && pending._items !== missingKey) {
     pending._items = missingKey;
     // Was in der Anprobe steckt und noch nicht gekauft ist, lässt sich direkt hier kaufen.
     pending.textContent = '';
-    if (missing.length) {
+    if (unavailable.length) {
       const lead = document.createElement('div');
       lead.className = 'kiosk-pending-lead';
-      lead.textContent = 'Zum Speichern fehlt noch der Kauf:';
+      lead.textContent = missing.length === unavailable.length ? 'Zum Speichern fehlt noch der Kauf:'
+        : 'Nicht alle Teile deiner Anprobe sind verfügbar. Wähle andere Teile oder setze die Anprobe zurück.';
       pending.appendChild(lead);
       missing.forEach((entry) => {
         const row = document.createElement('div');
@@ -897,7 +906,7 @@ function renderKioskFilters() {
     button.addEventListener('click', () => {
       if (kioskCategory === category.id) return;
       kioskCategory = category.id;
-      kioskSlot = '';
+      kioskSlot = category.groups[0]?.slot || '';
       kioskPage = 1;
       renderKiosk();
       filters.querySelector('.active')?.focus({ preventScroll: true });
@@ -908,7 +917,7 @@ function renderKioskFilters() {
   subs.textContent = '';
   subs.hidden = current.groups.length < 2;
   if (subs.hidden) return;
-  [{ slot: '', label: 'Alle' }, ...current.groups].forEach((group) => {
+  current.groups.forEach((group) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'kiosk-filter' + (kioskSlot === group.slot ? ' active' : '');
@@ -954,14 +963,13 @@ function setKioskBudgetOnly(checked) {
 }
 
 /**
- * Motive werden auf dem Basisshirt angezeigt, wenn der aktuelle Schnitt sie
- * nicht zeigen kann. Die Anprobe legt keine weiteren Kaufartikel in den Look.
+ * Motive kann auch das kostenlose Basisshirt tragen. Der Renderer sorgt bei weißen
+ * Shirts für Kontrast, ohne einen zusätzlichen Schnitt oder Farbton zu kaufen.
  */
 function kioskLookWith(entry, base) {
   const look = { ...(base || kioskDraft), [entry.slot]: entry.id };
-  if (entry.slot === 'clothesGraphic' && entry.id !== 'graphic-none') {
-    if (look.clothes !== 'clothes-graphic') look.clothes = 'top-tee';
-    if (renderSpec(look.costume)?.clothesVariant) look.costume = 'costume-none';
+  if (entry.slot === 'clothesGraphic' && entry.id !== 'graphic-none' && look.clothes !== 'clothes-graphic') {
+    look.clothes = 'top-tee';
   }
   return look;
 }
@@ -979,6 +987,8 @@ function tryKioskItem(entry) {
   const previous = kioskDraft;
   const next = kioskLookWith(entry);
   if (Object.keys(next).every((slot) => previous[slot] === next[slot])) return;
+  // Only an explicit selection qualifies, not a free part applied as a side effect of a paid item.
+  if (previous[entry.slot] !== entry.id) kioskStandardTryOns.set(entry.slot, entry.id);
   kioskDraft = next;
   renderKioskDraft(entry.slot);
   refreshKioskTryCards(previous);
@@ -995,7 +1005,7 @@ function refreshKioskTryCards(previous) {
   grid._draft = kioskDraft;
   grid.querySelectorAll('[data-cosmetic-id]').forEach((card) => {
     const id = card.dataset.cosmeticId;
-    const selected = kioskDraft?.[card.dataset.slot] === id;
+    const selected = kioskDraft[card.dataset.slot] === id;
     if (selected !== card.classList.contains('equipped')) {
       paintKioskTryButton(card, card.querySelector('.kiosk-try-btn'), selected);
     }
@@ -1035,13 +1045,11 @@ function renderKioskPages(total, count) {
 }
 
 function kioskMatchingItems(account) {
-  const direct = kioskInBrowser();
   return account.catalog.items.filter((entry) => {
     if (kioskCategory !== 'all' && entry.category !== kioskCategory) return false;
     if (kioskSlot && entry.slot !== kioskSlot) return false;
-    const owned = (kioskOwnedOnly || kioskBudgetOnly) && kioskOwns(entry.id, account);
-    if (direct && !entry.isVisible && !(kioskOwnedOnly && owned)) return false;
-    if (entry.season && !entry.isVisible && !kioskOwnedOnly) return false;
+    const owned = (kioskOwnedOnly || kioskBudgetOnly || entry.isVisible === false) && kioskOwns(entry.id, account);
+    if (entry.isVisible === false && !(kioskOwnedOnly && owned)) return false;
     if (kioskOwnedOnly && !owned) return false;
     if (kioskOffersOnly && !(entry.percent > 0)) return false;
     if (kioskBudgetOnly && !owned && !(entry.price <= account.kohle)) return false;
@@ -1054,7 +1062,7 @@ function renderKioskCards() {
   const account = kioskShopAccount();
   if (!grid || !account?.catalog) return;
   const matching = kioskMatchingItems(account);
-  // Show the entire skin palette together, including the paid fantasy colors.
+  // Keep the 10 natural tones and 6 fantasy colors on the same Haut shelf.
   const pageSize = kioskCategory === 'skin' ? Math.max(KIOSK_PAGE_SIZE, matching.length) : KIOSK_PAGE_SIZE;
   const pages = Math.max(1, Math.ceil(matching.length / pageSize));
   kioskPage = Math.max(1, Math.min(kioskPage, pages));
@@ -1067,19 +1075,23 @@ function renderKioskCards() {
   // Mixed categories show thumbnails on the saved look so one try-on never redraws a whole page.
   const thumbnailBase = !kioskSlot ? account.avatar : null;
   // Leaving the same cards in place keeps pointer and keyboard focus through account updates.
-  const key = JSON.stringify([kioskCategory, kioskSlot, kioskOffersOnly, kioskOwnedOnly, kioskBudgetOnly, thumbnailBase, cards.some((entry) => entry.slot === 'title') ? [state.name, state.gender] : null,
+  const key = JSON.stringify([kioskCategory, kioskSlot, kioskOffersOnly, kioskOwnedOnly, kioskBudgetOnly, thumbnailBase,
+    cards.some((entry) => entry.slot === 'title') ? [state.name, state.gender] : null,
     cards.map((entry) => [entry, kioskOwns(entry.id, account)])]);
   if (key === grid._catalog) {
     refreshKioskTryCards(grid._draft);
     return;
   }
-  const content = document.createDocumentFragment();
+  grid._catalog = key;
+  grid._draft = kioskDraft;
+  grid.textContent = '';
   if (!cards.length) {
     const empty = document.createElement('p');
     empty.className = 'kiosk-stage-note';
     empty.textContent = kioskBudgetOnly ? 'Keine passenden Teile in deinem Budget.' : kioskOffersOnly ? 'Keine passenden Angebote.'
       : kioskOwnedOnly ? 'Keine passenden Teile in deinem Besitz.' : 'Keine Teile in dieser Auswahl.';
-    content.appendChild(empty);
+    grid.appendChild(empty);
+    return;
   }
   cards.forEach((entry) => {
       const card = document.createElement('article');
@@ -1161,66 +1173,57 @@ function renderKioskCards() {
       }
       if (until) card.appendChild(until);
       card.appendChild(actions);
-      content.appendChild(card);
+      grid.appendChild(card);
     });
-  grid.replaceChildren(content);
-  grid._catalog = key;
-  grid._draft = kioskDraft;
 }
 
 function resetKioskDraft() {
   const account = kioskShopAccount();
   if (!account || kioskBusy || !draftDirty()) return;
   const previous = kioskDraft;
-  kioskDraft = { ...defaultAvatar(), ...account.avatar };
+  kioskDraft = cloneAvatar(account.avatar);
+  kioskStandardTryOns.clear();
   renderKioskDraft();
   refreshKioskTryCards(previous);
 }
 
 async function saveKioskAvatar() {
   const account = kioskShopAccount();
-  if (kioskBusy || !account || !isKioskUnlocked() || !draftDirty() || draftUnowned().length) return;
+  if (kioskBusy || !account || !isKioskUnlocked() || !draftDirty(account) || draftUnowned(account).length) return;
   const direct = kioskInBrowser();
   const name = state.name;
-  const draft = cloneAvatar(kioskDraft);
+  const avatar = cloneAvatar(kioskDraft);
+  const standardPart = kioskChangedStandardPart(account, avatar);
+  const titleBefore = account.avatar?.title || '';
   kioskBusy = true;
   try {
     renderKiosk();
-    const titleBefore = account.avatar?.title || '';
-    let avatar;
-    let standardPartSaved;
     if (direct) {
-      avatar = draft;
-      standardPartSaved = kioskSavedStandardPart(account, avatar);
-      persistBrowserKiosk(standardPartSaved
-        ? { avatar, x: { ...state.x, kioskStandardAvatarSaved: true } }
-        : { avatar });
-    } else {
-      const data = await kioskApi('/api/me/avatar', 'PUT', {
-        expectedVersion: account.avatarVersion,
-        avatar: draft
-      });
-      if (name !== state.name || name !== kioskName) return;
-      avatar = data.avatar;
-      if (!avatar) throw new Error('API_RESPONSE');
-      standardPartSaved = kioskSavedStandardPart(account, avatar);
-      applyKioskAccount(data, { acceptSavedAvatar: true });
-    }
-    if (typeof renderHeaderAvatar === 'function') renderHeaderAvatar();
-    renderSettingsAvatarCorner();
-    if (typeof renderLiveLeaderboard === 'function') renderLiveLeaderboard();
-    if (typeof nlAfterAvatarSave === 'function') nlAfterAvatarSave(titleBefore, state.avatar?.title || '');
-    let unlocked = [];
-    if (standardPartSaved) {
-      (state.x ||= {}).kioskStandardAvatarSaved = true;
-      if (typeof checkAchievements === 'function') unlocked = checkAchievements({ ids: ['avatar_anlegen'] });
+      persistBrowserKiosk(standardPart ? { avatar, x: { ...state.x, kioskStandardAvatarSaved: true } } : { avatar });
+      kioskStandardTryOns.clear();
+      renderSettingsAvatarCorner();
+      if (typeof syncOwnLeaderboardAvatar === 'function') syncOwnLeaderboardAvatar();
+      const unlocked = kioskAvatarAchievements();
       if (unlocked.length) {
         try { saveState({ syncKiosk: false }); }
-        catch { /* The avatar and eligibility were already stored in the browser or confirmed by the API. */ }
+        catch { /* The saved avatar and eligibility are already persisted. */ }
         if (typeof scheduleModals === 'function') scheduleModals([], unlocked);
       }
+      if (typeof render === 'function') render();
+    } else {
+      const saved = kioskApi('/api/me/avatar', 'PUT', {
+        expectedVersion: account.avatarVersion,
+        avatar,
+        ...(standardPart && { standardPart: standardPart.id })
+      });
+      const pending = saved.catch(() => {}).finally(() => kioskPendingGrants.delete(pending));
+      kioskPendingGrants.add(pending);
+      const data = await saved;
+      if (name !== state.name || name !== kioskName) return;
+      if (!data.avatar) throw Object.assign(new Error('API_RESPONSE'), { code: 'API_RESPONSE' });
+      applyKioskAccount(data, { acceptSavedAvatar: true });
     }
-    if ((direct || unlocked.length) && typeof render === 'function') render();
+    if (typeof nlAfterAvatarSave === 'function') nlAfterAvatarSave(titleBefore, state.avatar?.title || '');
     showToast('Avatar gespeichert.');
   } catch (error) {
     showToast(
@@ -1234,7 +1237,7 @@ async function saveKioskAvatar() {
   }
 }
 
-function renderKioskBuyPrice(account, item) {
+function paintKioskBuyPrice(account, item) {
   const text = document.getElementById('kioskBuyText');
   const confirm = document.getElementById('kioskBuyConfirm');
   const short = item.price - account.kohle;
@@ -1262,15 +1265,15 @@ function renderKioskBuyPrice(account, item) {
 
 function openKioskBuy(id) {
   const account = kioskShopAccount();
-  const item = kioskItem(id);
+  const item = kioskItem(id, account);
   if (!item || !account || !isKioskUnlocked() || item.isVisible === false || kioskOwns(id, account)) return;
   kioskBuyId = id;
   kioskBuyOffer = item;
   const title = document.getElementById('kioskBuyTitle');
+  if (title) title.textContent = item.name;
+  paintKioskBuyPrice(account, item);
   const preview = document.getElementById('kioskBuyPreview');
   const confirm = document.getElementById('kioskBuyConfirm');
-  if (title) title.textContent = item.name;
-  renderKioskBuyPrice(account, item);
   if (preview) {
     preview.classList.toggle('kiosk-title-preview', item.slot === 'title');
     if (item.slot === 'title') {
@@ -1300,14 +1303,9 @@ function closeKioskBuy() {
 async function confirmKioskBuy() {
   const account = kioskShopAccount();
   const direct = kioskInBrowser();
-  const item = kioskBuyOffer;
+  const item = kioskBuyOffer || kioskItem(kioskBuyId, account);
   const confirm = document.getElementById('kioskBuyConfirm');
   if (!item || kioskBusy || !account || !isKioskUnlocked()) return;
-  if (kioskOwns(item.id, account)) {
-    closeKioskBuy();
-    renderKiosk();
-    return showToast('Bereits in deinem Besitz.');
-  }
   if (account.kohle < item.price) {
     showToast('Dafür reicht die Kohle nicht.');
     return;
@@ -1338,7 +1336,7 @@ async function confirmKioskBuy() {
         totalKohleSpent: kioskSpent(state.totalKohleSpent) + offer.price
       });
       closeKioskBuy();
-      kioskDraft = kioskLookWith(offer, kioskDraft || latest.avatar);
+      kioskDraft = kioskLookWith(item);
       const achievements = typeof checkAchievements === 'function'
         ? checkAchievements({ ids: KIOSK_HISTORY_ACHIEVEMENTS }) : [];
       if (achievements.length && typeof scheduleModals === 'function') scheduleModals([], achievements);
@@ -1412,7 +1410,8 @@ function kioskWhen(value) {
 /* ============================== Kiosk-Verwaltung (Admin) ============================== */
 /*
  * Zahnrad im Kiosk. Name, Beschreibung, Icon, Preis, Sichtbarkeit und Sonderangebot je Cosmetic.
- * Im Browsermodus speichert die Verwaltung direkt in Firebase, sonst über die Konto-API.
+ * Gespeichert wird über den Kontoserver. Der prüft den Adminmodus selbst (Sitzungsmerker aus js/security.js)
+ * und rechnet Preise allein aus, die Oberfläche zeigt nur an.
  */
 let kioskAdminItems = [];
 let kioskAdminCategories = [];
@@ -1423,6 +1422,7 @@ let kioskAdminId = '';
 let kioskAdminBusy = false;
 
 function kioskAdminAllowed() {
+  if (kioskInBrowser()) return false;
   if (!(window.NLSecurity && NLSecurity.isAdmin())) return false;
   return typeof nlAdminView === 'function' ? nlAdminView() : true;
 }
@@ -1436,23 +1436,11 @@ function updateKioskGear() {
     const modal = document.getElementById('kioskAdminModal');
     if (modal && !modal.classList.contains('hidden')) modal.classList.add('hidden');
     kioskAdminItems = [];
-    kioskAdminCategories = [];
     kioskAdminSeasons = [];
     kioskAdminMode = 'items';
     kioskAdminSeasonId = '';
     kioskAdminId = '';
   }
-}
-
-function kioskAdminRequest(action, id, body) {
-  if (!kioskAdminAllowed()) throw Object.assign(new Error('ADMIN'), { code: 'ADMIN' });
-  if (kioskInBrowser()) return kioskBrowserAdminRequest(action, id, body);
-  const root = '/api/admin/kiosk';
-  if (action === 'list') return kioskAdminApi(root, 'GET');
-  if (action === 'saveSeason') {
-    return kioskAdminApi(`${root}/seasons${id ? '/' + encodeURIComponent(id) : ''}`, id ? 'PUT' : 'POST', body);
-  }
-  return kioskAdminApi(`${root}/${encodeURIComponent(id)}`, action === 'resetItem' ? 'DELETE' : 'PUT', body);
 }
 
 async function kioskAdminApi(path, method, body) {
@@ -1475,9 +1463,7 @@ async function kioskAdminApi(path, method, body) {
 
 function kioskAdminError(error) {
   const code = error && error.code;
-  if (code === 'ADMIN') return 'Der Adminmodus ist nicht aktiv oder wurde nicht erkannt. Bitte den Admin-Code neu eingeben.';
-  if (String(code || '').toUpperCase() === 'PERMISSION_DENIED') return 'Firebase erlaubt diesem Zugriff nicht, den Kiosk-Katalog zu ändern.';
-  if (code === 'RTDB_READ') return 'Der Kiosk-Katalog konnte nicht aus Firebase geladen werden. Öffne die Verwaltung erneut.';
+  if (code === 'ADMIN') return 'Der Kontoserver erkennt den Adminmodus nicht. Bitte den Admin-Code neu eingeben.';
   if (code === 'NAME') return 'Der Name fehlt.';
   if (code === 'PRICE') return 'Der Preis muss zwischen 1 und 100.000 Kohle liegen.';
   if (code === 'DISCOUNT') return 'Der Rabatt braucht 1 bis 99 % und ein Ende nach dem Beginn.';
@@ -1507,7 +1493,7 @@ async function openKioskAdmin() {
     form.innerHTML = '<p class="hint">Wähle links ein Cosmetic.</p>';
   }
   try {
-    const data = await kioskAdminRequest('list');
+    const data = await kioskAdminApi('/api/admin/kiosk', 'GET');
     if (!kioskAdminAllowed() || modal.classList.contains('hidden')) return;
     kioskAdminItems = Array.isArray(data.items) ? data.items : [];
     kioskAdminCategories = Array.isArray(data.categories) ? data.categories : [];
@@ -1524,7 +1510,6 @@ async function openKioskAdmin() {
     renderKioskAdminList();
     renderKioskAdminForm();
   } catch (error) {
-    if (!kioskAdminAllowed() || modal.classList.contains('hidden')) return;
     kioskAdminItems = [];
     list.innerHTML = '';
     const count = document.getElementById('kioskAdminCount');
@@ -1791,7 +1776,7 @@ async function saveKioskSeason() {
   kioskAdminBusy = true;
   button.disabled = true;
   try {
-    const data = await kioskAdminRequest('saveSeason', id, { name, ...window });
+    const data = await kioskAdminApi('/api/admin/kiosk/seasons' + (id ? '/' + encodeURIComponent(id) : ''), id ? 'PUT' : 'POST', { name, ...window });
     if (!kioskAdminAllowed()) return;
     kioskAdminItems = data.items;
     kioskAdminSeasons = data.seasons;
@@ -1975,7 +1960,7 @@ async function saveKioskAdminItem() {
   const button = document.getElementById('kaSave');
   if (button) button.disabled = true;
   try {
-    const saved = await kioskAdminRequest('saveItem', item.id, body);
+    const saved = await kioskAdminApi('/api/admin/kiosk/' + encodeURIComponent(item.id), 'PUT', body);
     kioskAdminApply(saved);
     showToast('Gespeichert. Gilt ab sofort für alle.');
   } catch (error) {
@@ -2000,7 +1985,7 @@ async function resetKioskAdminItem() {
   if (!window.confirm('„' + item.name + '“ auf den Auslieferungsstand zurücksetzen?\n\nName, Beschreibung, Icon, Preis, Sichtbarkeit, Saison und Sonderangebot gehen zurück.')) return;
   kioskAdminBusy = true;
   try {
-    const saved = await kioskAdminRequest('resetItem', item.id);
+    const saved = await kioskAdminApi('/api/admin/kiosk/' + encodeURIComponent(item.id), 'DELETE');
     kioskAdminApply(saved);
     showToast('Zurückgesetzt.');
   } catch (error) {

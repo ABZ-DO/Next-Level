@@ -30,7 +30,7 @@ function setup() {
     state: { name: 'Test', usedCodes: [], unlockedBadges: [], unlockedAchievements: [], logbuch: [] },
     NLSecurity: { esc: String, isAdmin: () => admin, sha256, safeEmoji: (emoji) => emoji },
     showToast: (msg) => feedback.push(msg), openModal: noop, closeModal: noop, saveState: noop, render: noop, setTimeout: noop, setInterval: noop,
-    showAdminPane: noop, _showLevelUpModalNow: noop, openSettings: noop, confirmResetAll: noop, fireBigConfetti: noop,
+    showAdminPane: noop, _showLevelUpModalNow: noop, openSettings: noop, confirmResetAll: noop,
     confirm: () => true, checkRankUp: () => [], checkAchievements: () => [],
     scheduleModals: noop, processModalQueue: noop, _modalQueue: [], _modalBusy: false,
     kioskPendingGrants: new Set(), kioskSigningOut: false,
@@ -49,7 +49,6 @@ function setup() {
   });
   context.window = context;
   const run = (code) => vm.runInContext(code, context);
-  run(readFileSync('js/endspurt-config.js', 'utf8'));
   run(source);
   const badgeFields = (perma, original = '', off = false) => Object.assign(fields, {
     beName: { value: 'Neues Abzeichen' }, beEmoji: { value: '🎯' }, beDesc: { value: 'Ein Test' },
@@ -219,7 +218,7 @@ test('only the final real checklist item grants the badge; lock, placeholders an
   assert.equal(achievements.some(({ id }) => id === 'endspurt'), false);
   const { run, context, grants } = setup();
   run(`_nlEndspurtRemote = { ...NL_ENDSPURT_DEFAULT, one: { title: 'Real 1', xp: 40 }, two: { title: 'Real 2', xp: 60 } };`);
-  run(`nlEndspurtDone('one'); nlEndspurtState().open = true; nlStartEndspurt(); nlEndspurtDone('e1');`);
+  run(`nlEndspurtDone('one'); nlEndspurtState().open = true; nlEndspurtDone('e1');`);
   assert.equal(grants.length, 0);
   await run(`nlEndspurtDone('one')`);
   await run(`nlEndspurtDone('one')`);
@@ -253,7 +252,7 @@ test('a configured checklist can complete after an uncompleted task is removed',
   const { run, context, fields, grants } = setup();
   fields.endspurtGrid = { querySelector: () => null };
   await run(`_nlEndspurtRemote = { one: { title: 'Real 1', xp: 40 }, two: { title: 'Real 2', xp: 60 } };
-    nlEndspurtState().open = true; nlStartEndspurt(); nlEndspurtDone('one');`);
+    nlEndspurtState().open = true; nlEndspurtDone('one');`);
   assert.equal(context.state.unlockedBadges.length, 0);
   run(`delete _nlEndspurtRemote.two; nlRenderEndspurt(); nlRenderEndspurt()`);
   assert.equal(context.state.unlockedBadges.length, 1);

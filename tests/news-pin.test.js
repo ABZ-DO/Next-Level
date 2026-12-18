@@ -1,6 +1,5 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
@@ -12,8 +11,10 @@ function setup() {
     socialFeed: { querySelectorAll: () => [] },
     newsFeed: {},
     newsGear: { hidden: true },
+    globalNews: { hidden: true },
+    globalNewsText: {},
     newsText: { value: '', focus: noop },
-    newsPinned: {},
+    newsPinScope: {},
     newsSaveBtn: {},
     shareStreakBtn: shareButton(),
     shareXpBtn: shareButton(),
@@ -22,8 +23,7 @@ function setup() {
   const context = vm.createContext({
     document: { addEventListener: noop, getElementById: (id) => elements[id], querySelectorAll: () => [] },
     setInterval: noop, setTimeout: noop, showToast: (text) => toasts.push(text), openModal: noop, closeModal: noop,
-    confirm: () => true, CODES: [],
-    NLSecurity: { esc: String, isAdmin: () => true, sha256: (value) => createHash('sha256').update(value).digest('hex') },
+    confirm: () => true, CODES: [], NLSecurity: { esc: String, isAdmin: () => true },
     state: { name: 'Test', streakFactor: 4, totalXP: 123 },
     getCurrentRank: () => ({ name: 'Rang A', icon: '⭐' }), _setEl: (id, value) => { elements[id] = value; },
     showAdminPane: noop, _showLevelUpModalNow: noop, openSettings: noop, confirmResetAll: noop
@@ -45,6 +45,7 @@ test('one pinned news entry precedes newer news, and community filters never cha
   assert.ok(html.indexOf('Alte Nachricht') < html.indexOf('Neue Nachricht'));
   assert.equal((html.match(/Alte Nachricht/g) || []).length, 1);
   assert.equal((html.match(/📌 Angepinnt/g) || []).length, 1);
+  assert.equal(elements.globalNews.hidden, true, 'legacy pins stay in the feed only');
   assert.doesNotMatch(html, /Mein Beitrag|Anderer Beitrag/);
   assert.doesNotMatch(elements.socialFeed.innerHTML, /Alte Nachricht|Angepinnt/);
   assert.match(elements.socialFeed.innerHTML, /Anderer Beitrag/);
@@ -75,25 +76,78 @@ test('publishing a pin sets a single pointer, and unpinning respects a concurren
   context.firebase = { database: () => ({ ref: (path) => { assert.equal(path, 'news'); return ref; } }) };
   run('openNewsEditor()');
   elements.newsText.value = 'Aktuell';
-  elements.newsPinned.checked = true;
+  elements.newsPinScope.value = 'feed';
   await run('saveNews()');
   assert.deepEqual(patch._pinned, { key: 'created' });
   assert.equal(patch.created.text, 'Aktuell');
 
   run(`renderNewsFeed({ older: { text: 'Alt', ts: 10 }, _pinned: { key: 'older' } }); openNewsEditor('older');`);
-  assert.equal(elements.newsPinned.checked, true);
-  elements.newsPinned.checked = false;
+  assert.equal(elements.newsPinScope.value, 'feed');
+  elements.newsPinScope.value = 'none';
   await run('saveNews()');
-  assert.deepEqual(Object.keys(patch).sort(), ['older/edited', 'older/text'], 'editing does not replace existing reactions');
   assert.deepEqual(current, { key: 'other' }, 'A newer pin must not be removed');
   current = { key: 'older' };
   await run('saveNews()');
   assert.equal(current, null, 'The same pin can be removed');
 });
 
-test('deleting pinned news removes its pointer when it still refers to that item', async () => {
-  const { context, run } = setup();
-  const rows = { old: { text: 'Alt', ts: 10 }, _pinned: { key: 'old' } };
+test('a global pin shows live above the app, opens the feed and disappears when switched to feed-only', () => {
+  const { context, run, elements } = setup();
+  const actions = [];
+  elements.navSocialBtn = {};
+  elements.socialNews = { focus() { actions.push('focus'); }, scrollIntoView() { actions.push('scroll'); } };
+  context.switchTab = (name, button) => { assert.equal(button, elements.navSocialBtn); actions.push(name); };
+  run(`renderNewsFeed({ old: { text: '<Info>', ts: 1 }, newer: { text: 'Neuer', ts: 2 },
+    _pinned: { key: 'old', global: true } });`);
+  assert.equal(elements.globalNews.hidden, false);
+  assert.equal(elements.globalNewsText.textContent, '<Info>');
+  assert.equal(elements.globalNewsText.innerHTML, undefined);
+  assert.match(elements.newsFeed.innerHTML, /Überall angepinnt/);
+  run('nlOpenGlobalNews()');
+  assert.deepEqual(actions, ['social', 'focus', 'scroll']);
+  run(`renderNewsFeed({ old: { text: 'Bearbeitet', ts: 1 }, _pinned: { key: 'old', global: true } });`);
+  assert.equal(elements.globalNewsText.textContent, 'Bearbeitet');
+  run(`renderNewsFeed({ old: { text: 'Bearbeitet', ts: 1 }, _pinned: { key: 'old' } });`);
+  assert.equal(elements.globalNews.hidden, true);
+  assert.equal(elements.globalNewsText.textContent, '');
+  assert.match(elements.newsFeed.innerHTML, /📌 Angepinnt/);
+});
+
+test('selecting all pages stores one global pin and changing its scope keeps the same news', async () => {
+  const { context, run, elements } = setup();
+  let current = { key: 'old' };
+  const patches = [];
+  const ref = {
+    async update(changes) {
+      patches.push(JSON.parse(JSON.stringify(changes)));
+      current = patches.at(-1)._pinned || current;
+    },
+    child: () => ({
+      async transaction(fn) {
+        const next = fn(current);
+        if (next === undefined) return { committed: false };
+        current = JSON.parse(JSON.stringify(next));
+        return { committed: true };
+      }
+    })
+  };
+  context.firebase = { database: () => ({ ref: () => ref }) };
+  run('openNewsEditor()');
+  elements.newsText.value = 'Hinweis für alle';
+  elements.newsPinScope.value = 'global';
+  await run('saveNews()');
+  assert.deepEqual(current, { key: 'created', global: true });
+  run(`renderNewsFeed(${JSON.stringify({ ...patches[0] })}); openNewsEditor('created');`);
+  assert.equal(elements.newsPinScope.value, 'global');
+  elements.newsPinScope.value = 'feed';
+  await run('saveNews()');
+  assert.deepEqual(current, { key: 'created' });
+  assert.deepEqual(Object.keys(patches[1]).sort(), ['created/edited', 'created/text']);
+});
+
+test('deleting globally pinned news removes its pointer and clears the banner', async () => {
+  const { context, run, elements } = setup();
+  const rows = { old: { text: 'Alt', ts: 10 }, _pinned: { key: 'old', global: true } };
   context.firebase = { database: () => ({ ref: () => ({
     child: (key) => ({
       async remove() { delete rows[key]; },
@@ -103,6 +157,20 @@ test('deleting pinned news removes its pointer when it still refers to that item
   run(`renderNewsFeed(${JSON.stringify(rows)});`);
   await run('deleteNews("old")');
   assert.deepEqual(rows, {});
+  run('renderNewsFeed({ _pinned: { key: "old", global: true } });');
+  assert.equal(elements.globalNews.hidden, true, 'an orphaned pointer must not display a banner');
+});
+
+test('the progress banner labels an active boost separately from global News', () => {
+  const { run, elements } = setup();
+  elements.boostBanner = {};
+  run(`_nlBoost = { xp: 2, kohle: 1.5, label: 'Lets Go! Endspurt!' }; nlRenderBoost();`);
+  assert.equal(elements.boostBanner.hidden, false);
+  assert.match(elements.boostBanner.innerHTML, /Boost aktiv · Lets Go! Endspurt!/);
+  assert.match(elements.boostBanner.innerHTML, /XP ×2 · Kohle ×1,5/);
+  assert.equal(elements.globalNews.hidden, true);
+  run(`_nlBoost = { xp: 1, kohle: 1, label: '' }; nlRenderBoost();`);
+  assert.equal(elements.boostBanner.hidden, true);
 });
 
 test('public news subscribes immediately, and private community content is cleared on account sign-out', () => {

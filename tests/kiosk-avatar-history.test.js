@@ -91,6 +91,7 @@ test('a divers starter and a redesigned look both save on a locked account', asy
   assert.equal(created.gender, 'divers');
   assert.equal(created.avatarGender, 'divers');
   assert.equal(created.avatarCreated, true);
+  assert.equal(created.avatarStandardSaved, false);
   assert.equal(created.kioskUnlockedAt, null);
   assert.ok(created.ownedIds.includes('hair-bob'));
   assert.deepEqual(created.purchasedIds, []);
@@ -107,8 +108,56 @@ test('a divers starter and a redesigned look both save on a locked account', asy
   assert.equal(edited.avatarGender, 'female');
   assert.equal(edited.avatar.hairStyle, 'hair-straight02');
   assert.equal(edited.avatar.beardStyle, 'beard-moustache');
+  assert.equal(edited.avatarStandardSaved, false);
   assert.deepEqual(edited.purchasedIds, []);
   assert.equal(edited.totalKohleSpent, 0);
+});
+
+test('a PIN account earns Gesicht zeigen only after changing and saving a free base cosmetic in the shop', async () => {
+  const accounts = new Map();
+  const service = createKioskService({
+    async get(name) { return accounts.has(name) ? plain(accounts.get(name)) : null; },
+    async put(name, data) { accounts.set(name, plain(data)); }
+  }, { now: () => 1_790_000_000_000 });
+  const { ctx, run, snapshot, savedStates, modals } = kioskPage({ locked: false });
+  const name = snapshot.name;
+  await service.open(name, { pin: '1234', starterAvatar: { skinColor: 'skin-natural-03' } });
+  await service.creditActivity(name, { id: 'test-rank', xp: 1860, kohle: 0 });
+  const current = await service.read(name);
+  const grant = { kind: 'achievement', id: 'ach-avatar_anlegen', xp: 50 };
+  await assert.rejects(service.credit(name, grant), { code: 'AVATAR_NOT_SAVED' });
+  const unchanged = await service.saveAvatar(name, {
+    expectedVersion: current.avatarVersion, avatar: current.avatar, standardPart: current.avatar.skinColor
+  });
+  assert.equal(unchanged.avatarStandardSaved, false);
+
+  ctx.pinAccount = await service.read(name);
+  ctx.savePinAvatar = (body) => service.saveAvatar(name, body);
+  run(`
+    const published = [];
+    function syncOwnLeaderboardAvatar() { published.push(state.avatar.skinColor); }
+    kioskApi = (path, method, body) => savePinAvatar(body);
+    applyKioskAccount({ ...pinAccount, leaderboardConsent: true });
+    tryKioskItem(kioskItem('skin-natural-08'));
+  `);
+  assert.equal(run('state.avatar.skinColor'), 'skin-natural-03');
+  assert.equal(run('published.at(-1)'), 'skin-natural-03');
+  assert.equal(run('state.x.kioskStandardAvatarSaved'), undefined);
+  await run('saveKioskAvatar()');
+  assert.equal(run('state.avatar.skinColor'), 'skin-natural-08');
+  assert.equal(run('published.at(-1)'), 'skin-natural-08');
+  assert.equal(run('draftDirty()'), false);
+  assert.equal(savedStates.at(-1).state.avatar.skinColor, 'skin-natural-08');
+  assert.deepEqual(modals, ['avatar_anlegen']);
+  await service.credit(name, grant);
+  const returned = await service.open(name, { pin: '1234' });
+  assert.equal(returned.avatar.skinColor, 'skin-natural-08');
+  assert.equal(returned.avatarStandardSaved, true);
+  assert.equal(returned.totalKohleSpent, 0);
+  assert.deepEqual(returned.kioskAchievementIds, ['avatar_anlegen']);
+  ctx.returned = returned;
+  run('applyKioskAccount(returned);');
+  assert.deepEqual(modals, ['avatar_anlegen']);
 });
 
 test('settings keeps the selected radio in sync and restores it when account saving fails', async () => {
@@ -174,8 +223,7 @@ test('purchase uses the charged price and does not count replay or a server tota
   const { run, state } = kioskPage({ locked: false });
   run(`
     state.totalKohleSpent = 500;
-    const displayedOffer = { ...kioskItem('skin-blue'), price: 60 };
-    kioskBuyOffer = displayedOffer;
+    kioskBuyId = 'skin-blue';
     const purchaseAccount = { ...snapshot, accountVersion: 2, serverTime: 2, totalKohleSpent: 560,
       ownedIds: ['hair-bob', 'skin-blue'], purchasedIds: ['skin-blue'] };
     kioskApi = () => {
@@ -187,7 +235,7 @@ test('purchase uses the charged price and does not count replay or a server tota
   assert.equal(state.totalKohleSpent, 560);
   assert.deepEqual(plain(state.ownedCosmetics), ['skin-blue']);
   run(`
-    kioskBuyOffer = displayedOffer;
+    kioskBuyId = 'skin-blue';
     kioskApi = () => Promise.resolve({ account: purchaseAccount, price: 60, replay: true });
   `);
   await run('confirmKioskBuy()');
@@ -204,46 +252,5 @@ test('server-granted kiosk achievements restore without rewarding twice', () => 
   assert.deepEqual(plain(state.unlockedAchievements).map((achievement) => achievement.id), ['buy_1', 'avatar_anlegen', 'spend_100']);
   assert.equal(state.avatarCreated, true);
   assert.equal(state.avatarGender, 'divers');
-  assert.deepEqual(plain(run("checkAchievements({ ids: ['avatar_anlegen'] })")), []);
-});
-
-test('a PIN account earns Gesicht zeigen only after a changed free part is confirmed by the shop', async () => {
-  const { run, state, modals, snapshot } = kioskPage({ locked: false, withSettings: true });
-  run(`
-    applyKioskAccount({ ...snapshot, avatarCreated: true, ownedIds: [...snapshot.ownedIds, 'skin-blue'] });
-    const put = (_path, _method, body) => Promise.resolve({
-      ...kioskAccount, avatar: body.avatar, avatarVersion: body.expectedVersion + 1,
-      accountVersion: kioskAccount.accountVersion + 1
-    });
-    kioskApi = () => { throw new Error('Unchanged avatar was sent'); };
-  `);
-  assert.deepEqual(plain(run("checkAchievements({ ids: ['avatar_anlegen'] })")), [],
-    'the legacy account flag from registration is not eligible');
-  await run('saveKioskAvatar()');
-  await run("kioskApi = put; tryKioskItem(kioskItem('skin-blue')); saveKioskAvatar()");
-  assert.equal(state.avatar.skinColor, 'skin-blue');
-  assert.deepEqual(modals, []);
-  await run(`
-    kioskApi = () => Promise.reject(Object.assign(new Error('Conflict'), { code: 'VERSION' }));
-    tryKioskItem(kioskItem('skin-natural-01')); saveKioskAvatar();
-  `);
-  assert.equal(state.avatar.skinColor, 'skin-blue');
-  assert.deepEqual(modals, []);
-  await run('kioskApi = put; saveKioskAvatar()');
-  assert.equal(state.avatar.skinColor, 'skin-natural-01');
-  assert.deepEqual(modals, ['avatar_anlegen']);
-  await run("tryKioskItem(kioskItem('skin-natural-10')); saveKioskAvatar()");
-  assert.deepEqual(modals, ['avatar_anlegen']);
-  assert.equal(state.unlockedAchievements.find((item) => item.id === 'avatar_anlegen').ts, 1);
-  assert.equal(snapshot.avatar.skinColor, DEFAULT_AVATAR.skinColor);
-});
-
-test('the default skin is selectable in onboarding and Gesicht zeigen is grouped with shop achievements', () => {
-  const skinPicker = app.match(/\{ slot: 'skinColor', label: 'Hautton', options: \[.*\] \}/)[0];
-  assert.ok(skinPicker.includes(`'${DEFAULT_AVATAR.skinColor}'`));
-  const avatar = achievements.findIndex((entry) => entry.id === 'avatar_anlegen');
-  assert.equal(achievements[avatar].name, 'Gesicht zeigen');
-  assert.equal(achievements[avatar].group, achievements[avatar + 1].group);
-  assert.equal(achievements[avatar + 1].id, 'buy_1');
-  assert.ok(avatar > achievements.findLastIndex((item) => item.group === 'office_map'));
+  assert.deepEqual(plain(run("recordAvatarCreation('divers')")), []);
 });

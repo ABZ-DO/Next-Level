@@ -6,6 +6,7 @@ const vm = require('node:vm');
 
 const source = readFileSync('js/custom-reward-codes.js', 'utf8');
 const extras = readFileSync('js/extras.js', 'utf8');
+const app = readFileSync('js/app.js', 'utf8');
 const boostFactors = extras.slice(extras.indexOf('let _nlBoost ='), extras.indexOf('function nlFactorText'));
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 const rewardPath = (code) => 'customRewardCodes/' + sha256(code);
@@ -66,6 +67,28 @@ function fixture() {
     claim: (code, player, claim) => context.nlClaimCustomReward(db.ref(rewardPath(code)), sha256(player), claim)
   };
 }
+
+test('a bonus code created in browser mode can be entered in the main Codes tab', async () => {
+  const { context, create, feedback, state } = fixture();
+  await create('TEAM-2026');
+  const input = { value: 'team-2026' };
+  let redeeming;
+  const redeem = context.nlRedeemCustomReward;
+  context.nlRedeemCustomReward = (...args) => { redeeming = redeem(...args); };
+  Object.assign(context, {
+    document: { getElementById: (id) => id === 'codeInput' ? input : {} },
+    MAX_XP: 5360, ABZ_CODE_HASHES: [], STALKER_CODE_HASHES: [], SPECIAL_BADGES: [],
+    _showCodeFeedback: () => assert.fail('The created bonus code should be recognized')
+  });
+  context.NLSecurity.isAdmin = () => false;
+  context.NLSecurity.tryAdminCode = () => false;
+  vm.runInContext(app.slice(app.indexOf('function redeemCode()'), app.indexOf('function processCode(')), context);
+  context.redeemCode();
+  assert.ok(redeeming);
+  await redeeming;
+  assert.deepEqual([state.xp, state.kohle, input.value], [125, 34, '']);
+  assert.equal(feedback.at(-1)[0], 'success');
+});
 
 test('custom code creation is atomic and case-insensitive; a duplicate never overwrites the original', async () => {
   const { rows, create } = fixture();

@@ -40,7 +40,8 @@ window.firebaseStaticBoardProfile = async function (name) {
   return row?.name === name ? { status: 'board', row } : { status: 'free' };
 };
 
-// Kontoschlüssel alter Datenstände anhand des exakten Nicknames auflösen.
+window.firebaseStaticNameTaken = async (name) => (await window.firebaseStaticBoardProfile(name)).status !== 'free';
+
 window.firebaseStaticPinAccountKey = async function (name) {
   const hashKey = 'nl~' + NLSecurity.sha256(name);
   const canonical = /[.#$[\]/\u0000-\u001f\u007f]/.test(name) || name.startsWith('nl~') ? hashKey : name;
@@ -60,33 +61,67 @@ window.firebaseLeaveLeaderboard = async function (name) {
   if (!result.committed) throw Object.assign(new Error('BOARD_NAME'), { code: 'BOARD_NAME' });
 };
 
-function _fbBoardEdits(row) {
-  const raw = row?.adminEdits;
+function _boardAdminEdits(value) {
+  const integer = (entry) => Number.isSafeInteger(entry) ? entry : 0;
   return {
-    revision: Number.isSafeInteger(raw?.revision) && raw.revision > 0 ? raw.revision : 0,
-    xp: Number.isSafeInteger(raw?.xp) ? raw.xp : 0,
-    totalXP: Number.isSafeInteger(raw?.totalXP) ? raw.totalXP : 0,
-    moduleRevision: Number.isSafeInteger(raw?.moduleRevision) ? raw.moduleRevision : 0,
-    module: typeof raw?.module === 'string' ? raw.module : ''
+    revision: Math.max(0, integer(value?.revision)),
+    xp: integer(value?.xp),
+    totalXP: integer(value?.totalXP),
+    moduleRevision: Math.max(0, integer(value?.moduleRevision)),
+    module: typeof value?.module === 'string' ? value.module : ''
   };
 }
 
-/** Rebase local progress once on the current admin correction; keep new local earnings. */
-function applyDirectBoardEdits(profile, row) {
-  if (!_directLeaderboard() || !profile?.name || row?.name !== profile.name) return false;
-  const next = _fbBoardEdits(row);
-  const previous = _fbBoardEdits({ adminEdits: profile.x?.boardAdminEdits });
-  if (next.revision <= previous.revision) return false;
-  const clamp = (amount) => Math.min(5_000_000, Math.max(0, amount));
-  const total = profile.totalXP ?? profile.xp;
-  profile.xp = clamp((Number(profile.xp) || 0) + next.xp - previous.xp);
-  profile.totalXP = Math.max(profile.xp, clamp((Number(total) || 0) + next.totalXP - previous.totalXP));
-  if (next.moduleRevision > previous.moduleRevision && (!next.module || Object.hasOwn(MODULE_ABBR, next.module))) {
-    profile.module = next.module;
-  }
-  (profile.x ||= {}).boardAdminEdits = next;
-  return true;
+function _boardCorrectedXP(value, delta) {
+  return Math.min(5000000, Math.max(0, (Number(value) || 0) + delta));
 }
+
+function _boardRank(row) {
+  const ranks = row.gender === 'male' && typeof RANKS_MALE !== 'undefined' ? RANKS_MALE :
+    row.gender === 'divers' && typeof RANKS_DIVERS !== 'undefined' ? RANKS_DIVERS :
+      typeof RANKS_FEMALE === 'undefined' ? [] : RANKS_FEMALE;
+  return ranks.findLast((rank) => row.xp >= rank.xp)?.name || row.rank || '';
+}
+
+function _boardModule(module) {
+  return (typeof MODULE_ABBR !== 'undefined' && MODULE_ABBR[module]) ||
+    (typeof getModuleAbbr === 'function' ? getModuleAbbr(module) : module);
+}
+
+window.firebaseEditBoardUser = async function ({ name, module, xpDelta }) {
+  const error = (code) => Object.assign(new Error(code), { code });
+  if (!_directLeaderboard() || !_adminOk() || state.adminPreview) throw error('ADMIN');
+  if (!name || (module === undefined && xpDelta === undefined)) throw error('NO_CHANGE');
+  if (module !== undefined && (typeof module !== 'string' || (module && typeof MODULE_ABBR !== 'undefined' &&
+      !Object.hasOwn(MODULE_ABBR, module)))) throw error('MODULE');
+  if (xpDelta !== undefined && (!Number.isSafeInteger(xpDelta) || Math.abs(xpDelta) > 5000000)) throw error('XP');
+  const ref = _db.ref('leaderboard/' + _fbKey(name));
+  // Populate the local Firebase cache first. A transaction can initially pass null before the server replies.
+  await _fbDeadline(ref.once('value'));
+  const result = await _fbDeadline(ref.transaction((row) => {
+    if (!_adminOk() || state.adminPreview || row?.name !== name || row.isArchived || row.isInactive) return;
+    const previous = _boardAdminEdits(row.adminEdits);
+    const adminEdits = { ...previous, revision: previous.revision + 1 };
+    const next = { ...row, adminEdits };
+    if (module !== undefined) {
+      adminEdits.module = next.moduleFull = module;
+      adminEdits.moduleRevision = adminEdits.revision;
+      next.module = _boardModule(module);
+    }
+    if (xpDelta !== undefined) {
+      const base = Number(row.xp) || 0;
+      const lifetime = Number(row.totalXP ?? row.xp) || 0;
+      next.xp = _boardCorrectedXP(base, xpDelta);
+      next.totalXP = _boardCorrectedXP(lifetime, xpDelta);
+      next.rank = _boardRank(next);
+      adminEdits.xp += next.xp - base;
+      adminEdits.totalXP += next.totalXP - lifetime;
+    }
+    return next;
+  }, undefined, false));
+  if (!result.committed) throw error(!_adminOk() || state.adminPreview ? 'ADMIN' : 'NO_BOARD');
+  return result.snapshot.val();
+};
 
 /** Öffentliche Bestenlistenfelder – keine Kontodaten oder Admin-Felder. */
 function leaderboardScorePayload(st) {
@@ -94,15 +129,15 @@ function leaderboardScorePayload(st) {
     const modAbbr =
       typeof getModuleAbbr === 'function' ? getModuleAbbr(st.module) : st.module || '–';
 
-    const owned = new Set((st.unlockedAchievements || []).map((item) => item.id));
-    const showcaseObjs = (st.showcase || []).filter((id) => owned.has(id)).slice(0, 3)
+    const showcaseObjs = (st.showcase || []).slice(0, 3)
       .map((id) => {
         const a =
-          typeof getAchById === 'function' ? getAchById(id) : null;
-        return a ? { id, emoji: a.emoji, name: a.name } : null;
+          typeof getAchById === 'function' ? getAchById(id) :
+          typeof ACHIEVEMENTS !== 'undefined' ? ACHIEVEMENTS.find((x) => x.id === id) : null;
+        return a && (st.unlockedAchievements || []).some((entry) => entry.id === id)
+          ? { id, emoji: a.emoji, name: a.name, ...(a.isSpecialSecret ? { secret: true } : {}) } : null;
       })
       .filter(Boolean);
-
     const achObj = typeof getAchById === 'function' ? getAchById(st.activeTitle) : null;
     const activeTitleText = achObj?.title ? getTitleText(achObj.title, st.gender) : '';
 
@@ -112,7 +147,6 @@ function leaderboardScorePayload(st) {
       totalXP: window.NLSecurity
         ? NLSecurity.num(st.totalXP || st.xp, 0, 5000000, 0)
         : st.totalXP || st.xp || 0,
-      kohle: window.NLSecurity ? NLSecurity.num(st.kohle, 0, 5000000, 0) : st.kohle || 0,
       prestige: st.prestige || 0,
       rank: window.NLSecurity ? NLSecurity.clip(rankName, 80) : rankName,
       module: window.NLSecurity ? NLSecurity.clip(modAbbr, 40) : modAbbr,
@@ -140,42 +174,67 @@ function leaderboardScorePayload(st) {
     };
 }
 
+const directBoardUploads = new WeakMap();
+function _enqueueDirectBoardUpload(st, name) {
+  const isCurrent = () => st.name === name && st.lbConsent && !st.lbOptOut &&
+    !(typeof leaderboardLeavePending === 'function' && leaderboardLeavePending());
+  const pending = (directBoardUploads.get(st) || Promise.resolve()).catch(() => {}).then(async () => {
+    if (!isCurrent()) return false;
+    const ref = _db.ref('leaderboard/' + _fbKey(name));
+    const current = await _fbDeadline(ref.once('value'));
+    if (!isCurrent() || (current.val()?.name && current.val().name !== name)) return false;
+    const known = _boardAdminEdits(st.x?.boardAdminEdits);
+    const result = await _fbDeadline(ref.transaction((row) => {
+      if (!isCurrent() || (row && row.name !== name)) return;
+      const observed = _boardAdminEdits(row?.adminEdits);
+      const edits = observed.revision > known.revision ? observed : known;
+      const profile = leaderboardScorePayload(st);
+      if (edits.revision > known.revision) {
+        profile.xp = _boardCorrectedXP(profile.xp, edits.xp - known.xp);
+        profile.totalXP = _boardCorrectedXP(profile.totalXP, edits.totalXP - known.totalXP);
+        profile.rank = _boardRank(profile);
+      }
+      if (edits.moduleRevision > known.moduleRevision) {
+        profile.moduleFull = edits.module;
+        profile.module = _boardModule(edits.module);
+      }
+      return { ...row, ...profile, ...(edits.revision ? { adminEdits: edits } : {}) };
+    }, undefined, false));
+    if (!result.committed || !isCurrent()) return false;
+    const edits = _boardAdminEdits(result.snapshot.val()?.adminEdits);
+    if (edits.revision > known.revision) {
+      const base = st.xp;
+      st.xp = _boardCorrectedXP(base, edits.xp - known.xp);
+      st.totalXP = _boardCorrectedXP(st.totalXP ?? base, edits.totalXP - known.totalXP);
+      if (edits.moduleRevision > known.moduleRevision) st.module = edits.module;
+      (st.x ||= {}).boardAdminEdits = edits;
+      if (typeof state !== 'undefined' && st === state) {
+        if (typeof saveState === 'function') saveState({ syncLeaderboard: false });
+        if (typeof render === 'function') render();
+      }
+    }
+    return true;
+  });
+  directBoardUploads.set(st, pending);
+  return pending.finally(() => {
+    if (directBoardUploads.get(st) === pending) directBoardUploads.delete(st);
+  });
+}
+
 window.firebaseUploadScore = async function (st) {
   if (!st.name || !st.lbConsent || st.lbOptOut) return false;
   const owner = st.name;
-  const liveProfile = typeof state !== 'undefined' && state === st;
-  const stillParticipates = () => st.name === owner && st.lbConsent && !st.lbOptOut &&
-    (!liveProfile || state === st) && (typeof leaderboardLeavePending !== 'function' || !leaderboardLeavePending());
   if (typeof nlSyncFirebaseSession === 'function' && !(await nlSyncFirebaseSession())) return false;
-  if (!stillParticipates()) return false;
+  if (st.name !== owner || !st.lbConsent || st.lbOptOut ||
+      (typeof leaderboardLeavePending === 'function' && leaderboardLeavePending())) return false;
   try {
-    const ref = _db.ref('leaderboard/' + _fbKey(owner));
     if (_directLeaderboard()) {
-      let written = false;
-      for (let attempt = 0; attempt < 3 && !written; attempt++) {
-        const row = (await _fbDeadline(ref.once('value'))).val();
-        if (!stillParticipates() ||
-            (row?.name && (row.name !== owner || row.isArchived || row.isInactive))) return false;
-        if (applyDirectBoardEdits(st, row) && liveProfile) {
-          saveState({ syncLeaderboard: false });
-          render();
-        }
-        const revision = _fbBoardEdits(row).revision;
-        let newerEdit = false;
-        const result = await _fbDeadline(ref.transaction((current) => {
-          if (!stillParticipates() || (current && (current.name !== owner || current.isArchived || current.isInactive))) return;
-          newerEdit = _fbBoardEdits(current).revision !== revision;
-          if (!newerEdit) {
-            const checkpoint = !current && _fbBoardEdits({ adminEdits: st.x?.boardAdminEdits }).revision
-              ? { adminEdits: st.x.boardAdminEdits } : {};
-            return { ...checkpoint, ...current, ...leaderboardScorePayload(st) };
-          }
-        }, undefined, false));
-        if (!result.committed && !newerEdit) return false;
-        written = result.committed;
-      }
-      if (!written) return false;
-    } else await _fbDeadline(ref.update(leaderboardScorePayload(st)));
+      if (!(await _enqueueDirectBoardUpload(st, owner))) return false;
+    } else {
+      const profile = leaderboardScorePayload(st);
+      if (!profile.name) return false;
+      await _fbDeadline(_db.ref('leaderboard/' + _fbKey(profile.name)).update(profile));
+    }
     connectLeaderboard();
     return true;
   } catch (e) {
@@ -254,71 +313,6 @@ window.firebaseGetAllUsers = async function () {
     if (v && v.name) users.push(v);
   });
   return users;
-};
-
-function _fbAdminUserError(code) {
-  return Object.assign(new Error(code), { code });
-}
-
-/** Edit the existing projection only: never create or re-publish an opted-out profile. */
-window.firebaseEditBoardUser = async function ({ name, module, xpDelta }) {
-  if (!_directLeaderboard() || !_adminOk() || state.adminPreview) throw _fbAdminUserError('ADMIN');
-  if (!name || (module === undefined && xpDelta === undefined) ||
-      (module !== undefined && module !== '' && !Object.hasOwn(MODULE_ABBR, module)) ||
-      (xpDelta !== undefined && (!Number.isInteger(xpDelta) || !xpDelta || Math.abs(xpDelta) > 5_000_000))) {
-    throw _fbAdminUserError('INVALID_EDIT');
-  }
-  const ref = _db.ref('leaderboard/' + _fbKey(name));
-  // Prime the Compat SDK cache; the transaction can otherwise first see null.
-  await _fbDeadline(ref.once('value'));
-  const result = await _fbDeadline(ref.transaction((row) => {
-    if (!row || row.name !== name || row.isArchived || row.isInactive || !NLSecurity.isAdmin() || state.adminPreview) return;
-    const edits = _fbBoardEdits(row);
-    edits.revision++;
-    if (xpDelta === undefined) {
-      edits.module = module;
-      edits.moduleRevision = edits.revision;
-      return { ...row, adminEdits: edits, moduleFull: module, module: module ? getModuleAbbr(module) : '' };
-    }
-    const clamp = (value) => Math.min(5_000_000, Math.max(0, value));
-    const oldXp = NLSecurity.num(row.xp, 0, 5_000_000, 0);
-    const oldTotal = NLSecurity.num(row.totalXP ?? row.xp, 0, 5_000_000, 0);
-    const xp = clamp(oldXp + xpDelta);
-    const totalXP = Math.max(xp, clamp(oldTotal + xpDelta));
-    edits.xp += xp - oldXp;
-    edits.totalXP += totalXP - oldTotal;
-    return { ...row, adminEdits: edits, xp, totalXP, rank: adminUserRank(xp, row.gender) };
-  }, undefined, false));
-  if (!result.committed) throw _fbAdminUserError('NO_BOARD');
-  return result.snapshot.val();
-};
-
-/** Anonymized statistics only; credentials and private account snapshots aren't read here. */
-window.firebaseGetAdminPlayerStats = async function (name) {
-  if (!_adminOk() || state.adminPreview) throw _fbAdminUserError('ADMIN');
-  const key = NLSecurity.sha256(name).slice(0, 32);
-  return (await _fbDeadline(_db.ref('stats/' + key).once('value'))).val();
-};
-
-window.firebaseGetAdminBoardProfile = async function (name, archived = false) {
-  if (!_adminOk() || state.adminPreview) throw _fbAdminUserError('ADMIN');
-  const row = (await _fbDeadline(_db.ref((archived ? 'archiv/' : 'leaderboard/') + _fbKey(name)).once('value'))).val();
-  return row?.name === name ? row : null;
-};
-
-window.firebaseGetDirectAdminAccountActivity = async function (name) {
-  if (!_directLeaderboard() || !_adminOk() || state.adminPreview) throw _fbAdminUserError('ADMIN');
-  const statsKey = NLSecurity.sha256(name).slice(0, 32);
-  const browserRegistration = await _fbDeadline(_db.ref('stats/' + statsKey + '/createdAt').once('value'))
-    .then((snapshot) => NLSecurity.leaderTimestamp(snapshot.val()), () => null);
-  if (!_adminOk() || state.adminPreview) return null;
-  if (browserRegistration != null) return { createdAt: browserRegistration };
-  const key = await window.firebaseStaticPinAccountKey(name);
-  if (!key || !_adminOk() || state.adminPreview) return null;
-  const account = _db.ref('accounts/' + key);
-  const [createdAt, lastLoginAt] = await _fbDeadline(Promise.all(['createdAt', 'lastLoginAt']
-    .map((field) => account.child(field).once('value'))));
-  return { createdAt: createdAt.val(), lastLoginAt: lastLoginAt.val() };
 };
 
 /** Admin: User aus RTDB löschen */
@@ -495,7 +489,7 @@ window.firebaseGetTimeline = async function ({ limit = 200, from = 1, to, cursor
 
 /** Bereits protokollierte Freischaltungen, nur für die erweiterte Admin-Ansicht. */
 window.firebaseGetProfileUnlocks = async function (name) {
-  if (!_adminOk() || state.adminPreview) throw _fbAdminUserError('ADMIN');
+  if (!_adminOk() || (typeof state !== 'undefined' && state.adminPreview)) throw new Error('Keine Berechtigung');
   const nick = NLSecurity.clip(name, 40);
   if (!nick) return { badges: [], achievements: [] };
   const snap = await _fbDeadline(_db.ref('timeline').orderByChild('name').equalTo(nick).limitToLast(300).once('value'));
@@ -505,14 +499,15 @@ window.firebaseGetProfileUnlocks = async function (name) {
   let lastCodeTs = 0;
   snap.forEach((child) => {
     const item = NLSecurity.sanitizeTimelineItem(child.val());
-    if (item?.name !== nick || !item.title) return;
+    if (item?.name !== nick) return;
     const ts = NLSecurity.leaderTimestamp(item.ts) || 0;
     latestActivity = Math.max(latestActivity, ts);
     if (item.type === 'code') lastCodeTs = Math.max(lastCodeTs, ts);
+    if (!item.title) return;
     if (item.type === 'badge') badges.add(item.title);
     if (item.type === 'achievement') achievements.add(item.title);
   });
-  return { badges: [...badges], achievements: [...achievements], latestActivity, lastCodeTs };
+  return { badges: [...badges], achievements: [...achievements], latestActivity: latestActivity || null, lastCodeTs: lastCodeTs || null };
 };
 
 /** Kiosk-Angebot lesen. Eingebaute Einträge bleiben die erlaubte Liste. */

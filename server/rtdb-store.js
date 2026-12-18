@@ -4,7 +4,6 @@
  */
 const { accountKey } = require('./catalog');
 const { createHash } = require('node:crypto');
-const { nlEndspurtSource, nlIsEndspurtPlaceholder } = require('../js/endspurt-config');
 
 function rtdbStore(database) {
   const accounts = () => database.ref('accounts');
@@ -78,11 +77,7 @@ function rtdbStore(database) {
     putConfigItem: (id, value) => run(() => database.ref('kioskCatalog').child(id).set(value)),
     getBoost: () => run(() => read(database.ref('config/boost'))),
     getChallenge: (id) => run(() => read(database.ref('challengePool').child(id))),
-    getEndspurtItem: (id) => run(async () => {
-      const items = nlEndspurtSource(await read(database.ref('endspurt/items')));
-      const item = Object.hasOwn(items, id) ? items[id] : null;
-      return typeof item?.title === 'string' && item.title.trim() && !nlIsEndspurtPlaceholder(id, item) ? item : null;
-    }),
+    getEndspurtItem: (id) => run(() => read(database.ref('endspurt/items').child(id))),
     getBadgeSetting: (id) => run(() => read(database.ref('badgeSettings').child(id))),
     getBadgeRedemption: (hash) => run(() => read(gameRef('badgeRedemptions').child(hash))),
     updateBadgeRedemption: (hash, update) => run(() => badgeTransaction(gameRef('badgeRedemptions').child(hash), update)),
@@ -122,6 +117,36 @@ function rtdbStore(database) {
       const archived = Object.values(await read(database.ref('archiv')) || {}).filter((entry) => entry?.name);
       return [...current, ...archived.map((entry) => ({ ...entry, isArchived: true }))];
     }),
+    adminLeaderboardProfile: async (name, { archive = false, test = false } = {}) => {
+      const key = name.replace(/[.#$[\]/]/g, '_');
+      const statsKey = createHash('sha256').update(name).digest('hex').slice(0, 32);
+      const results = await Promise.allSettled([
+        run(() => read(database.ref(archive ? 'archiv' : 'leaderboard').child(key))),
+        test ? null : run(() => read(database.ref('stats').child(statsKey))),
+        test ? null : run(() => read(database.ref('timeline').orderByChild('name').equalTo(name).limitToLast(300)))
+      ]);
+      const [row, stats, log] = results.map((item) => item.status === 'fulfilled' ? item.value : null);
+      const history = log && { badges: [], achievements: [], latestActivity: null, lastCodeTs: null };
+      if (history) {
+        const badges = new Set();
+        const achievements = new Set();
+        for (const event of Object.values(log)) {
+          if (event?.name !== name) continue;
+          const value = Number(event.ts);
+          const ts = value > 0 && value < 1e12 ? value * 1000 : value;
+          if (Number.isFinite(ts) && ts > 1e12 && ts <= Date.now() + 86400000) {
+            history.latestActivity = Math.max(history.latestActivity || 0, ts);
+            if (event.type === 'code') history.lastCodeTs = Math.max(history.lastCodeTs || 0, ts);
+          }
+          const title = typeof event.title === 'string' ? event.title.trim().slice(0, 120) : '';
+          if (title && event.type === 'badge') badges.add(title);
+          if (title && event.type === 'achievement') achievements.add(title);
+        }
+        history.badges = [...badges];
+        history.achievements = [...achievements];
+      }
+      return { row: row?.name === name ? row : null, stats, history, incomplete: results.some((item) => item.status === 'rejected') };
+    },
     listSocial: () => run(() => read(database.ref('social').orderByChild('ts').limitToLast(180))),
     publishSocial: (key, post) => run(async () => {
       const ref = database.ref('social').child(key);

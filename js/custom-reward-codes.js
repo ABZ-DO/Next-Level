@@ -424,7 +424,9 @@ async function nlLoadCustomRewardHistory(name = '') {
     const root = nlDb().ref(NL_CUSTOM_REWARD_ROOT);
     const snapshot = await nlNetworkDeadline(root.once('value'));
     if (!current()) return;
-    const rows = nlCustomRewardHistoryRows(snapshot.val(), target);
+    const available = nlCustomRewardHistoryRows(snapshot.val(), target);
+    const rows = name ? available : available.sort((a, b) => (Number(b.row.createdAt) || 0) - (Number(a.row.createdAt) || 0) ||
+      a.hash.localeCompare(b.hash)).slice(0, NL_REWARD_HISTORY_LIMIT);
     if (!rows.length) {
       nlRewardHistoryPages.delete(list);
       list.replaceChildren();

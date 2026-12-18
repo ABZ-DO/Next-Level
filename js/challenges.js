@@ -184,14 +184,17 @@ function challengeSlotOrder(entry) {
 }
 
 function challengeDailyContexts(assign, day) {
-  if (assign.dailyContexts?.day === day) return assign.dailyContexts;
-  const contexts = { day };
-  for (const meta of CHALLENGE_SLOTS.filter((slot) => slot.period === 'day')) {
+  const contexts = assign.dailyContexts?.day === day ? assign.dailyContexts : { day };
+  for (const meta of CHALLENGE_SLOTS) {
+    if (meta.period !== 'day' || contexts[meta.slot]) continue;
     const slot = meta.slot;
     contexts[slot] = {};
-    // Spielstände mit der alten, flachen Zuteilung übernehmen.
     if (assign[slot + 'Stamp'] === day && assign[slot + 'Id']) {
-      contexts[slot][assign.place] = { id: assign[slot + 'Id'], order: assign[slot + 'Order'] || [] };
+      const id = assign[slot + 'Id'];
+      const entry = challengeById(id);
+      // Older saves can have an on-site-only assignment under today's mobile choice.
+      const originalPlace = entry && !entry.mobile ? 'zak' : assign.place;
+      contexts[slot][originalPlace] = { id, order: assign[slot + 'Order'] || [] };
     }
   }
   return (assign.dailyContexts = contexts);
@@ -202,19 +205,20 @@ function ensureDailyChallenge(assign, meta, day, contexts) {
   const stampKey = slot + 'Stamp';
   const idKey = slot + 'Id';
   const orderKey = slot + 'Order';
-  if (state[meta.doneMap]?.[day] && assign[stampKey] === day && assign[idKey]) return;
+  if (state[meta.doneMap]?.[day] && assign[stampKey] === day) return;
 
-  const list = eligibleChallenges(meta.category, assign.place, day);
-  const eligible = (choice) => choice?.id && list.some((entry) => entry.id === choice.id);
+  const candidates = eligibleChallenges(meta.category, assign.place, day);
+  const eligible = (choice) => choice?.id && candidates.some((entry) => entry.id === choice.id);
   const byPlace = contexts[slot];
+  const savedMobile = challengeById(byPlace.mobil?.id);
+  if (!byPlace.zak && savedMobile && !savedMobile.mobile) byPlace.zak = byPlace.mobil;
   const opposite = assign.place === 'mobil' ? 'zak' : 'mobil';
   let choice = byPlace[assign.place];
   if (!eligible(choice)) {
     if (eligible(byPlace[opposite])) {
       choice = { ...byPlace[opposite] };
     } else {
-      // Gleicher Tag, Platz und Pool ergeben auch nach einem erneuten Laden dieselbe Auswahl.
-      const sorted = list.sort((a, b) => (a.id < b.id ? -1 : Number(a.id > b.id)));
+      const sorted = candidates.sort((a, b) => (a.id < b.id ? -1 : Number(a.id > b.id)));
       const seed = stringSeed(`${state.name || ''}:${day}:${slot}:${assign.place}`);
       const entry = sorted.length ? sorted[seed % sorted.length] : null;
       choice = { id: entry?.id || '', order: challengeSlotOrder(entry) };
@@ -222,7 +226,7 @@ function ensureDailyChallenge(assign, meta, day, contexts) {
     byPlace[assign.place] = choice;
   }
   assign[idKey] = choice.id;
-  assign[orderKey] = choice.order;
+  assign[orderKey] = choice.order || [];
   assign[stampKey] = day;
 }
 
@@ -231,7 +235,7 @@ function ensureChallengeAssign() {
   const assign = state.challengeAssign;
   const today = getTodayStr();
   const week = getWeekKey();
-  if (assign.day !== today || !assign.place) return false;
+  if (assign.day !== today || !['zak', 'mobil'].includes(assign.place)) return false;
   const contexts = challengeDailyContexts(assign, today);
   CHALLENGE_SLOTS.forEach((meta) => {
     if (meta.period === 'day') {
@@ -260,16 +264,21 @@ const CHALLENGE_FIRST_SEED_IDS = [
 
 async function loadChallengePool() {
   let remote = null;
+  let confirmedEmpty = false;
   try {
     if (typeof firebase !== 'undefined' && firebase.database) {
-      const snap = await firebase.database().ref('challengePool').once('value');
+      const read = firebase.database().ref('challengePool').once('value');
+      const snap = await (typeof nlNetworkDeadline === 'function' ? nlNetworkDeadline(read) : read);
       remote = snap.val();
+      confirmedEmpty = remote == null;
     }
   } catch (error) {
     console.warn('Challenge-Pool:', error);
   }
   if (remote && typeof remote === 'object') {
-    challengePool = Object.keys(remote).map((key) => normalizeChallenge(remote[key]));
+    challengePool = Object.entries(remote)
+      .filter(([, entry]) => entry && typeof entry === 'object')
+      .map(([id, entry]) => normalizeChallenge({ ...entry, id }));
   } else {
     let parsed = null;
     try {
@@ -280,15 +289,13 @@ async function loadChallengePool() {
     }
     if (parsed && parsed.length && parsed.every((entry) => CHALLENGE_FIRST_SEED_IDS.includes(entry.id))) parsed = null;
     challengePool = parsed || challengeSeed().map(normalizeChallenge);
-    if (window.NLSecurity && NLSecurity.isAdmin() && typeof firebase !== 'undefined') {
+    if (confirmedEmpty && window.NLSecurity && NLSecurity.isAdmin()) {
       saveChallengePool();
     }
   }
   challengePoolReady = true;
   localStorage.setItem('nlChallengePool', JSON.stringify(challengePool));
-  const previousAssignment = JSON.stringify(state.challengeAssign);
   renderChallenges();
-  if (previousAssignment !== JSON.stringify(state.challengeAssign)) saveState();
 }
 
 async function saveChallengePool() {
@@ -304,40 +311,32 @@ async function saveChallengePool() {
 
 function renderChallengePlace() {
   const assign = state.challengeAssign;
-  const currentPlace = assign?.day === getTodayStr() ? assign.place : '';
+  const selected = assign?.day === getTodayStr() ? assign.place : '';
+  const picker = document.getElementById('challengePlace');
+  if (picker) picker.hidden = false;
   for (const place of ['zak', 'mobil']) {
-    const btn = document.getElementById('challengePlace-' + place);
-    if (!btn) continue;
-    const selected = currentPlace === place;
-    btn.setAttribute('aria-pressed', String(selected));
-    btn.classList.toggle('btn-gold', selected);
-    btn.classList.toggle('btn-ghost', !selected);
-    btn.disabled = challengeDailyCompletionPending;
+    const button = document.getElementById('challengePlace-' + place);
+    if (!button) continue;
+    button.setAttribute('aria-pressed', String(selected === place));
+    button.disabled = challengeDailyCompletionPending;
   }
-  return !!currentPlace;
+  return !!selected;
 }
 
-function refreshChallengeHistory() {
-  if (!processHistory({ initializeRank: false })) return;
-  renderStreak();
-  updateActivityBar();
-}
-
-function renderChallenges() {
+function renderChallenges({ persistAssignment = true } = {}) {
   const gear = document.getElementById('challengeGear');
   if (gear) gear.hidden = !(window.NLSecurity && NLSecurity.isAdmin() && !state.adminPreview);
-  const place = document.getElementById('challengePlace');
   const placeChosen = renderChallengePlace();
-  const ready = challengePoolReady && ensureChallengeAssign();
-  if (place) place.hidden = false;
+  const before = persistAssignment && placeChosen ? JSON.stringify(state.challengeAssign) : '';
+  const ready = challengePoolReady && placeChosen && ensureChallengeAssign();
   const loading = document.getElementById('challengeLoading');
   if (loading) loading.hidden = !placeChosen || challengePoolReady;
   document.querySelectorAll('#tab-challenges .challenge-section-title, #tab-challenges .challenge-deck, #tab-challenges .modul-challenge-counter').forEach((el) => {
     el.hidden = !ready;
   });
   if (!ready) {
-    if (state.challengeAssign?.modulDailyStamp !== getTodayStr()) updateChallengeModuleReward('daily', null);
-    if (state.challengeAssign?.modulWeeklyStamp !== getWeekKey()) updateChallengeModuleReward('weekly', null);
+    updateChallengeModuleReward('daily', null);
+    updateChallengeModuleReward('weekly', null);
     return;
   }
   if (typeof nlReportChallenges === 'function') nlReportChallenges();
@@ -346,7 +345,16 @@ function renderChallenges() {
   ['dailyDateLabel', 'modulDailyDateLabel'].forEach((id) => _setEl(id, date));
   ['weekLabel', 'modulWeekLabel'].forEach((id) => _setEl(id, week));
   CHALLENGE_SLOTS.forEach(renderChallengeSlot);
+  if (before && before !== JSON.stringify(state.challengeAssign)) saveState();
   if (typeof _updateModulCounter === 'function') _updateModulCounter();
+}
+
+function updateChallengeModuleReward(type, entry) {
+  if (!state._pendingChallenges && !entry) return;
+  const pending = state._pendingChallenges ||= {};
+  pending[type + 'ModulCode'] = entry?.code || '';
+  pending[type + 'ModulXP'] = entry?.xp || 0;
+  pending[type + 'ModulTitle'] = entry?.title || '';
 }
 
 function renderChallengeSlot(meta) {
@@ -367,7 +375,7 @@ function renderChallengeSlot(meta) {
         ? 'In dieser Kategorie gibt es gerade nur Aufgaben, die vor Ort im ZAK zu erledigen sind.'
         : 'Für heute ist keine aktive Challenge in dieser Kategorie übrig.'
   );
-  // Die Wochenaufgabe bleibt die ganze Woche dieselbe, auch wenn sie an einem mobilen Tag nur vor Ort geht.
+  // Die Wochenaufgabe bleibt die ganze Woche dieselbe. An einem mobilen Tag steht dabei, wenn sie nur vor Ort geht.
   const descEl = document.getElementById(meta.desc);
   if (descEl) {
     let placeNote = descEl.parentElement.querySelector('.challenge-place-note');
@@ -376,7 +384,7 @@ function renderChallengeSlot(meta) {
       placeNote.className = 'challenge-place-note';
       descEl.after(placeNote);
     }
-    const onSiteOnly = !!(meta.period === 'week' && entry && !entry.mobile && assign.place === 'mobil' && !done);
+    const onSiteOnly = !!(entry && meta.period === 'week' && !entry.mobile && assign.place === 'mobil' && !done);
     placeNote.hidden = !onSiteOnly;
     placeNote.textContent = onSiteOnly ? 'Geht nur vor Ort im ZAK. Die Aufgabe bleibt bis zum Ende der Woche stehen.' : '';
   }
@@ -416,13 +424,6 @@ function renderChallengeSlot(meta) {
   if (meta.slot === 'modulWeekly') updateChallengeModuleReward('weekly', entry);
 }
 
-function updateChallengeModuleReward(type, entry) {
-  const pending = state._pendingChallenges || (state._pendingChallenges = {});
-  pending[type + 'ModulCode'] = entry?.code || '';
-  pending[type + 'ModulXP'] = entry?.xp || 0;
-  pending[type + 'ModulTitle'] = entry?.title || '';
-}
-
 function quizMarkup(slot, entry, order) {
   const esc = window.NLSecurity ? NLSecurity.esc : (value) => String(value);
   if (entry.quizType === 'order') {
@@ -455,12 +456,13 @@ function chooseChallengePlace(place) {
   const assign = state.challengeAssign;
   const today = getTodayStr();
   if (assign.day === today && assign.place === place) return;
-  refreshChallengeHistory();
   if (assign.day === today && assign.place) challengeDailyContexts(assign, today);
+  if (typeof refreshDailyHistory === 'function') refreshDailyHistory();
   closeChallengeConfirm();
+  _pendingChallengeType = null;
   assign.place = place;
   assign.day = today;
-  renderChallenges();
+  renderChallenges({ persistAssignment: false });
   saveState();
 }
 
@@ -475,8 +477,12 @@ function moveQuizRow(slot, position, delta) {
   order[position] = order[next];
   order[next] = hold;
   assign[slot + 'Order'] = order;
-  const choice = assign.dailyContexts?.[slot]?.[assign.place];
-  if (choice && choice.id === assign[slot + 'Id']) choice.order = order;
+  const choices = assign.dailyContexts?.[slot];
+  if (choices) {
+    for (const choice of Object.values(choices)) {
+      if (choice.id === assign[slot + 'Id']) choice.order = order;
+    }
+  }
   renderChallengeSlot(meta);
 }
 
@@ -514,6 +520,8 @@ const CHALLENGE_DAY_LABEL = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 function openChallengeAdmin() {
   if (!(window.NLSecurity && NLSecurity.isAdmin())) return;
   challengeAdminPage = 1;
+  // The admin filter lives in the shared footer, including older generated view bundles.
+  document.getElementById('chAdminMobile')?.querySelector('option[value="check"]')?.remove();
   showChallengeAdminList();
   openModal('challengeAdminModal');
 }
@@ -681,6 +689,7 @@ function editChallengeDraft(id) {
 function toggleChallengeQuizFields() {
   const quiz = document.getElementById('chEditKind').value === 'quiz';
   document.getElementById('chEditQuizWrap').hidden = !quiz;
+  updateChallengeMobileNote();
 }
 
 function toggleChallengeModuleField() {
@@ -696,7 +705,7 @@ function toggleChallengeDays() {
   });
 }
 
-async function saveChallengeDraft(event) {
+function saveChallengeDraft(event) {
   event.preventDefault();
   if (!(window.NLSecurity && NLSecurity.isAdmin())) return false;
   const kind = document.getElementById('chEditKind').value;
@@ -729,18 +738,6 @@ async function saveChallengeDraft(event) {
     quizOptions,
     quizCorrect: quizType === 'order' ? quizOptions.map((_, index) => index) : quizCorrect
   });
-  if (draft.category.startsWith('modul') && draft.code && typeof nlHasCustomRewardCode === 'function') {
-    try {
-      if (await nlHasCustomRewardCode(nlDb(), draft.code)) {
-        showToast('Diesen Code gibt es bereits als Belohnungscode.');
-        return false;
-      }
-    } catch {
-      showToast('Der Code konnte gerade nicht auf Duplikate geprüft werden.');
-      return false;
-    }
-    if (!NLSecurity.isAdmin()) return false;
-  }
   const index = challengePool.findIndex((entry) => entry.id === draft.id);
   if (index >= 0) challengePool[index] = draft;
   else challengePool.push(draft);
@@ -792,7 +789,7 @@ confirmChallengeDone = function () {
 };
 
 function syncChallengesFromSheets() {
-  refreshChallengeHistory();
+  if (typeof refreshDailyHistory === 'function') refreshDailyHistory();
   if (challengePoolReady) {
     renderChallenges();
   } else if (!challengePoolLoading) {

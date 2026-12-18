@@ -842,14 +842,6 @@ async function nlSaveBadge() {
       if (taken.has(hash) || singles.has(upperHash) || ABZ_CODE_HASHES.includes(upperHash) || STALKER_CODE_HASHES.includes(upperHash)) {
         return showToast('Diesen Code gibt es schon.');
       }
-      if (typeof nlHasCustomRewardCode === 'function') {
-        try {
-          if (await nlHasCustomRewardCode(db, perma)) return showToast('Diesen Code gibt es bereits als Belohnungscode.');
-        } catch {
-          return showToast('Der Code konnte gerade nicht auf Duplikate geprüft werden.');
-        }
-        if (!nlAdminView() || _nlEditId !== id) return;
-      }
       pub.permaHash = base?.hash === hash ? null : hash;
       updates['badgeAdmin/' + id + '/permacode'] = perma;
     } else if (permaOff) {
@@ -1023,7 +1015,7 @@ const NL_REACTIONS = ['♥️', '👍', '🎉', '🔥', '😂', '👏'];
 let _nlSocial = {};
 let _nlNews = {};
 let _nlNewsEditKey = '';
-let _nlNewsWasPinned = false;
+let _nlNewsOriginalPin = 'none';
 let _nlNewsBusy = false;
 const NL_NEWS_PIN_KEY = '_pinned';
 const NL_SOCIAL_KEY = /^[A-Za-z0-9_-]{1,160}$/;
@@ -1331,32 +1323,56 @@ async function reactSocial(key, index) {
   }
 }
 
-// Beide Betriebsarten verwenden dieselbe ID; im Kontomodus prüft Firebase die UID.
-function nlNewsReactionKey(name) {
-  return name ? 'nl_' + NLSecurity.sha256(name) : '';
+function nlNewsAuthUid() {
+  const user = typeof firebase !== 'undefined' && firebase.auth?.()?.currentUser;
+  return !user?.isAnonymous && typeof user?.uid === 'string' &&
+    /^[A-Za-z0-9_-]{1,128}$/.test(user.uid) ? user.uid : '';
+}
+
+function nlNewsViewerUid() {
+  if (!state.name) {
+    if (nlSocialUsesDirectFirebase()) return '';
+    const uid = nlNewsAuthUid();
+    return /^nl_[a-f0-9]{64}$/.test(uid) ? '' : uid;
+  }
+  // Ein Next-Level-Profil nutzt in beiden Modi denselben Reaktionsschlüssel.
+  return typeof NLSecurity.sha256 === 'function' ? 'nl_' + NLSecurity.sha256(state.name) : '';
 }
 
 const _nlNewsReactionPending = new Set();
 async function reactNews(key, index) {
-  const name = state.name;
   const emoji = Number.isInteger(index) && NL_REACTIONS[index];
+  const exists = () => typeof key === 'string' && NL_FEED_KEY.test(key) &&
+    Object.hasOwn(_nlNews, key) && nlIsNews(_nlNews[key], key);
   const db = nlDb();
-  const isNews = () => typeof key === 'string' && NL_FEED_KEY.test(key) && Object.hasOwn(_nlNews, key) &&
-    nlIsNews(_nlNews[key], key);
-  if (!name || !db || !emoji || !isNews()) return;
-  const me = nlNewsReactionKey(name);
-  const path = `news/${key}/reactions/${me}`;
+  if (!db || !emoji || !exists()) return;
+  const uid = nlNewsViewerUid();
+  const direct = nlSocialUsesDirectFirebase();
+  if (!uid) return showToast('Melde dich mit deiner Next-Level-PIN an, um auf diese News zu reagieren.');
+  const name = state.name;
+  const sameViewer = () => nlSocialUsesDirectFirebase() === direct &&
+    state.name === name && nlNewsViewerUid() === uid;
+  const path = `news/${key}/reactions/${uid}`;
   if (_nlNewsReactionPending.has(path)) return;
   _nlNewsReactionPending.add(path);
   try {
-    if (!nlSocialUsesDirectFirebase() && !(await nlSyncFirebaseSession())) {
-      if (state.name === name) showToast('Bitte melde dich erneut mit deiner PIN an, um zu reagieren.');
+    if (!direct && name && typeof nlSyncFirebaseSession === 'function' && !(await nlSyncFirebaseSession())) {
+      if (sameViewer()) showToast('Bitte melde dich erneut mit deiner PIN an, um zu reagieren.');
       return;
     }
-    if (state.name !== name || !isNews()) return;
-    await db.ref(path).transaction((current) => current === emoji ? null : emoji);
-  } catch {
-    if (state.name === name) showToast('Die Reaktion wurde nicht gespeichert.');
+    if (!sameViewer() || !exists()) return;
+    if (!direct && nlNewsAuthUid() !== uid) {
+      return showToast('Bitte melde dich erneut mit deiner Next-Level-PIN an.');
+    }
+    const write = db.ref(path).transaction((current) =>
+      sameViewer() && exists() ? (current === emoji ? null : emoji) : undefined, undefined, false);
+    await (typeof nlNetworkDeadline === 'function' ? nlNetworkDeadline(write) : write);
+  } catch (error) {
+    if (sameViewer()) {
+      const denied = /permission[-_]denied/i.test(error?.code || '');
+      showToast(direct && denied ? 'Firebase erlaubt hier noch keine News-Reaktionen im Browsermodus.' :
+        'Die Reaktion wurde nicht gespeichert. Bitte versuch es erneut.');
+    }
   } finally {
     _nlNewsReactionPending.delete(path);
   }
@@ -1389,6 +1405,7 @@ async function deleteSocialPost(key) {
 
 let _nlFeedFilter = 'all';
 let _nlFeedPage = 1;
+let _nlFeedIdentity;
 const NL_FEED_PAGE_SIZE = 12;
 const _nlFeedKnown = { social: null, news: null };
 const _nlFeedNodes = new WeakMap();
@@ -1409,6 +1426,7 @@ function nlSetSocialMarkup(el, html) {
 }
 
 function nlRefreshAccountSocial() {
+  nlRenderTimeline();
   if (nlSocialUsesDirectFirebase()) return _nlSubscribeDirectSocial?.();
   const name = state.name;
   if (!name || _nlSocialLive || _nlSocialLoading || typeof kioskApi !== 'function') return;
@@ -1473,6 +1491,7 @@ function nlBindSocialFeeds() {
       clear();
       if (user) subscribe(false);
     }
+    nlRenderTimeline({ social: false });
   });
 }
 
@@ -1585,7 +1604,7 @@ function nlAgoShort(ts) {
 }
 
 /** Wer wie reagiert hat. Alte Herzen aus der ersten Fassung zählen als ♥️. */
-function nlReactions(post, me = state.name ? nlKey(state.name) : '') {
+function nlReactions(post, me = state.name ? nlKey(state.name) : '', includeHearts = true) {
   const who = {};
   const seen = new Set();
   let mine = '';
@@ -1601,7 +1620,7 @@ function nlReactions(post, me = state.name ? nlKey(state.name) : '') {
       if (NL_REACTIONS.includes(emoji)) add(emoji, person);
     });
   }
-  if (post.hearts && typeof post.hearts === 'object') {
+  if (includeHearts && post.hearts && typeof post.hearts === 'object') {
     Object.keys(post.hearts).forEach((person) => {
       if (!seen.has(nlKey(person))) add('♥️', nlKey(person));
     });
@@ -1631,22 +1650,21 @@ function nlRefreshFeedTimes(el) {
   });
 }
 
-function nlReactionHtml(key, post, news = false) {
-  const me = news ? nlNewsReactionKey(state.name) : (state.name ? nlKey(state.name) : '');
-  const info = nlReactions(post, me);
+function nlReactionHtml(key, post, { news = false, uid = '' } = {}) {
+  const info = news ? nlReactions(post, uid, false) : nlReactions(post);
   const action = news ? 'reactNews' : 'reactSocial';
   const pickerId = news ? `news-reactions-${key}` : `reactions-${key}`;
+  const canReact = !news || !!uid;
   const names = (list) => list.slice(0, 8).join(', ') + (list.length > 8 ? ' und ' + (list.length - 8) + ' weitere' : '');
   const pills = NL_REACTIONS.map((emoji, index) => {
     const list = info.who[emoji];
     if (!list) return '';
     const mine = info.mine === emoji;
     const label = `${NL_REACTION_LABELS[index]}: ${list.length}`;
-    if (!me) return `<span class="react-count" aria-label="${label}">${emoji} ${list.length}</span>`;
-    const title = news ? label : nlEsc(names(list));
-    return `<button type="button" class="react-btn${mine ? ' mine' : ''}" data-feed-action="react-${index}" onclick="${action}('${key}',${index})" aria-pressed="${mine}" aria-label="${label}" title="${title}"><span aria-hidden="true">${emoji}</span>${list.length}</button>`;
+    if (!canReact) return `<span class="react-count" role="img" aria-label="${label}">${emoji} ${list.length}</span>`;
+    return `<button type="button" class="react-btn${mine ? ' mine' : ''}" data-feed-action="react-${index}" onclick="${action}('${key}',${index})" aria-pressed="${mine}" aria-label="${label}" title="${news ? label : nlEsc(names(list))}"><span aria-hidden="true">${emoji}</span>${list.length}</button>`;
   }).join('');
-  const picker = me ?
+  const picker = canReact ?
     `<span class="react-add"><button type="button" class="react-btn react-more" data-feed-action="picker" onclick="nlTogglePicker(this)" aria-expanded="false" aria-controls="${pickerId}">${NL_FEED_REACT_ICON} Reagieren</button>` +
     `<span class="react-picker" id="${pickerId}" role="group" aria-label="Emoji auswählen" hidden>` +
     NL_REACTIONS.map(
@@ -1676,6 +1694,7 @@ function nlPostHtml(key, post, people) {
 
 function renderNewsFeed(items) {
   _nlNews = items || {};
+  nlRenderGlobalNews();
   nlRenderTimeline({ social: false });
   _nlFeedKnown.news = new Set(Object.keys(_nlNews));
 }
@@ -1686,21 +1705,43 @@ function nlIsNews(value, key) {
 
 function nlPinnedNews(items) {
   const key = items?.[NL_NEWS_PIN_KEY]?.key;
-  return typeof key === 'string' && NL_FEED_KEY.test(key) &&
-    Object.hasOwn(items, key) && nlIsNews(items[key], key) ? key : '';
+  return typeof key === 'string' && NL_FEED_KEY.test(key) && Object.hasOwn(items, key) &&
+    nlIsNews(items[key], key) ? key : '';
 }
 
-function nlNewsHtml(key, value, pinned = false) {
+function nlNewsPinScope(items) {
+  if (!nlPinnedNews(items)) return 'none';
+  return items[NL_NEWS_PIN_KEY].global === true ? 'global' : 'feed';
+}
+
+function nlRenderGlobalNews() {
+  const banner = document.getElementById('globalNews');
+  const text = document.getElementById('globalNewsText');
+  if (!banner || !text) return;
+  const key = nlNewsPinScope(_nlNews) === 'global' ? nlPinnedNews(_nlNews) : '';
+  const message = key ? _nlNews[key].text : '';
+  banner.hidden = !message;
+  if (text.textContent !== message) text.textContent = message;
+}
+
+function nlOpenGlobalNews() {
+  switchTab('social', document.getElementById('navSocialBtn'));
+  const news = document.getElementById('socialNews');
+  news?.focus({ preventScroll: true });
+  news?.scrollIntoView({ block: 'nearest' });
+}
+
+function nlNewsHtml(key, value, pinned, uid) {
   const tools = nlAdminView()
     ? `<div class="feed-tools"><button type="button" class="social-tool" data-feed-action="edit" onclick="openNewsEditor('${key}')" title="News bearbeiten" aria-label="News bearbeiten">${NL_FEED_EDIT_ICON}</button>` +
       `<button type="button" class="social-tool social-delete" data-feed-action="delete" onclick="deleteNews('${key}')" title="News löschen" aria-label="News löschen">${NL_FEED_DELETE_ICON}</button></div>`
     : '';
   return (
     `<article class="feed-post feed-news${pinned ? ' feed-news-pinned' : ''}">` +
-    (pinned ? '<div class="feed-pin">📌 Angepinnt</div>' : '') +
+    (pinned ? `<div class="feed-pin">📌 ${nlNewsPinScope(_nlNews) === 'global' ? 'Überall angepinnt' : 'Angepinnt'}</div>` : '') +
     `<div class="feed-head"><div class="feed-meta"><strong class="feed-name">ABZ-Team</strong>${nlFeedTime(value.ts, true)}` +
     (value.edited ? '<span class="feed-time">bearbeitet</span>' : '') +
-    `</div>${tools}</div><p class="news-text">${nlEsc(value.text)}</p>${nlReactionHtml(key, value, true)}</article>`
+    `</div>${tools}</div><p class="news-text">${nlEsc(value.text)}</p>${nlReactionHtml(key, value, { news: true, uid })}</article>`
   );
 }
 
@@ -1768,7 +1809,7 @@ function nlPatchTimeline(feed, rows) {
 function nlRenderFeedPager(feed, pages) {
   let pager = document.getElementById('socialFeedPager');
   if (!pager) {
-    // Ältere gebündelte Ansichten haben den Platzhalter noch nicht.
+    // Auch mit einer älteren gebündelten Ansicht erreichbar.
     if (pages <= 1 || !feed.ownerDocument) return;
     pager = feed.ownerDocument.createElement('nav');
     pager.id = 'socialFeedPager';
@@ -1777,10 +1818,9 @@ function nlRenderFeedPager(feed, pages) {
     feed.before(pager);
   }
   const active = document.activeElement;
-  const hadFocus = pager.contains(active);
   pager.hidden = pages <= 1;
   if (pager.hidden) {
-    if (hadFocus) document.querySelector('#tab-social .social-filter.active')?.focus({ preventScroll: true });
+    if (pager.contains(active)) document.querySelector('#tab-social .social-filter.active')?.focus({ preventScroll: true });
     return;
   }
   nlSetSocialMarkup(pager,
@@ -1812,10 +1852,16 @@ function nlRenderTimeline({ social = true, news = true } = {}) {
     const pinnedKey = nlPinnedNews(_nlNews);
     const pinned = notices.find((row) => row.key === pinnedKey);
     const shown = pinned ? [pinned, ...notices.filter((row) => row !== pinned).slice(0, 59)] : notices.slice(0, 60);
+    const uid = nlNewsViewerUid();
     nlPatchTimeline(newsFeed, nlTimelineRows(shown, _nlFeedKnown.news,
-      (row) => nlNewsHtml(row.key, row.value, row === pinned), 'Noch keine News.'));
+      (row) => nlNewsHtml(row.key, row.value, row === pinned, uid), 'Noch keine News.'));
   }
   if (social && socialFeed) {
+    const identity = JSON.stringify([state.name, nlSocialUid(), nlSocialUsesDirectFirebase()]);
+    if (identity !== _nlFeedIdentity) {
+      _nlFeedPage = 1;
+      _nlFeedIdentity = identity;
+    }
     const mine = _nlFeedFilter === 'mine';
     const matching = mine ? posts.filter((row) => nlOwnSocialPost(row.value)) : posts;
     const pages = Math.max(1, Math.ceil(matching.length / NL_FEED_PAGE_SIZE));
@@ -1925,8 +1971,9 @@ function nlSetPickerOpen(wrap, open) {
   wrap.querySelector('.react-picker').hidden = !open;
 }
 
+const NL_FEED_PICKER = ':is(#socialFeed, #newsFeed) .react-add';
 function nlClosePickers(except) {
-  document.querySelectorAll(':is(#socialFeed, #newsFeed) .react-add.open').forEach((wrap) => {
+  document.querySelectorAll(NL_FEED_PICKER + '.open').forEach((wrap) => {
     if (wrap !== except) nlSetPickerOpen(wrap, false);
   });
 }
@@ -1946,13 +1993,13 @@ function nlChooseReaction(button) {
 }
 
 function nlCloseOutsidePicker(event) {
-  nlClosePickers(event.target.closest?.(':is(#socialFeed, #newsFeed) .react-add'));
+  nlClosePickers(event.target.closest?.(NL_FEED_PICKER));
 }
 document.addEventListener('click', nlCloseOutsidePicker);
 document.addEventListener('focusin', nlCloseOutsidePicker);
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
-  const wrap = event.target.closest?.(':is(#socialFeed, #newsFeed) .react-add.open');
+  const wrap = event.target.closest?.(NL_FEED_PICKER + '.open');
   if (!wrap) return;
   event.preventDefault();
   nlSetPickerOpen(wrap, false);
@@ -1967,13 +2014,13 @@ setInterval(() => {
 
 function openNewsEditor(key) {
   if (!nlAdminView() || _nlNewsBusy) return;
-  _nlNewsEditKey = key && key !== NL_NEWS_PIN_KEY && NL_FEED_KEY.test(key) && Object.hasOwn(_nlNews, key) && _nlNews[key]?.text ? key : '';
-  _nlNewsWasPinned = !!_nlNewsEditKey && nlPinnedNews(_nlNews) === _nlNewsEditKey;
+  _nlNewsEditKey = key && NL_FEED_KEY.test(key) && Object.hasOwn(_nlNews, key) && nlIsNews(_nlNews[key], key) ? key : '';
+  _nlNewsOriginalPin = nlPinnedNews(_nlNews) === _nlNewsEditKey ? nlNewsPinScope(_nlNews) : 'none';
   const field = document.getElementById('newsText');
   const title = document.getElementById('newsEditorTitle');
   if (field) field.value = _nlNewsEditKey ? _nlNews[_nlNewsEditKey].text || '' : '';
   if (title) title.textContent = _nlNewsEditKey ? 'News bearbeiten' : 'Neue News';
-  document.getElementById('newsPinned').checked = _nlNewsWasPinned;
+  document.getElementById('newsPinScope').value = _nlNewsOriginalPin;
   document.getElementById('newsSaveBtn').textContent = _nlNewsEditKey ? 'Speichern' : 'Veröffentlichen';
   const remove = document.getElementById('newsDeleteBtn');
   if (remove) remove.hidden = !_nlNewsEditKey;
@@ -1988,23 +2035,39 @@ async function saveNews() {
   const news = nlDb()?.ref('news');
   if (!news) return showToast('Der Feed ist gerade nicht erreichbar.');
   const existing = _nlNewsEditKey;
+  if (existing && (!Object.hasOwn(_nlNews, existing) || !nlIsNews(_nlNews[existing], existing))) {
+    return showToast('Diese News ist nicht mehr verfügbar.');
+  }
   const key = existing || nlPostKey();
-  const pin = document.getElementById('newsPinned').checked;
+  const selection = document.getElementById('newsPinScope').value;
+  const pinScope = ['feed', 'global'].includes(selection) ? selection : 'none';
+  const originalPin = _nlNewsOriginalPin;
+  const pin = pinScope === 'none' ? null : { key, ...(pinScope === 'global' ? { global: true } : {}) };
   const ts = Date.now();
+  // Nur Text und Änderungszeit schreiben: vorhandene und gleichzeitig eingehende Reaktionen bleiben erhalten.
   const changes = existing ? { [`${key}/text`]: text, [`${key}/edited`]: ts } : { [key]: { text, ts } };
   // Genau ein Verweis. Speichern und Anpinnen laufen in demselben Datenbank-Update.
-  if (pin && !_nlNewsWasPinned) changes[NL_NEWS_PIN_KEY] = { key };
+  if (pin && originalPin === 'none') changes[NL_NEWS_PIN_KEY] = pin;
   const button = document.getElementById('newsSaveBtn');
   _nlNewsBusy = true;
   button.disabled = true;
   try {
     await news.update(changes);
-    if (!pin && _nlNewsWasPinned) {
-      try { await nlClearNewsPin(news, key); }
-      catch { return showToast('Text gespeichert, aber der Pin konnte nicht gelöst werden.'); }
+    if (originalPin !== 'none' && pinScope !== originalPin) {
+      try {
+        const result = await nlChangeNewsPin(news, key, pin, originalPin);
+        if (result?.committed === false) {
+          closeModal('newsEditorModal');
+          return showToast('Text gespeichert. Der Pin wurde inzwischen geändert.');
+        }
+      } catch {
+        return showToast('Text gespeichert, aber die Änderung am Pin wurde nicht gespeichert.');
+      }
     }
     closeModal('newsEditorModal');
-    showToast(changes[NL_NEWS_PIN_KEY] ? 'News gespeichert und angepinnt.' : existing ? 'News geändert.' : 'News veröffentlicht.');
+    showToast(changes[NL_NEWS_PIN_KEY] || (pin && pinScope !== originalPin)
+      ? pinScope === 'global' ? 'News auf allen Seiten angepinnt.' : 'News im Feed angepinnt.'
+      : existing ? 'News geändert.' : 'News veröffentlicht.');
   } catch (error) {
     showToast('Die News wurde nicht gespeichert.');
   } finally {
@@ -2013,9 +2076,12 @@ async function saveNews() {
   }
 }
 
-function nlClearNewsPin(news, key) {
-  // Einen inzwischen von jemand anderem gesetzten Pin nicht entfernen.
-  return news.child(NL_NEWS_PIN_KEY).transaction((current) => current?.key === key ? null : undefined, undefined, false);
+function nlChangeNewsPin(news, key, replacement = null, expectedScope) {
+  // Einen inzwischen neu gesetzten oder umgestellten Pin nicht überschreiben.
+  return news.child(NL_NEWS_PIN_KEY).transaction((current) => {
+    if (current?.key !== key || (expectedScope && expectedScope !== (current.global === true ? 'global' : 'feed'))) return;
+    return replacement;
+  }, undefined, false);
 }
 
 async function deleteNews(key) {
@@ -2031,7 +2097,7 @@ async function deleteNews(key) {
     await news.child(target).remove();
     closeModal('newsEditorModal');
     showToast('News gelöscht.');
-    if (wasPinned) await nlClearNewsPin(news, target).catch(() => {});
+    if (wasPinned) await nlChangeNewsPin(news, target).catch(() => {});
   } catch (error) {
     showToast('Die News wurde nicht gelöscht.');
   } finally {
@@ -2047,7 +2113,6 @@ function postNews() {
 /* ============================== Boost ============================== */
 
 let _nlBoost = { xp: 1, kohle: 1, label: '' };
-let _nlPersonalBoostTimer;
 
 function nlFactor(value) {
   const n = Number(String(value).replace(',', '.'));
@@ -2066,18 +2131,6 @@ function nlFactorText(n) {
 }
 
 function nlRenderBoost() {
-  const personal = typeof nlPersonalRewardBoost === 'function' ? nlPersonalRewardBoost() : null;
-  const personalBanner = document.getElementById('personalRewardBoostBanner');
-  if (personalBanner) {
-    clearTimeout(_nlPersonalBoostTimer);
-    personalBanner.hidden = !personal?.until;
-    if (personal?.until) {
-      personalBanner.innerHTML = `<span class="boost-icon" aria-hidden="true">⚡</span><div><strong>Dein persönlicher Boost</strong><span>${nlEsc(nlRewardBoostLabel(personal))} · Nächster Ablauf: ${nlEsc(nlWhen(personal.until))}. Pro Belohnung zählt der stärkste Faktor.</span></div>`;
-      _nlPersonalBoostTimer = setTimeout(nlRenderBoost, Math.min(60_000, Math.max(0, personal.until - Date.now())));
-    } else {
-      personalBanner.replaceChildren();
-    }
-  }
   const banner = document.getElementById('boostBanner');
   const active = _nlBoost.xp !== 1 || _nlBoost.kohle !== 1;
   if (banner) {
@@ -2086,7 +2139,8 @@ function nlRenderBoost() {
       const parts = [];
       if (_nlBoost.xp !== 1) parts.push('XP ' + nlFactorText(_nlBoost.xp));
       if (_nlBoost.kohle !== 1) parts.push('Kohle ' + nlFactorText(_nlBoost.kohle));
-      banner.innerHTML = `<span class="boost-icon">🚀</span><div><strong>${nlEsc(_nlBoost.label || 'Boost aktiv')}</strong><span>${nlEsc(parts.join(' · '))} auf Spielbelohnungen. Bonuscodes und ABZ-Boxen bleiben unverändert.</span></div>`;
+      const label = _nlBoost.label ? ` · ${nlEsc(_nlBoost.label)}` : '';
+      banner.innerHTML = `<span class="boost-icon" aria-hidden="true">🚀</span><div><strong>Boost aktiv${label}</strong><span>${nlEsc(parts.join(' · '))} auf Spielbelohnungen. Bonuscodes und ABZ-Boxen bleiben unverändert.</span></div>`;
     }
   }
   const state1 = document.getElementById('boostState');
@@ -2149,64 +2203,73 @@ const NL_REWARD_SETS = [
   { id: 'XXL', xp: 500, kohle: 100 }
 ];
 const NL_REWARDS_API = '/api/admin/bonus-codes';
+const NL_REWARD_HISTORY_LIMIT = 100;
 const NL_REWARD_PAGE_SIZE = 10;
 const nlRewardHistoryPages = new WeakMap();
 let _nlRewardCreating = false;
 let _nlRewardRedeeming = false;
 let _nlRewardLoad = 0;
+let _nlRewardAdminRevision = 0;
+
+function nlRewardsDirect() {
+  return typeof nlUsesDirectFirebase === 'function' && nlUsesDirectFirebase();
+}
+
+function nlRewardAdminView() {
+  return nlAdmin() && (typeof state === 'undefined' || !state.adminPreview);
+}
 
 function nlRenderRewardSets() {
   const box = document.getElementById('rewardSets');
   if (!box) return;
-  document.getElementById('rewardMessageField').hidden = nlUsesDirectFirebase();
+  const message = document.getElementById('rewardMessageField');
+  if (message) message.hidden = nlRewardsDirect();
   box.innerHTML = NL_REWARD_SETS.map(
     (set) =>
-      `<button type="button" class="reward-set" onclick="nlMakeReward('${set.id}')"><strong>${set.id}</strong><span>${set.xp} XP · ${set.kohle} Kohle</span></button>`
+      `<button type="button" class="reward-set" onclick="nlMakeReward('${set.id}')" ${_nlRewardCreating ? 'disabled' : ''}><strong>${set.id}</strong><span>${set.xp} XP · ${set.kohle} Kohle</span></button>`
   ).join('');
 }
 
-function nlRewardButton(label, action) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'btn btn-ghost btn-sm';
-  button.textContent = label;
-  button.onclick = action;
-  return button;
-}
-
 function nlHostedRewardError(error) {
-  return {
+  return ({
     BONUS_AMOUNT: 'Trage ganze Zahlen von 0 bis 5.000 ein. Der Code braucht XP oder Kohle.',
     ADMIN: 'Bitte gib den Admin-Code erneut ein.'
-  }[error.code] || 'Der Code wurde nicht gespeichert.';
+  })[error.code] || 'Der Code wurde nicht gespeichert.';
 }
 
 async function nlMakeReward(setId) {
   const preset = NL_REWARD_SETS.find(({ id }) => id === setId);
-  if (!preset || !nlAdminView() || _nlRewardCreating) return;
-  const direct = nlUsesDirectFirebase();
+  if (!preset || !nlRewardAdminView() || _nlRewardCreating) return;
+  const direct = nlRewardsDirect();
+  const msg = document.getElementById('rewardMsg')?.value || '';
   const out = document.getElementById('rewardResult');
-  const buttons = document.querySelectorAll('#rewardSets button');
+  const revision = _nlRewardAdminRevision;
   _nlRewardCreating = true;
-  buttons.forEach((button) => { button.disabled = true; });
-  out.hidden = false;
-  out.textContent = 'Wird gespeichert …';
+  nlRenderRewardSets();
+  if (out) {
+    out.hidden = false;
+    out.textContent = 'Wird gespeichert …';
+  }
   try {
     const { code, xp, kohle, remembered } = direct
       ? await nlCreatePresetReward(nlDb(), preset)
-      : await kioskAdminApi(NL_REWARDS_API, 'POST', { set: setId, msg: document.getElementById('rewardMsg').value });
-    if (!nlAdminView()) return;
-    const label = document.createElement('code');
-    label.textContent = code;
-    out.replaceChildren(label, ` · ${nlNum(xp)} XP · ${nlNum(kohle)} Kohle`,
-      nlRewardButton('Kopieren', () => { if (nlAdminView()) nlCopy(code); }));
-    if (remembered === false) out.append('Bitte kopieren: Der Browser konnte den Code nicht merken.');
+      : await kioskAdminApi(NL_REWARDS_API, 'POST', { set: preset.id, msg });
+    if (!nlRewardAdminView() || revision !== _nlRewardAdminRevision) return;
+    if (typeof code !== 'string' || !code) throw new Error('REWARD_RESPONSE');
+    if (out) {
+      out.innerHTML = `Neuer Code: <code>${nlEsc(code)}</code> · ${nlNum(xp)} XP · ${nlNum(kohle)} Kohle <button type="button" class="btn btn-ghost btn-sm">Kopieren</button>`;
+      out.querySelector('button').onclick = () => { if (nlRewardAdminView()) nlCopy(code); };
+      if (remembered === false) out.append(' Bitte kopieren: Der Browser konnte den Code nicht merken.');
+    }
     await nlLoadRewards(true);
   } catch (error) {
-    if (nlAdminView()) out.textContent = direct ? 'Der Code konnte nicht in Firebase gespeichert werden.' : nlHostedRewardError(error);
+    if (!nlRewardAdminView() || revision !== _nlRewardAdminRevision) return;
+    const feedback = direct ? 'Der Code konnte nicht in Firebase gespeichert werden.' : nlHostedRewardError(error);
+    if (out) out.textContent = feedback;
+    else showToast(feedback);
   } finally {
     _nlRewardCreating = false;
-    document.querySelectorAll('#rewardSets button').forEach((button) => { button.disabled = false; });
+    document.getElementById('rewardSets')?.querySelectorAll('button').forEach((button) => { button.disabled = false; });
   }
 }
 
@@ -2219,19 +2282,28 @@ function nlCopy(text) {
   } else showToast(text);
 }
 
+function nlRewardButton(label, action) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'btn btn-ghost btn-sm';
+  button.textContent = label;
+  button.onclick = action;
+  return button;
+}
+
 function nlPaginateRewardHistory(list, rows, renderRows) {
-  const pages = Math.ceil(rows.length / NL_REWARD_PAGE_SIZE);
-  const draw = (requestedPage, focusDirection = 0) => {
-    const page = Math.max(0, Math.min(requestedPage, pages - 1));
+  const pages = Math.max(1, Math.ceil(rows.length / NL_REWARD_PAGE_SIZE));
+  const draw = (requested, direction = 0) => {
+    const page = Math.max(0, Math.min(requested, pages - 1));
     nlRewardHistoryPages.set(list, page);
     const start = page * NL_REWARD_PAGE_SIZE;
     const content = renderRows(rows.slice(start, start + NL_REWARD_PAGE_SIZE));
-    if (pages <= 1) return list.replaceChildren(content);
+    if (pages === 1) return list.replaceChildren(content);
     const pager = document.createElement('nav');
     pager.className = 'reward-pages';
     pager.setAttribute('aria-label', 'Seiten der Code-Historie');
-    const go = (direction) => {
-      if (nlAdminView() && list.contains(pager)) draw(page + direction, direction);
+    const go = (step) => {
+      if (nlRewardAdminView() && list.contains(pager)) draw(page + step, step);
     };
     const prev = nlRewardButton('Zurück', () => go(-1));
     prev.disabled = page === 0;
@@ -2242,10 +2314,7 @@ function nlPaginateRewardHistory(list, rows, renderRows) {
     status.textContent = `Seite ${page + 1} von ${pages} · ${start + 1}–${Math.min(start + NL_REWARD_PAGE_SIZE, rows.length)} von ${rows.length}`;
     pager.append(prev, status, next);
     list.replaceChildren(pager, content);
-    if (focusDirection) {
-      const target = focusDirection < 0 ? (prev.disabled ? next : prev) : (next.disabled ? prev : next);
-      target.focus({ preventScroll: true });
-    }
+    if (direction) (direction < 0 ? (prev.disabled ? next : prev) : (next.disabled ? prev : next)).focus();
   };
   draw(nlRewardHistoryPages.get(list) || 0);
 }
@@ -2270,6 +2339,7 @@ function nlRewardHistoryItem(code, placeholder, status, active, detail) {
 
 function nlClearRewardAdmin() {
   _nlRewardLoad++;
+  _nlRewardAdminRevision++;
   const list = document.getElementById('rewardHistory');
   if (list) {
     nlRewardHistoryPages.delete(list);
@@ -2288,23 +2358,30 @@ function nlClearRewardAdmin() {
 
 async function nlLoadRewards(resetPage = false) {
   const list = document.getElementById('rewardHistory');
-  if (!list || !nlAdminView()) return;
+  if (!list || !nlRewardAdminView()) return;
   if (resetPage) nlRewardHistoryPages.delete(list);
-  if (nlUsesDirectFirebase()) return nlLoadCustomRewardHistory();
   const load = ++_nlRewardLoad;
   const count = document.getElementById('rewardCount');
-  count.textContent = 'Wird geladen …';
-  let rows;
-  try {
-    rows = await kioskAdminApi(NL_REWARDS_API, 'GET');
-  } catch (error) {
-    if (load === _nlRewardLoad && nlAdminView()) count.textContent = 'Die Historie ließ sich nicht laden.';
+  if (count) count.textContent = 'Wird geladen …';
+  if (nlRewardsDirect()) {
+    if (typeof nlLoadCustomRewardHistory === 'function') return nlLoadCustomRewardHistory();
+    if (count) count.textContent = 'Die Firebase-Historie ist nicht verfügbar.';
     return;
   }
-  if (load !== _nlRewardLoad || !nlAdminView()) return;
+  let rows;
+  try {
+    const data = await kioskAdminApi(NL_REWARDS_API, 'GET');
+    const result = Array.isArray(data) ? data : data?.rows;
+    if (!Array.isArray(result)) throw new Error('REWARD_RESPONSE');
+    rows = result.slice(0, NL_REWARD_HISTORY_LIMIT).filter((row) => row && typeof row === 'object');
+  } catch (error) {
+    if (load === _nlRewardLoad && nlRewardAdminView() && count) count.textContent = 'Die Historie ließ sich nicht laden.';
+    return;
+  }
+  if (load !== _nlRewardLoad || !nlRewardAdminView()) return;
   const open = rows.filter((row) => !row.used && !row.pending).length;
-  const pending = rows.filter((row) => row.pending).length;
-  count.textContent = rows.length
+  const pending = rows.filter((row) => !row.used && row.pending).length;
+  if (count) count.textContent = rows.length
     ? `${rows.length} Codes · ${open} offen · ${rows.length - open - pending} eingelöst${pending ? ` · ${pending} in Bearbeitung` : ''}`
     : 'Noch keine Bonus-Codes.';
   if (!rows.length) {
@@ -2319,7 +2396,7 @@ async function nlLoadRewards(resetPage = false) {
       const status = row.used ? `Eingelöst: ${row.usedBy || '?'} · ${nlWhen(row.usedAt)}` : row.pending ? 'In Bearbeitung' : 'Offen';
       const detail = [row.set, `${nlNum(row.xp)} XP · ${nlNum(row.kohle)} Kohle`, nlWhen(row.ts), row.msg].filter(Boolean).join(' · ');
       const { item, actions } = nlRewardHistoryItem(row.code, 'Code nicht verfügbar', status, active, detail);
-      if (row.code) actions.append(nlRewardButton('Kopieren', () => { if (nlAdminView()) nlCopy(row.code); }));
+      if (row.code) actions.append(nlRewardButton('Kopieren', () => { if (nlRewardAdminView()) nlCopy(row.code); }));
       if (active && /^[a-f0-9]{64}$/.test(row.hash)) actions.append(nlRewardButton('Löschen', () => nlDeleteReward(row.hash)));
       return item;
     }));
@@ -2328,7 +2405,7 @@ async function nlLoadRewards(resetPage = false) {
 }
 
 async function nlDeleteReward(hash) {
-  if (!nlAdminView() || nlUsesDirectFirebase() || !/^[a-f0-9]{64}$/.test(hash)) return;
+  if (!nlRewardAdminView() || nlRewardsDirect() || !/^[a-f0-9]{64}$/.test(hash)) return;
   if (!confirm('Diesen offenen Code löschen? Er lässt sich danach nicht mehr einlösen.')) return;
   try {
     await kioskAdminApi(`${NL_REWARDS_API}/${hash}`, 'DELETE');
@@ -2386,6 +2463,24 @@ async function nlRedeemReward(code, fb, input) {
 
 /* ============================== Endspurt ============================== */
 
+/** Alte, bereits gespeicherte Platzhalter bleiben nur in der Adminliste sichtbar. */
+const NL_ENDSPURT_PLACEHOLDER_DESC = 'Hier steht ein Punkt aus der Abschiedsmail. Über den Stift ändern.';
+const NL_ENDSPURT_DEFAULT = {
+  e1: { title: 'Platzhalter 1', desc: NL_ENDSPURT_PLACEHOLDER_DESC, xp: 50, order: 1 },
+  e2: { title: 'Platzhalter 2', desc: NL_ENDSPURT_PLACEHOLDER_DESC, xp: 50, order: 2 },
+  e3: { title: 'Platzhalter 3', desc: NL_ENDSPURT_PLACEHOLDER_DESC, xp: 50, order: 3 }
+};
+const NL_ENDSPURT_FINALE_DEFAULT = {
+  feedback: { title: 'Feedback zur Abschlussrunde', desc: 'Du hast die Abschlussrunde verpasst? Wenn du möchtest, gib dein Feedback schriftlich ab. Besonders hilfreich ist dein Freitext: Was lief gut, und was könnte besser werden?', optional: true, xp: 0, order: 1 },
+  fussball: { title: 'Beim ZAK-Fußball mitkicken', desc: 'Wenn du Lust hast, tritt der ZAK-WhatsApp-Fußballgruppe aus der Abschiedsmail bei. Freundinnen und Freunde sind willkommen. Wenn genug Leute zusammenkommen, geht’s zum Kicken in die Halle.', optional: true, xp: 0, order: 2 },
+  eigentum: { title: 'Persönliche Sachen mitnehmen', desc: 'Nimm deine Deko und alles Eigene aus Sideboards und Garderoben mit, auch eigene Geräte, Kabel und Headset-Dongles. Was schon zum ZAK gehörte, bleibt da. Pfandflaschen kannst du freiwillig im Postzimmer spenden.', xp: 50, order: 3 },
+  schluessel: { title: 'Schlüssel und Transponder prüfen', desc: 'Steck beide Schlüssel zurück in die Schlösser deiner benutzten Garderoben, Sideboards und Rollcontainer. Prüfe Büro- und Spindschlüssel sowie deinen Transponder. Gib am letzten Tag zurück, was du gegen Unterschrift bekommen hast.', xp: 50, order: 4 },
+  zeiterfassung: { title: 'Zeiterfassung abschließen', desc: 'Prüfe alle eingetragenen Zeiten. Kläre nötige Korrekturen mit deinen Ausbildenden, auch bei DU, Urlaub und Gleitzeit.', xp: 50, order: 5 },
+  kueche: { title: 'Kühlschrank und Küche räumen', desc: 'Nimm deine Lebensmittel aus dem Kühlschrank und der Küche mit. Wenn du bewusst etwas für andere da lässt, beschrifte es entsprechend.', xp: 50, order: 6 },
+  arbeitsplatz: { title: 'Arbeitsplatz sauber hinterlassen', desc: 'Wisch Schreibtisch, Maus und Tastatur ab. Leere deinen Papierkorb in die blaue Tonne im Postzimmer und wisch die Deckel der gelben und blauen Tonnen ab.', xp: 50, order: 7 },
+  uebergabe: { title: 'Offene Fälle und Wissen übergeben', desc: 'Gib offene Fälle und hilfreiches Wissen an die Azubis weiter, die im ZAK bleiben. Halte größere Themen im Modulhandbuch fest.', xp: 50, order: 8 },
+  datenzugriff: { title: 'Dateien und Zugriffe aufräumen', desc: 'Verschiebe Arbeitsdokumente vom Desktop in deinen persönlichen Ordner auf T:. Entferne private Dateien (z. B. Gleitzeit oder Beihilfe) von den PCs und räume den Desktop leer. Entziehe anderen die Postfachberechtigungen, die du erteilt hast.', xp: 50, order: 9 }
+};
 const NL_ENDSPURT_ICONS = {
   feedback: '✍️', fussball: '⚽', eigentum: '📦', schluessel: '🔑', zeiterfassung: '🕓',
   kueche: '🍎', arbeitsplatz: '✨', uebergabe: '🤝', datenzugriff: '🗂️'
@@ -2393,9 +2488,11 @@ const NL_ENDSPURT_ICONS = {
 let _nlEndspurtRemote; // undefined: Serverstand noch nicht gelesen; null: nicht eingerichtet.
 let _nlEndspurtEdit = '';
 let _nlEndspurtSaving = false;
-const _nlEndspurtClaims = new WeakMap();
+let _nlEndspurtReview = null;
+let _nlEndspurtTransition = null;
 const NL_ENDSPURT_ACH = 'endspurt';
 const NL_ENDSPURT_BADGE = 'b_endspurt';
+const NL_ENDSPURT_EXIT_MS = 320;
 const NL_ENDSPURT_FINALE_MS = 720;
 
 /** Frühere Abschlüsse in das Abzeichen überführen. Die damalige Gutschrift bleibt unverändert. */
@@ -2443,6 +2540,9 @@ function nlEndspurtState() {
   if (!x.endspurt.done || typeof x.endspurt.done !== 'object' || Array.isArray(x.endspurt.done)) x.endspurt.done = {};
   return x.endspurt;
 }
+function nlEndspurtSource(remote) {
+  return remote && typeof remote === 'object' && Object.keys(remote).length ? remote : NL_ENDSPURT_FINALE_DEFAULT;
+}
 function nlEndspurtLoading() {
   return _nlEndspurtRemote === undefined && !!nlDb();
 }
@@ -2457,7 +2557,7 @@ function nlEndspurtItems(includePlaceholders = false) {
       xp: Math.max(0, Math.min(1000, Math.trunc(Number(source[id].xp) || 0))),
       order: Math.max(0, Math.min(999, Math.trunc(Number(source[id].order) || 0))),
       optional: source[id].optional === true,
-      placeholder: nlIsEndspurtPlaceholder(id, source[id])
+      placeholder: source[id].title === NL_ENDSPURT_DEFAULT[id]?.title && source[id].desc === NL_ENDSPURT_PLACEHOLDER_DESC
     }))
     .filter((item) => includePlaceholders || !item.placeholder)
     .sort((a, b) => a.order - b.order || a.title.localeCompare(b.title, 'de'));
@@ -2476,38 +2576,52 @@ function nlUnlockEndspurt(fb, input) {
     addLogbuchEntry({ type: 'misc', icon: '🏁', typeLabel: 'Endspurt', title: 'Endspurt freigeschaltet', reward: '', desc: 'Der Tab Endspurt ist offen.', ts: Date.now() });
     saveState();
     nlFeedback(fb, 'success', '🏁 Endspurt freigeschaltet. Der neue Tab ist offen.');
+    fireBigConfetti();
   }
   nlRenderExtras();
   switchTab('endspurt', document.getElementById('endspurtTabBtn'));
 }
 
-function nlEndspurtStarted(es) {
-  // Ältere Spielstände haben nur die erledigten Aufgaben, keinen Startzeitpunkt.
-  return !!(es.startedAt || es.allDone || Object.values(es.done).some(Boolean));
+function nlEndspurtScene({ kind = 'step', icon, kicker, title, desc, actions = '' }) {
+  return `<article class="endspurt-scene endspurt-scene--${kind}" aria-labelledby="endspurtSceneTitle">` +
+    '<div class="endspurt-scenery" aria-hidden="true"></div>' +
+    `<span class="endspurt-emblem" aria-hidden="true">${icon}</span>` +
+    `<p class="endspurt-kicker">${kicker}</p><h3 id="endspurtSceneTitle" tabindex="-1">${nlEsc(title)}</h3>` +
+    `<p class="endspurt-copy">${nlEsc(desc)}</p>${actions}</article>`;
 }
 
-function nlStartEndspurt() {
-  const es = nlEndspurtState();
-  if (!state.name || !es.open || nlEndspurtStarted(es) || nlEndspurtLoading() || !nlEndspurtItems().length) return;
-  es.startedAt = Date.now();
-  saveState();
-  nlRenderEndspurt('endspurtTasks');
-  if (!nlCalmMotion()) fireBigConfetti();
-}
-
-function nlEndspurtCard(es, item) {
-  const ts = nlEndspurtDoneAt(es, item.id);
-  const card = `endspurt-card-${item.id}`;
+function nlEndspurtStage(es, items, completed) {
+  const review = _nlEndspurtReview?.es === es
+    ? completed.findIndex((item) => item.id === _nlEndspurtReview.id) : -1;
+  const item = review >= 0 ? completed[review] : items.find((entry) => !nlEndspurtDoneAt(es, entry.id));
+  const reviewLink = completed.length
+    ? '<button type="button" class="endspurt-quiet" onclick="nlEndspurtReview(1)">Erledigte Punkte ansehen</button>' : '';
+  if (!items.length) return nlEndspurtScene({
+    kind: 'quiet', icon: '🏁', kicker: 'Endspurt', title: 'Die Checkliste ist leer',
+    desc: 'Für deinen Abschied sind hier gerade keine Punkte hinterlegt.'
+  });
+  if (!item) return nlEndspurtScene({
+    kind: 'finale', icon: '🏁', kicker: 'Ziellinie erreicht', title: 'Endspurt gemeistert!',
+    desc: 'Alles abgehakt. Danke für deine Zeit im ZAK – und für alles, was du hier beigetragen hast. Viel Erfolg bei deiner nächsten Etappe!',
+    actions: `<div class="endspurt-actions">${reviewLink}</div>`
+  });
   const icon = Object.hasOwn(NL_ENDSPURT_ICONS, item.id) ? NL_ENDSPURT_ICONS[item.id] : '🏁';
-  const claim = _nlEndspurtClaims.get(es);
-  const label = claim === item.id ? 'Wird gespeichert …' : item.optional ? 'Gelesen' : 'Abhaken';
-  return `<article class="endspurt-tile${ts ? ' done' : ''}" id="${card}" tabindex="-1" aria-labelledby="${card}-title" aria-describedby="${card}-status">` +
-    `<div class="endspurt-card-top"><span aria-hidden="true">${icon}</span><span class="endspurt-status" id="${card}-status">${ts ? '✓ ' + (item.optional ? 'Gelesen' : 'Erledigt') : item.optional ? 'Freiwillig' : 'Offen'}</span></div>` +
-    `<h4 id="${card}-title">${nlEsc(item.title)}</h4><p>${nlEsc(item.desc)}</p>` +
-    `<div class="endspurt-foot"><span class="endspurt-xp">${item.xp ? nlEsc(rewardLabel(item.xp)) : item.optional ? 'Nur zur Info' : ''}</span>` +
-    (ts ? `<span class="endspurt-date">${nlEsc(new Date(ts).toLocaleDateString('de-DE'))}</span>`
-      : `<button type="button" class="endspurt-check" id="${card}-check" aria-labelledby="${card}-check ${card}-title"${claim ? ' disabled' : ''} onclick="nlAskEndspurtDone('${item.id}')">${label}</button>`) +
-    '</div></article>';
+  if (review >= 0) return nlEndspurtScene({
+    kind: 'review', icon, kicker: `Erledigt am ${new Date(nlEndspurtDoneAt(es, item.id)).toLocaleDateString('de-DE')} · ${review + 1} von ${completed.length}`,
+    title: item.title, desc: item.desc,
+    actions: '<div class="endspurt-actions">' +
+      (review > 0 ? '<button type="button" class="endspurt-quiet" onclick="nlEndspurtReview(-1)">Zurückblättern</button>' : '') +
+      (review < completed.length - 1 ? '<button type="button" class="endspurt-quiet" onclick="nlEndspurtReview(1)">Weiterblättern</button>' : '') +
+      `<button type="button" class="endspurt-quiet" onclick="nlEndspurtReview(0)">${completed.length === items.length ? 'Zum Finale' : 'Zum offenen Punkt'}</button></div>`
+  });
+  return nlEndspurtScene({
+    icon, kicker: `Etappe ${items.indexOf(item) + 1} von ${items.length}${item.optional ? ' · Freiwillig' : ''}`,
+    title: item.title,
+    desc: item.optional ? `${item.desc}\n\nDu kannst den Hinweis abhaken, ohne mitzumachen.` : item.desc,
+    actions: '<span class="endspurt-seal" aria-hidden="true">✓</span><div class="endspurt-actions">' +
+      `<button type="button" class="endspurt-advance" data-endspurt-advance onclick="nlEndspurtAsk('${item.id}')">${item.optional ? 'Gelesen – weiter' : 'Abhaken und weiter'}</button>` +
+      `${reviewLink}</div>`
+  });
 }
 
 function nlEndspurtUpdateHtml(node, html) {
@@ -2517,12 +2631,13 @@ function nlEndspurtUpdateHtml(node, html) {
   return true;
 }
 
-function nlRenderEndspurt(focusId = '') {
+function nlRenderEndspurt(focusStage = false) {
   const grid = document.getElementById('endspurtGrid');
   if (!grid) return;
   const es = nlEndspurtState();
   const loading = nlEndspurtLoading();
   const items = loading ? [] : nlEndspurtItems();
+  const leaving = _nlEndspurtTransition?.es === es && _nlEndspurtTransition.grid === grid;
   if (state.name && es.open) {
     nlMigrateEndspurt();
     if (nlCompleteEndspurt(es, items, Date.now())) {
@@ -2537,58 +2652,34 @@ function nlRenderEndspurt(focusId = '') {
   const gear = document.getElementById('endspurtGear');
   if (gear) gear.hidden = !adminView || loading;
   const completed = items.filter((item) => nlEndspurtDoneAt(es, item.id));
-  const started = es.open && nlEndspurtStarted(es);
-  const finished = started && items.length > 0 && completed.length === items.length;
-  const showProgress = started && items.length > 0;
-  const phase = finished ? 'finished' : showProgress ? 'started' : 'intro';
-  const hero = document.getElementById('endspurtHero');
-  if (hero) hero.dataset.phase = phase;
-  const setText = (id, value) => {
-    const node = document.getElementById(id);
-    if (node && node.textContent !== value) node.textContent = value;
-  };
-  setText('endspurtKicker', finished ? 'Ziellinie erreicht' : 'Das Finale');
-  setText('endspurtTitle', finished ? 'Endspurt gemeistert!' : 'Dein Endspurt');
-  setText('endspurtLead', finished ? 'Alles abgehakt. Danke für deine Zeit im ZAK und viel Erfolg bei deiner nächsten Etappe!'
-    : started ? 'Hake jede Aufgabe ab, sobald sie erledigt ist. Die Reihenfolge ist egal.'
-      : 'Die letzten Aufgaben vor dem Abschied. Du entscheidest, womit du anfängst.');
-  const launch = document.getElementById('endspurtLaunch');
-  if (launch) launch.hidden = !es.open || started || !items.length;
-  setText('endspurtIntroCount', items.length === 1 ? '1 Punkt wartet' : `${items.length} Punkte warten`);
-  const board = document.getElementById('endspurtBoard');
-  if (board) board.hidden = !es.open || (!loading && items.length > 0 && !started);
-  setText('endspurtProgress', showProgress ? `${completed.length} von ${items.length} abgehakt` : '');
+  const showProgress = es.open && items.length > 0;
+  const info = document.getElementById('endspurtProgress');
   const fill = document.getElementById('endspurtFill');
-  const meter = document.getElementById('endspurtMeter');
-  if (meter && fill) {
-    const percent = items.length ? Math.round(completed.length / items.length * 100) : 0;
-    meter.hidden = !showProgress;
-    meter.setAttribute('aria-valuenow', percent);
-    fill.style.width = `${percent}%`;
-  }
   const goal = document.getElementById('endspurtGoal');
-  const code = CODES.find((entry) => entry.bid === NL_ENDSPURT_BADGE);
-  if (goal) goal.hidden = !showProgress || !code?.badge;
-  if (code?.badge) {
-    setText('endspurtGoalText', nlBadgeOwned(code) ? `Abzeichen freigeschaltet: „${code.badge.name}“`
-      : `Alle Punkte abgehakt? Dann gibt’s das Abzeichen „${code.badge.name}“.`);
+  if (!leaving) {
+    const progressText = showProgress ? `${completed.length} von ${items.length} abgehakt` : '';
+    if (info && info.textContent !== progressText) info.textContent = progressText;
+    if (fill) {
+      fill.hidden = !showProgress;
+      fill.max = items.length || 1;
+      fill.value = completed.length;
+    }
+    if (goal) {
+      const code = CODES.find((entry) => entry.bid === NL_ENDSPURT_BADGE);
+      goal.textContent = showProgress && code?.badge && nlBadgeOwned(code) ? `${code.badge.emoji} ${code.badge.name} freigeschaltet` : '';
+    }
   }
   const note = document.getElementById('endspurtNote');
   if (note) {
     note.hidden = !(adminView && !es.open);
     note.textContent = 'Du siehst den Tab als Admin. Azubis schalten ihn mit dem Code „Endspurt“ frei.';
   }
-  grid.hidden = !es.open || (!loading && items.length > 0 && !started);
-  const html = grid.hidden ? '' : loading
-    ? '<p class="hint" role="status">Die Checkliste wird geladen. Beim ersten Öffnen ist eine Verbindung nötig.</p>'
-    : items.length ? items.map((item) => nlEndspurtCard(es, item)).join('')
-      : '<p class="hint">Die Checkliste ist leer.</p>';
-  const focused = document.activeElement;
-  const restoreFocus = focusId || (grid.contains?.(focused) && focused.id);
-  const changed = nlEndspurtUpdateHtml(grid, html);
-  if ((changed || focusId) && restoreFocus) {
-    const target = document.getElementById(restoreFocus);
-    (target && !target.disabled ? target : document.getElementById('endspurtTasks'))?.focus({ preventScroll: true });
+  if (!leaving) {
+    grid.hidden = !es.open && !loading;
+    const html = loading ? '<p class="hint" role="status">Die Checkliste wird geladen. Beim ersten Öffnen ist eine Verbindung nötig.</p>'
+      : es.open ? nlEndspurtStage(es, items, completed) : '';
+    const restoreFocus = focusStage || grid.contains?.(document.activeElement);
+    if (nlEndspurtUpdateHtml(grid, html) && restoreFocus) document.getElementById('endspurtSceneTitle')?.focus();
   }
   const adminPanel = document.getElementById('endspurtAdmin');
   const adminList = document.getElementById('endspurtAdminList');
@@ -2602,11 +2693,21 @@ function nlRenderEndspurt(focusId = '') {
       const visible = nlEndspurtItems(true);
       nlEndspurtUpdateHtml(adminList, visible.length ? '<ol class="endspurt-admin-items">' +
         visible.map((item) => `<li><div><h4>${nlEsc(item.title)}</h4><p>${nlEsc(item.desc)}</p>` +
-          `<small>${item.placeholder ? 'Alter Platzhalter · nur für Admins' : `Position: ${item.order} · ${item.xp} XP konfiguriert${item.optional ? ' · freiwillig' : ''}`}</small></div>` +
+          `<small>${item.placeholder ? 'Alter Platzhalter · nur für Admins' : `Reihenfolge: ${item.order} · ${item.xp} XP konfiguriert${item.optional ? ' · freiwillig' : ''}`}</small></div>` +
           `<button type="button" class="btn btn-ghost btn-sm" onclick="openEndspurtEditor('${item.id}')" aria-label="${nlEsc(item.title + ' bearbeiten')}">Bearbeiten</button></li>`).join('') +
         '</ol>' : '<p class="hint">Die Checkliste ist leer.</p>');
     }
   }
+}
+
+function nlEndspurtReview(delta) {
+  const es = nlEndspurtState();
+  if (!state.name || !es.open || nlEndspurtLoading() || _nlEndspurtTransition?.es === es) return;
+  const completed = nlEndspurtItems().filter((item) => nlEndspurtDoneAt(es, item.id));
+  const index = _nlEndspurtReview?.es === es ? completed.findIndex((item) => item.id === _nlEndspurtReview.id) : -1;
+  const id = delta ? completed[index + delta]?.id : null;
+  _nlEndspurtReview = id ? { es, id } : null;
+  nlRenderEndspurt(true);
 }
 
 function nlEndspurtDoneAt(es, id) {
@@ -2620,73 +2721,72 @@ function nlCompleteEndspurt(es, items, ts) {
   return nlGrantBadge(NL_ENDSPURT_BADGE, { kind: 'achievement', grantId: 'ach-endspurt' });
 }
 
-let _nlEndspurtConfirm = null;
-function nlAskEndspurtDone(id) {
+function nlEndspurtAsk(id) {
   const es = nlEndspurtState();
-  if (!state.name || !es.open || !nlEndspurtStarted(es) || nlEndspurtLoading() || _nlEndspurtClaims.has(es) || nlEndspurtDoneAt(es, id)) return;
-  const item = nlEndspurtItems().find((entry) => entry.id === id);
-  if (!item) return;
-  _nlEndspurtConfirm = { es, id, name: state.name };
-  document.getElementById('endspurtConfirmTask').textContent = `Hast du „${item.title}“ wirklich abgeschlossen?`;
-  openModal('endspurtConfirmModal');
-  document.getElementById('endspurtConfirmCancel')?.focus();
+  if (!state.name || !es.open || nlEndspurtLoading() || _nlEndspurtTransition?.es === es) return;
+  const item = nlEndspurtItems().find((entry) => !nlEndspurtDoneAt(es, entry.id));
+  if (!item || item.id !== id) return;
+  if (item.optional) return nlEndspurtDone(id, true);
+  const dialog = document.getElementById('endspurtConfirm');
+  if (!dialog || dialog.open) return;
+  document.getElementById('endspurtConfirmText').textContent = `Hast du „${item.title}“ wirklich abgeschlossen?`;
+  dialog.returnValue = 'cancel';
+  dialog.addEventListener('close', () => {
+    if (dialog.returnValue === 'done' && nlEndspurtState() === es) nlEndspurtDone(id, true);
+  }, { once: true });
+  dialog.showModal();
 }
 
-function nlCloseEndspurtConfirm() {
-  const pending = _nlEndspurtConfirm;
-  _nlEndspurtConfirm = null;
-  closeModal('endspurtConfirmModal');
-  if (pending) document.getElementById(`endspurt-card-${pending.id}-check`)?.focus();
-}
-
-function nlConfirmEndspurtDone() {
-  const pending = _nlEndspurtConfirm;
-  nlCloseEndspurtConfirm();
-  if (pending && pending.es === nlEndspurtState() && pending.name === state.name) return nlEndspurtDone(pending.id);
-}
-
-async function nlEndspurtDone(id) {
+async function nlEndspurtDone(id, animate = false) {
   const es = nlEndspurtState();
-  if (!state.name || !es.open || !nlEndspurtStarted(es) || nlEndspurtLoading() || _nlEndspurtClaims.has(es)) return;
+  if (!state.name || !es.open || nlEndspurtLoading() || _nlEndspurtTransition?.es === es) return;
   nlMigrateEndspurt();
-  const item = nlEndspurtItems().find((entry) => entry.id === id);
-  if (!item || nlEndspurtDoneAt(es, id)) return;
-  const card = `endspurt-card-${id}`;
-  const focus = document.activeElement?.id === `${card}-check`;
-  const active = () => document.getElementById('tab-endspurt')?.classList.contains('active');
-  _nlEndspurtClaims.set(es, id);
-  nlRenderEndspurt(focus ? card : '');
-  let gained;
-  try {
-    gained = item.optional && item.xp === 0 ? { xp: 0, kohle: 0 } :
-      await claimConfiguredReward('endspurt', id, item.xp);
-  } finally {
-    _nlEndspurtClaims.delete(es);
-    if (!gained && nlEndspurtState() === es) {
-      nlRenderEndspurt(focus && active() && document.activeElement?.id === card ? `${card}-check` : '');
-    }
-  }
+  const items = nlEndspurtItems();
+  const item = items.find((entry) => !nlEndspurtDoneAt(es, entry.id));
+  if (!item || item.id !== id) return;
+  const control = document.getElementById('endspurtGrid')?.querySelector('[data-endspurt-advance]');
+  if (control?.disabled) return;
+  if (control) control.disabled = true;
+  const gained = item.optional && item.xp === 0 ? { xp: 0, kohle: 0 } :
+    await claimConfiguredReward('endspurt', id, item.xp);
   if (!gained || nlEndspurtState() !== es) {
+    if (control) control.disabled = false;
     return;
   }
   const ts = Date.now();
   es.done[id] = ts;
   addLogbuchEntry({ type: 'misc', icon: '🏁', typeLabel: 'Endspurt', title: item.title, reward: gained.xp || gained.kohle ? rewardLabel(gained.xp, gained.kohle) : '', desc: item.desc, ts });
-  const finished = nlCompleteEndspurt(es, nlEndspurtItems(), ts);
+  nlCompleteEndspurt(es, items, ts);
   const newAchs = checkAchievements();
   const ranks = checkRankUp();
   saveState();
-  render();
-  nlRenderEndspurt();
-  const showRewards = () => {
+  const grid = document.getElementById('endspurtGrid');
+  const scene = animate && !nlCalmMotion() && grid?.firstElementChild;
+  const transition = { es, grid };
+  if (scene) {
+    _nlEndspurtTransition = transition;
+    scene.classList.add('endspurt-leaving');
+    scene.querySelector('[data-endspurt-advance]')?.setAttribute('aria-disabled', 'true');
+  }
+  const advance = () => {
+    if (_nlEndspurtTransition === transition) _nlEndspurtTransition = null;
     if (nlEndspurtState() !== es) return;
-    if (ranks.length || newAchs.length) scheduleModals(ranks, newAchs);
-    if (!_modalBusy) processModalQueue();
+    render();
+    const active = document.getElementById('tab-endspurt')?.classList.contains('active');
+    nlRenderEndspurt(animate && active && grid?.contains(document.activeElement));
+    const showRewards = () => {
+      if (nlEndspurtState() !== es) return;
+      if (ranks.length || newAchs.length) scheduleModals(ranks, newAchs);
+      if (!_modalBusy) processModalQueue();
+    };
+    if (animate && active && !nlCalmMotion() && grid?.querySelector('.endspurt-scene--finale')) {
+      fireBigConfetti();
+      // Das Finale soll zu sehen sein, bevor sich das normale Abzeichenfenster darüberlegt.
+      setTimeout(showRewards, NL_ENDSPURT_FINALE_MS);
+    } else showRewards();
   };
-  if (finished && active() && !nlCalmMotion()) {
-    fireBigConfetti();
-    setTimeout(showRewards, NL_ENDSPURT_FINALE_MS);
-  } else showRewards();
+  if (scene) setTimeout(advance, NL_ENDSPURT_EXIT_MS);
+  else advance();
 }
 
 function openEndspurtEditor(id) {
@@ -2882,12 +2982,10 @@ function nlQueueStats() {
 }
 
 function nlAggregateRarity(records) {
-  const known = Object.values(records || {}).filter((row) => row?.rarity?.version === 1);
-  return Object.fromEntries(['badge', 'achievement'].map((type) => {
-    const sample = raritySample(known.map((row) => Object.values(row.rarity[type] || {})
-      .filter((key) => typeof key === 'string' && /^[a-f0-9]{64}$/.test(key))));
-    return [type, { total: sample.total, counts: Object.fromEntries(Object.entries(sample.counts).sort()) }];
-  }));
+  const known = Object.values(records || {}).filter((row) => row?.rarity?.version === 1 && !row.replacedBy);
+  return Object.fromEntries(['badge', 'achievement'].map((type) => [type, raritySample(
+    known.map((row) => Object.values(row.rarity[type] || {}).filter((key) => /^[a-f0-9]{64}$/.test(key)))
+  )]));
 }
 
 let _nlRarityPublisher = null;
@@ -2895,26 +2993,26 @@ function nlSyncRarityPublisher(active) {
   if (!active && !_nlRarityPublisher) return;
   const db = nlDb();
   if (!db) return;
-  const stats = db.ref('stats');
-  if (!active && _nlRarityPublisher) {
-    stats.off('value', _nlRarityPublisher);
+  if (!active) {
+    const stop = _nlRarityPublisher;
     _nlRarityPublisher = null;
+    stop?.();
+    return;
   }
-  if (!active || _nlRarityPublisher) return;
+  if (_nlRarityPublisher) return;
+  const source = db.ref('stats');
   const target = db.ref('config/rarity');
-  const listener = (snapshot) => {
-    if (_nlRarityPublisher !== listener || !nlAdminView()) return;
+  const listen = (snapshot) => {
+    if (_nlRarityPublisher !== stop || !nlAdminView()) return;
     const next = nlAggregateRarity(snapshot.val());
-    target.transaction((current) => {
-      const signature = (value) => JSON.stringify(['badge', 'achievement'].map((type) => [
-        value?.[type]?.total, Object.entries(value?.[type]?.counts || {}).sort()
-      ]));
-      return signature(current) === signature(next) ? undefined : next;
-    }, undefined, false).catch(() => {});
+    const signature = (value) => JSON.stringify(['badge', 'achievement'].map((type) =>
+      [value?.[type]?.total, Object.entries(value?.[type]?.counts || {}).sort()]));
+    target.transaction((current) => signature(current) === signature(next) ? undefined : next, undefined, false).catch(() => {});
   };
-  _nlRarityPublisher = listener;
-  stats.on('value', listener, () => {
-    if (_nlRarityPublisher === listener) _nlRarityPublisher = null;
+  const stop = () => source.off('value', listen);
+  _nlRarityPublisher = stop;
+  source.on('value', listen, () => {
+    if (_nlRarityPublisher === stop) _nlRarityPublisher = null;
   });
 }
 
@@ -2967,11 +3065,14 @@ async function nlUploadStats() {
   const key = NLSecurity.sha256(name).slice(0, 32);
   const rarityKeys = (type, entries, field) => [...new Set(entries.map((entry) => entry?.[field])
     .filter(Boolean).map((id) => rarityAwardKey(type, id)))].sort();
+  const rarity = typeof rarityAwardKey === 'function' ? { rarity: {
+    version: 1, badge: rarityKeys('badge', state.unlockedBadges || [], 'name'),
+    achievement: rarityKeys('achievement', state.unlockedAchievements || [], 'id')
+  } } : {};
   const snapshot = { base: { xp: x.base.xp || 0, kohle: x.base.kohle || 0, spent: x.base.spent || 0 },
     days: x.days, b: badges, a: achs, updated: Date.now(),
-    createdAt: NLSecurity.leaderTimestamp(state.x?.browserRegistrationAt),
-    rarity: { version: 1, badge: rarityKeys('badge', state.unlockedBadges || [], 'name'),
-      achievement: rarityKeys('achievement', state.unlockedAchievements || [], 'id') },
+    createdAt: typeof NLSecurity.leaderTimestamp === 'function' ? NLSecurity.leaderTimestamp(state.x?.browserRegistrationAt) : null,
+    ...rarity,
     previousKey: /^[a-z0-9]{16}$/.test(x.statsKey || '') ? x.statsKey : null };
   db.ref('stats/' + key).transaction((current) => nlMergeStatsRecord(current, snapshot), undefined, false)
     .catch(() => {});
@@ -3227,16 +3328,17 @@ function nlStatsAccountCard(range) {
     if (_nlStatsNodes === undefined) return [null, 'Spielerzahl wird geladen…'];
     if (_nlStatsNodes === null) return [null, 'Spielerzahl derzeit nicht verfügbar'];
     if (range.all) return [_nlStatsNodes.length, 'Spielstände mit Statistik'];
-    const recordedInRange = (ts) => {
-      if (!Number.isSafeInteger(ts) || ts <= 1e12 || ts > Date.now()) return false;
-      return nlStatsInRange(nlStatsDateKey(new Date(ts)), range);
+    const recordedInRange = (value) => {
+      const ts = typeof NLSecurity.leaderTimestamp === 'function' ? NLSecurity.leaderTimestamp(value)
+        : Number.isSafeInteger(value) && value > 1e12 ? value : null;
+      return ts != null && ts <= Date.now() && nlStatsInRange(nlStatsDateKey(new Date(ts)), range);
     };
-    const players = _nlStatsNodes.filter((node) =>
-      recordedInRange(node.updated) ||
+    const active = _nlStatsNodes.filter((node) =>
+      [node.updated, node.createdAt].some(recordedInRange) ||
       Object.keys(node.days || {}).some((day) => nlStatsDateValid(day) && nlStatsInRange(day, range)) ||
       [node.b?.n, node.b?.s, node.a?.n, node.a?.s]
         .some((awards) => Object.values(awards || {}).some(recordedInRange))).length;
-    return [players, 'Spielstände mit erfasster Aktivität im Zeitraum'];
+    return [active, 'Spielstände mit erfasster Aktivität im Zeitraum'];
   }
   if (_nlStatsAccounts === undefined) return [null, 'Kontenzahl wird geladen…'];
   if (_nlStatsAccounts === null) return [null, 'Kontenzahl derzeit nicht verfügbar'];
@@ -3248,11 +3350,10 @@ function nlStatsAccountCard(range) {
 
 function nlRenderStats() {
   if (!nlRenderStatsGate()) return;
-  const direct = typeof nlUsesDirectFirebase === 'function' && nlUsesDirectFirebase();
   const playerCountHint = document.getElementById('statsPlayerCountHint');
-  if (playerCountHint) playerCountHint.textContent = direct
-    ? 'Im Browsermodus zählt die Karte Spielstände mit anonymer Statistik, unabhängig von der Bestenliste. Sie kennt weder alle PIN-Konten noch deren Erstanmeldungen.'
-    : '„Alle“ zählt alle Konten, auch ohne Teilnahme an der Bestenliste. Andere Filter zählen neue Konten nach ihrem gespeicherten Datum.';
+  if (playerCountHint) playerCountHint.textContent = typeof nlUsesDirectFirebase === 'function' && nlUsesDirectFirebase()
+    ? 'Im Browsermodus zählt die Karte nur Spielstände mit Statistik. Filter zählen darin erfasste Aktivität, keine Erstanmeldungen.'
+    : '„Alle“ zählt auch Konten ohne Bestenlisteneintrag. Andere Filter zählen nur neue Konten mit bekanntem Anmeldedatum.';
   document.querySelectorAll('#statsFilters button').forEach((button) => {
     const active = button.getAttribute('data-filter') === _nlStatsFilter;
     button.classList.toggle('active', active);
@@ -3360,8 +3461,10 @@ function nlStatsRestart() {
 async function nlLoadStatsAccounts() {
   try {
     const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined;
+    const headers = nlAdminView() && typeof nlCloudAdminHeaders === 'function'
+      ? await nlCloudAdminHeaders() : { 'x-nl-request': '1' };
     const response = await fetch('/api/stats/accounts', {
-      cache: 'no-store', credentials: 'same-origin', headers: { 'x-nl-request': '1' }, signal
+      cache: 'no-store', credentials: 'same-origin', headers, signal
     });
     if (!response.ok) return null;
     const { total, byDay } = await response.json();
@@ -3381,10 +3484,12 @@ async function nlLoadStatsProgress() {
     const db = nlDb();
     if (!db) return null;
     if (typeof nlSyncFirebaseSession === 'function' && !(await nlSyncFirebaseSession())) return null;
-    const stats = await db.ref('stats').once('value');
+    const read = db.ref('stats').once('value');
+    const stats = await (typeof nlNetworkDeadline === 'function' ? nlNetworkDeadline(read) : read);
     const raw = stats.val() || {};
-    const replaced = new Set(Object.values(raw).map((node) => node?.previousKey).filter(Boolean));
-    return Object.entries(raw).filter(([key, node]) => !replaced.has(key) && node && typeof node === 'object')
+    const records = Object.entries(raw).filter(([, node]) => node && typeof node === 'object' && !Array.isArray(node));
+    const replaced = new Set(records.map(([key, node]) => node.previousKey !== key ? node.previousKey : null).filter(Boolean));
+    return records.filter(([key]) => !replaced.has(key))
       .map(([, node]) => node);
   } catch (error) {
     return null;
@@ -3502,10 +3607,11 @@ function nlAdminChanged() {
   if (!adminView) {
     nlDropBadgeAdmin();
     closeModal('adminUserDetailModal');
-    closeModal('adminUserEditorModal');
-    if (typeof closeCustomRewardCode === 'function') closeCustomRewardCode({ returnToOrigin: false });
     document.getElementById('adminDetailContent')?.replaceChildren();
     if (typeof nlClearCustomRewardHistories === 'function') nlClearCustomRewardHistories();
+    else nlClearRewardAdmin();
+    if (typeof closeCustomRewardCode === 'function') closeCustomRewardCode({ returnToOrigin: false });
+    if (typeof clearAdminUserEditor === 'function') clearAdminUserEditor();
   }
   if (typeof syncLeaderboardProfileView === 'function') syncLeaderboardProfileView();
   if (typeof initLiveLeaderboard === 'function') initLiveLeaderboard();
@@ -3646,13 +3752,12 @@ function nlInitExtras() {
   const db = nlDb();
   if (!db) return;
   _nlStarted = true;
-  db.ref('config/rarity').on('value', (snap) => {
-    liveRarityAggregate = snap.val();
+  db.ref('config/rarity').on('value', (snapshot) => {
+    liveRarityAggregate = snapshot.val();
     renderVitrine();
     if (document.getElementById('tab-badges')?.classList.contains('active')) renderBadges();
     if (document.getElementById('tab-achievements')?.classList.contains('active')) renderAchievements();
     renderLiveLeaderboard();
-    if (typeof syncLeaderboardProfileView === 'function') syncLeaderboardProfileView();
   }, () => {});
   fetch('/api/badge-defaults', { cache: 'no-store' }).then(async (response) => {
     if (!response.ok) return;

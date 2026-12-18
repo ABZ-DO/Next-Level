@@ -36,10 +36,10 @@
         <div class="admin-card-head">
           <div>
             <h3>Benutzer</h3>
-            <p id="userMgmtCount">Konten und Bestenlisteneinträge.</p>
+            <p id="userMgmtCount" role="status">Konten und Bestenlisteneinträge.</p>
           </div>
           <div class="admin-test-row">
-            <input class="field-input" id="userMgmtSearch" type="search" placeholder="Nickname suchen" oninput="_renderUserMgmtTable()" />
+            <input class="field-input" id="userMgmtSearch" type="search" aria-label="Nickname suchen" placeholder="Nickname suchen" oninput="_renderUserMgmtTable()" />
             <button class="btn btn-ghost btn-sm" onclick="loadUserMgmtList()">Aktualisieren</button>
             <button class="btn btn-ghost btn-sm" id="archivToggleBtn" onclick="toggleArchivSection()">Archiv</button>
           </div>
@@ -47,7 +47,7 @@
         <div id="userMgmtList"><p class="hint">Wird beim Öffnen geladen.</p></div>
         <div id="archivSection" hidden>
           <h3>Archiv</h3>
-          <p>Ehemalige Einträge. Sie spielen nicht mehr mit.</p>
+          <p>Archivierte Bestenlisteneinträge. Das Konto bleibt erhalten.</p>
           <div id="archivList"></div>
         </div>
       </div>
@@ -100,13 +100,13 @@
       <div class="admin-card reward-create">
         <div class="admin-card-head">
           <div>
-            <h3>Bonus-Code erstellen</h3>
-            <p>Größe wählen und Einmalcode erstellen.</p>
+            <h3>Bonus-Codes</h3>
+            <p>Wähle eine Größe für einen Einmalcode oder lege die Belohnung selbst fest.</p>
           </div>
-          <button type="button" class="btn btn-ghost btn-sm" onclick="openCustomRewardCode(false)">Eigener Code …</button>
+          <button type="button" class="btn btn-gold btn-sm" onclick="openCustomRewardCode(false)">Manuell erstellen …</button>
         </div>
         <div class="admin-field reward-message" id="rewardMessageField" hidden>
-          <label for="rewardMsg">Nachricht beim Einlösen (optional)</label>
+          <label for="rewardMsg">Nachricht für einen Größen-Code (optional)</label>
           <input type="text" id="rewardMsg" maxlength="240" />
         </div>
         <div class="reward-sets" id="rewardSets" role="group" aria-label="Bonus-Code aus einem Preset erstellen"></div>
@@ -115,7 +115,7 @@
       <div class="admin-card reward-history-card">
         <div class="admin-card-head">
           <div>
-            <h3>Historie</h3>
+            <h3>Code-Historie</h3>
             <p id="rewardCount" role="status"></p>
           </div>
           <button type="button" class="btn btn-ghost btn-sm" onclick="nlLoadRewards()">Aktualisieren</button>

@@ -60,7 +60,7 @@
 <div id="confirmModal" class="modal-overlay hidden" data-modal="confirm">
   <div class="confirm-modal">
     <h3>⚠️ Wirklich zurücksetzen?</h3>
-    <p id="resetConfirmNote">Alle Daten werden <strong>unwiderruflich gelöscht</strong>.<br><br>Bist du sicher?</p>
+    <p>Alle Daten werden <strong>unwiderruflich gelöscht</strong>.<br><br>Bist du sicher?</p>
     <div class="confirm-buttons">
       <button class="btn btn-danger btn-sm" onclick="confirmResetAll()">Ja, alles löschen</button>
       <button class="btn btn-ghost btn-sm"  onclick="closeModal('confirmModal')">Abbrechen</button>
@@ -88,17 +88,6 @@
     <div class="flex-row" style="justify-content:center;gap:10px">
       <button class="btn btn-success btn-sm" onclick="confirmChallengeDone()">✅ Ja, erledigt!</button>
       <button class="btn btn-ghost btn-sm"   onclick="closeChallengeConfirm()">Abbrechen</button>
-    </div>
-  </div>
-</div>
-
-<div id="endspurtConfirmModal" class="modal-overlay hidden" data-modal="endspurtconfirm">
-  <div class="challenge-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="endspurtConfirmTitle" aria-describedby="endspurtConfirmTask">
-    <h3 id="endspurtConfirmTitle">Aufgabe erledigt?</h3>
-    <p id="endspurtConfirmTask"></p>
-    <div class="flex-row" style="justify-content:center;gap:10px">
-      <button type="button" class="btn btn-success btn-sm" onclick="nlConfirmEndspurtDone()">✅ Ja, erledigt!</button>
-      <button type="button" id="endspurtConfirmCancel" class="btn btn-ghost btn-sm" onclick="nlCloseEndspurtConfirm()">Abbrechen</button>
     </div>
   </div>
 </div>

@@ -3,14 +3,14 @@
   <div class="admin-detail-modal admin-user-workspace" role="dialog" aria-modal="true" aria-labelledby="adminUserEditorTitle">
     <div class="admin-detail-header">
       <div><p class="au-kicker">Benutzer verwalten</p><h3 id="adminUserEditorTitle">Benutzer</h3></div>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('adminUserEditorModal')">Schließen</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="clearAdminUserEditor()">Schließen</button>
     </div>
     <p class="au-note" id="adminUserDirectNote" hidden>Modul und XP werden mit dem aktiven Bestenlisteneintrag auf den Spielstand übertragen. Der Nickname ist der feste Kontoschlüssel.</p>
     <div class="au-sections">
       <section class="au-section">
         <h4>Profil</h4>
         <div class="au-fields">
-          <label>Nickname<input class="field-input" id="adminUserName" maxlength="80" /></label>
+          <label>Nickname<input class="field-input" id="adminUserName" maxlength="40" /></label>
           <label><span id="adminUserModuleLabel" class="au-label">Modul</span><select class="field-input au-select" id="adminUserModule" aria-labelledby="adminUserModuleLabel">
             <option value="">Kein Modul hinterlegt</option>
             <option>Personal &amp; Organisation</option>
@@ -44,8 +44,8 @@
       </section>
       <section class="au-section">
         <h4>Belohnungscode</h4>
-        <p>XP, Kohle oder einen persönlichen Zeit-Boost zur Einlösung vergeben.</p>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="openCustomRewardCode(true)">Code erstellen …</button>
+        <p id="adminUserRewardHelp">Persönlichen Code zum Einlösen erstellen.</p>
+        <button type="button" class="btn btn-ghost btn-sm" id="adminUserRewardCreate" onclick="openCustomRewardCode(true)">Code erstellen …</button>
       </section>
     </div>
     <section class="au-section au-reward-panel" id="adminUserRewardPanel" hidden>

@@ -223,6 +223,8 @@ html.light-mode .challenge-card.modul-challenge { --card-accent: #654a25; }
 .challenge-place { background: rgba(255,255,255,0.04); border: 1px solid var(--card-border); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
 .challenge-place p { margin: 0 0 12px; color: var(--cream); }
 .challenge-place-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.challenge-place-actions .btn[aria-pressed="true"] { border-color: var(--prestige-color); color: var(--cream); background: var(--navy); }
+.challenge-place-actions .btn:disabled { cursor: wait; }
 .hint-tip { position: relative; margin: 0 0 12px; background: rgba(255,255,255,0.06); border: 1px solid var(--slate); color: var(--cream); border-radius: 8px; padding: 4px 10px; cursor: help; font-size: 0.75rem; }
 .hint-tip::before {
   content: attr(data-tip); position: absolute; left: 0; top: calc(100% + 6px);

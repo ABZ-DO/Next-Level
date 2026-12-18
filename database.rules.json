@@ -65,7 +65,7 @@
         ".validate": "($id == '_pinned' && newData.child('key').isString() && newData.child('key').val().matches(/^[A-Za-z0-9_-]{1,40}$/) && newData.child('key').val() != '_pinned' && !newData.child('reactions').exists()) || ($id != '_pinned' && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 500 && newData.child('ts').isNumber())",
         "reactions": {
           "$uid": {
-            ".write": "auth != null && auth.token.nlName != null && auth.uid == $uid && $uid.matches(/^nl_[a-f0-9]{64}$/) && $id != '_pinned' && root.child('news').child($id).child('text').isString()",
+            ".write": "auth != null && auth.uid == $uid && auth.token.firebase.sign_in_provider != 'anonymous' && $uid.matches(/^[A-Za-z0-9_-]{1,128}$/) && $id != '_pinned' && $id.matches(/^[A-Za-z0-9_-]{1,40}$/) && root.child('news').child($id).child('text').isString()",
             ".validate": "newData.isString() && (newData.val() == '♥️' || newData.val() == '👍' || newData.val() == '🎉' || newData.val() == '🔥' || newData.val() == '😂' || newData.val() == '👏')"
           }
         }

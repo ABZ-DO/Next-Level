@@ -58,11 +58,11 @@
 .kiosk-card-actions { display:grid; grid-template-columns:1fr; gap:6px; margin-top:8px; }
 .kiosk-card-actions .btn { width:100%; min-width:0; justify-content:center; padding-left:8px; padding-right:8px; white-space:nowrap; transition:none; }
 .kiosk-card-actions .btn.is-on { border-color:rgba(201,168,76,0.7); color:#e8c96b; }
-#tab-kiosk .btn-gold:hover { transform:none; }
-.btn.kiosk-purchase-btn { background:linear-gradient(135deg,#e8ba51,#ffd979); color:#211909; border:1px solid #ffd979; }
-.btn.kiosk-purchase-btn:hover:not(:disabled) { background:#ffe298; }
-.btn.kiosk-purchase-btn:focus-visible { outline:2px solid #ffd979; outline-offset:3px; }
-.btn.kiosk-purchase-btn:disabled { background:var(--navy-light); color:var(--text-muted); border-color:var(--card-border); cursor:not-allowed; }
+.kiosk-purchase-btn, #kioskBuyConfirm { color:#231a0b; background:#e8c96b; border:1px solid #e8c96b; font-weight:800; }
+.kiosk-purchase-btn:not(:disabled):hover, #kioskBuyConfirm:not(:disabled):hover { background:#f6dfa0; border-color:#f6dfa0; }
+.kiosk-purchase-btn:focus-visible, #kioskBuyConfirm:focus-visible { outline:2px solid #e8c96b; outline-offset:2px; }
+.kiosk-purchase-btn:disabled { opacity:.55; cursor:wait; }
+#tab-kiosk .btn-gold:hover, .kiosk-buy-modal .btn-gold:hover { transform:none; }
 .kiosk-try-btn:disabled { cursor:not-allowed; opacity:.55; }
 .kiosk-try-btn:focus-visible { outline:2px solid #e8c96b; outline-offset:2px; }
 .kiosk-price-now { font-weight:800; color:#e8c96b; }
@@ -156,7 +156,7 @@ html.light-mode .kiosk-quick-offers { --shop-filter-accent:#a44323; }
 
 /* Kauf bestätigen */
 .info-modal.kiosk-buy-modal { width:min(440px, 94vw); text-align:center; }
-.kiosk-preview-actions .btn:disabled { opacity:0.45; cursor:not-allowed; box-shadow:none; }
+.kiosk-buy-modal .btn:disabled, .kiosk-preview-actions .btn:disabled { opacity:0.45; cursor:not-allowed; box-shadow:none; }
 .kiosk-buy-modal h3 { margin:0 0 14px; }
 .kiosk-buy-preview { width:180px; height:180px; margin:0 auto 16px; border-radius:18px; overflow:hidden; background:#e4e4e8; }
 .kiosk-buy-preview.kiosk-title-preview { height:auto; min-height:84px; display:flex; align-items:center; justify-content:center; padding:12px; font-weight:800; color:#1a2540; }

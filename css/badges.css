@@ -45,26 +45,23 @@
   font-family: var(--font-main);
 }
 .badge-wrap:has(.rarity-pill:hover) .badge-tooltip { visibility:hidden; }
-.rarity-very-common { --rarity: #a1aabc; }
-.rarity-common      { --rarity: #4bc485; }
-.rarity-uncommon    { --rarity: #6ca8ff; }
-.rarity-rare        { --rarity: #bc8af4; }
-.rarity-very-rare   { --rarity: #fc854f; }
-.rarity-unknown     { --rarity: #637087; }
-.rarity-pill, .vitrine-item, button.lb-showcase-item, button.lb-showcase-item:hover,
-.lb-highlight-list .lb-vitrine-highlight {
-  border: 1px solid var(--rarity, var(--border));
-  background: color-mix(in srgb, var(--rarity, #637087) 15%, var(--navy));
+.rarity-very-common { --award-color:#8993a4; }
+.rarity-common      { --award-color:#3dba7a; }
+.rarity-uncommon    { --award-color:#5896f6; }
+.rarity-rare        { --award-color:#ab7bef; }
+.rarity-very-rare   { --award-color:#ef7846; }
+.rarity-pill {
+  color:var(--award-color,var(--text-muted));
+  border:1px solid var(--award-color,var(--card-border));
+  background:color-mix(in srgb,var(--award-color,var(--text-muted)) 12%,transparent);
 }
-.rarity-pill { color: var(--rarity); }
 .vitrine-item {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  border-width: 2px;
-  border-radius: 10px;
-  font-size: 1.3rem;
+  width:42px;height:42px;border-radius:10px;display:grid;place-items:center;
+  font-size:1.3rem;cursor:default;
 }
-.lb-highlight-list .lb-vitrine-highlight { border-radius: 8px; padding: 4px 8px; }
+.award-rarity.vitrine-item,.award-rarity.lb-showcase-item,.lb-highlight-list .award-rarity {
+  border:2px solid var(--award-color,var(--card-border));
+  background:color-mix(in srgb,var(--award-color,var(--text-muted)) 10%,var(--navy));
+}
+.lb-highlight-list .award-rarity { border-radius:7px; padding:2px 4px; }
 

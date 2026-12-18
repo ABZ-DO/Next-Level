@@ -1,6 +1,5 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
@@ -15,27 +14,12 @@ function setup({ direct, serve, auth } = {}) {
   const calls = [];
   const writes = [];
   const updates = [];
-  const transactions = [];
-  const reactions = new Map();
   const saves = [];
   const toasts = [];
   const button = () => ({ classList: { toggle: noop } });
-  const previous = { focus() { document.activeElement = previous; } };
-  const next = { focus() { document.activeElement = next; } };
-  const activeFilter = { focus() { document.activeElement = activeFilter; } };
-  const paginationStatus = {};
-  const pager = {
-    contains: (element) => element === previous || element === next,
-    querySelector: (selector) => ({
-      '[data-page-step="-1"]': previous,
-      '[data-page-step="1"]': next,
-      '.social-page-status': paginationStatus
-    })[selector]
-  };
   const elements = {
     newsFeed: {},
     socialFeed: { querySelectorAll: () => [] },
-    socialFeedPager: pager,
     shareStreakBtn: button(),
     shareXpBtn: button(),
     sharePrestigeBtn: button()
@@ -45,7 +29,6 @@ function setup({ direct, serve, auth } = {}) {
   let writeError = null;
   let authChanged;
   let currentUser = null;
-  const document = { addEventListener: noop, getElementById: (id) => elements[id], querySelector: () => activeFilter, querySelectorAll: () => [] };
   const firebase = {
     database: () => ({ ref: (path = '') => ({
       on(event, receive, cancel) {
@@ -65,13 +48,6 @@ function setup({ direct, serve, auth } = {}) {
       async update(changes) {
         assert.equal(path, '');
         updates.push(copy(changes));
-      },
-      async transaction(update) {
-        if (writeError) throw writeError;
-        const value = update(reactions.get(path) ?? null);
-        if (value === null) reactions.delete(path);
-        else reactions.set(path, value);
-        transactions.push({ path, value });
       }
     }) })
   };
@@ -85,11 +61,15 @@ function setup({ direct, serve, auth } = {}) {
       static now() { return date; }
       constructor(...args) { super(...(args.length ? args : [date])); }
     },
-    document,
+    document: {
+      addEventListener: noop,
+      getElementById: (id) => elements[id],
+      querySelectorAll: () => []
+    },
     setInterval: noop, setTimeout: noop, switchTab: noop,
     showToast: (text) => toasts.push(text),
     showAdminPane: noop, _showLevelUpModalNow: noop, openSettings: noop, confirmResetAll: noop,
-    CODES: [], NLSecurity: { esc: String, isAdmin: () => false, sha256: (value) => createHash('sha256').update(value).digest('hex') },
+    CODES: [], NLSecurity: { esc: String, isAdmin: () => false },
     state: { name: 'Eva.Test', streakFactor: 4, totalXP: 123 },
     getCurrentRank: () => ({ icon: '⭐', name: 'Rang A' }),
     nextPostId: () => ++nextId,
@@ -108,8 +88,7 @@ function setup({ direct, serve, auth } = {}) {
   run('nlRenderRail = () => {}; nlPostKey = () => "post" + nextPostId();');
 
   return {
-    context, run, elements, calls, writes, updates, transactions, reactions, saves, toasts, subscriptions, callbacks,
-    previous, next, activeFilter, paginationStatus, document,
+    context, run, elements, calls, writes, updates, saves, toasts, subscriptions, callbacks,
     changeUser(user) { currentUser = user; authChanged(user); },
     emit(path, value) { callbacks.get(path).receive(snapshot(value)); },
     deny(path) {
@@ -140,102 +119,6 @@ test('static news and social subscribe immediately and render initial and live c
   assert.doesNotMatch(client.elements.socialFeed.innerHTML, /Live aktualisiert/);
   client.run('switchTab("social")');
   assert.deepEqual(client.subscriptions, ['news', 'social', 'social']);
-  assert.deepEqual(client.calls, []);
-});
-
-test('community pagination reaches beyond the old cap and clamps after live deletes; filters and news are independent', () => {
-  const client = setup({ direct: true });
-  client.run('nlBindSocialFeeds()');
-  client.emit('news', { pinned: { text: 'Wichtig' }, _pinned: { key: 'pinned' } });
-  const news = client.elements.newsFeed.innerHTML;
-  const posts = Object.fromEntries(Array.from({ length: 65 }, (_, i) => {
-    const n = String(i + 1).padStart(2, '0');
-    return ['post' + n, { text: 'Eintrag ' + n, ts: 1, name: i % 2 ? 'Eva.Test' : 'Taylor' }];
-  }));
-  client.emit('social', { ...posts, bad: { text: 'Gelöscht', name: 'Taylor', deleted: true } });
-  const visible = () => [...client.elements.socialFeed.innerHTML.matchAll(/Eintrag (\d+)/g)].map(([, n]) => Number(n));
-  assert.deepEqual(visible(), Array.from({ length: 12 }, (_, i) => 65 - i));
-  assert.doesNotMatch(client.elements.socialFeed.innerHTML, /Gelöscht/);
-  assert.equal(client.paginationStatus.textContent, 'Seite 1 von 6');
-  assert.equal(client.previous.disabled, true);
-  assert.equal(client.next.disabled, false);
-
-  client.document.activeElement = client.next;
-  client.run('for (let i = 0; i < 6; i++) nlMoveFeedPage(1)');
-  assert.deepEqual(visible(), [5, 4, 3, 2, 1]);
-  assert.equal(client.paginationStatus.textContent, 'Seite 6 von 6');
-  assert.equal(client.next.disabled, true);
-  assert.equal(client.document.activeElement, client.previous);
-
-  client.emit('social', Object.fromEntries(Object.entries(posts).slice(0, 14)));
-  assert.equal(client.paginationStatus.textContent, 'Seite 2 von 2');
-  assert.deepEqual(visible(), [2, 1]);
-  client.run('nlSetFeedFilter("mine")');
-  assert.deepEqual(visible(), [14, 12, 10, 8, 6, 4, 2]);
-  assert.equal(client.elements.socialFeedPager.hidden, true);
-  assert.equal(client.document.activeElement, client.activeFilter);
-  client.run('nlSetFeedFilter("all")');
-  assert.equal(client.paginationStatus.textContent, 'Seite 1 von 2');
-  assert.equal(client.elements.newsFeed.innerHTML, news);
-});
-
-test('news reactions use the direct Firebase path, replace or toggle one emoji, and leave the pin untouched', async () => {
-  const client = setup({ direct: true });
-  client.run('nlBindSocialFeeds()');
-  const me = 'nl_' + createHash('sha256').update('Eva.Test').digest('hex');
-  const path = `news/same/reactions/${me}`;
-  const news = { same: { text: 'Wichtig', ts: 1 }, _pinned: { key: 'same' } };
-  client.emit('news', news);
-  client.emit('social', { same: { name: 'Taylor', text: 'Auch hier' } });
-  assert.match(client.elements.socialFeed.innerHTML, /id="reactions-same"/);
-  assert.match(client.elements.newsFeed.innerHTML, /id="news-reactions-same"/);
-  assert.match(client.elements.newsFeed.innerHTML, /Angepinnt/);
-
-  for (const [key, index] of [['_pinned', 1], ['missing', 1], ['same/no', 1], ['same', 9], ['same', 'constructor']]) {
-    await client.run(`reactNews(${JSON.stringify(key)}, ${JSON.stringify(index)})`);
-  }
-  assert.deepEqual(client.transactions, []);
-  await Promise.all([client.run('reactNews("same", 1)'), client.run('reactNews("same", 1)')]);
-  await client.run('reactNews("same", 3)');
-  client.emit('news', { ...news, same: { ...news.same, reactions: { [me]: '🔥', another: '🔥' } } });
-  assert.match(client.elements.newsFeed.innerHTML, /reactNews\('same',3\)" aria-pressed="true" aria-label="Feuer: 2"/);
-  assert.doesNotMatch(client.elements.newsFeed.innerHTML, new RegExp(me));
-  await client.run('reactNews("same", 3)');
-  assert.deepEqual(client.transactions, [{ path, value: '👍' }, { path, value: '🔥' }, { path, value: null }]);
-  assert.equal(client.reactions.size, 0);
-
-  client.failWrites(true);
-  await client.run('reactNews("same", 3)');
-  assert.match(client.toasts.at(-1), /nicht gespeichert/);
-  client.failWrites(false);
-  await client.run('reactNews("same", 3)');
-  assert.equal(client.reactions.get(path), '🔥', 'failed writes release the pending reaction');
-  client.run('state.name = ""; nlRenderTimeline()');
-  assert.match(client.elements.newsFeed.innerHTML, /react-count.*🔥 2/);
-  assert.doesNotMatch(client.elements.newsFeed.innerHTML, /reactNews\(/);
-  await client.run('reactNews("same", 3)');
-  assert.equal(client.transactions.length, 4);
-  assert.deepEqual(client.calls, []);
-});
-
-test('hosted news reactions reuse the Firebase session and stop if the account changes before it is ready', async () => {
-  const client = setup({ direct: false });
-  client.run('nlBindSocialFeeds()');
-  client.emit('news', { item: { text: 'Neu' } });
-  client.context.nlSyncFirebaseSession = async () => false;
-  await client.run('reactNews("item", 1)');
-  assert.match(client.toasts.at(-1), /PIN/);
-  assert.deepEqual(client.transactions, []);
-  client.context.nlSyncFirebaseSession = async () => {
-    client.context.state.name = 'Taylor';
-    return true;
-  };
-  await client.run('reactNews("item", 1)');
-  assert.deepEqual(client.transactions, []);
-  client.context.nlSyncFirebaseSession = async () => true;
-  await client.run('reactNews("item", 1)');
-  const uid = 'nl_' + createHash('sha256').update('Taylor').digest('hex');
-  assert.deepEqual(client.transactions, [{ path: `news/item/reactions/${uid}`, value: '👍' }]);
   assert.deepEqual(client.calls, []);
 });
 

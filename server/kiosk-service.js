@@ -132,7 +132,9 @@ function ensureAvatar(account, nowMs) {
   }
   // Später ergänzte Slots (Schmuck, Kostüm, Rahmen, Titel) bei bestehenden Avataren auffüllen.
   for (const slot of Object.keys(DEFAULT_AVATAR)) {
-    if (account.avatar[slot] === undefined) account.avatar[slot] = DEFAULT_AVATAR[slot];
+    if (BY_ID[DEFAULT_AVATAR[slot]]?.slot === slot && BY_ID[account.avatar[slot]]?.slot !== slot) {
+      account.avatar[slot] = DEFAULT_AVATAR[slot];
+    } else if (account.avatar[slot] === undefined) account.avatar[slot] = DEFAULT_AVATAR[slot];
   }
   if (!/^nl-[a-f0-9]{16}$/.test(account.avatar.seed || '')) {
     account.avatar.seed = 'nl-' + randomBytes(8).toString('hex');
@@ -324,6 +326,7 @@ function publicAccount(account, nowMs) {
     gender: account.gender || null,
     avatarGender: account.avatarGender || null,
     avatarCreated: !!account.avatarCreated,
+    avatarStandardSaved: account.avatarStandardSaved === true,
     leaderboardConsent: typeof account.leaderboardConsent === 'boolean' ? account.leaderboardConsent : null,
     lbToggles: Number.isSafeInteger(account.lbToggles) ? account.lbToggles : null,
     undercoverUnlocked: !!account.grants?.['achievement:ach-undercover'],
@@ -352,7 +355,7 @@ function leaderboardProfile(account, input, nowMs) {
     ? value.replace(/[\u0000-\u001f\u007f<>]/g, '').slice(0, limit) : '';
   const stat = (value) => Math.max(0, Math.min(5000000, Math.trunc(Number(value) || 0)));
   return {
-    name: account.name, xp: stat(account.xp), totalXP: stat(account.totalXP), kohle: stat(account.kohle),
+    name: account.name, xp: stat(account.xp), totalXP: stat(account.totalXP),
     prestige: stat(account.prestige), gender: AVATAR_GENDERS.has(account.gender) ? account.gender : 'female',
     avatar: account.avatar || null, updated: nowMs,
     ...Object.fromEntries(['rank', 'module', 'moduleFull', 'activeTitle', 'activeTitleId', 'titlePos']
@@ -360,7 +363,7 @@ function leaderboardProfile(account, input, nowMs) {
     ...Object.fromEntries(['badges', 'achievements', 'streakFactor', 'streakMax', 'activityPos', 'streakCount',
       'weeklyCount', 'officeMapStreak', 'officeMapTotal'].map((key) => [key, stat(input[key])])),
     showcase: Array.isArray(input.showcase) ? input.showcase.slice(0, 3).filter((item) => item?.id && item?.name)
-      .map((item) => ({ id: text(item.id, 80), emoji: text(item.emoji, 16), name: text(item.name, 80) })) : []
+      .map((item) => ({ id: text(item.id, 80), emoji: text(item.emoji, 16), name: text(item.name, 80), ...(item.secret === true ? { secret: true } : {}) })) : []
   };
 }
 
@@ -490,12 +493,13 @@ function catalogPayload(account, nowMs, config) {
   let nextAvailabilityAt = null;
   const items = ITEMS.map((entry) => {
     const item = effectiveItem(entry, config);
-    if (item.isVisible && item.season) {
-      for (const time of [Date.parse(item.season.startsAt), Date.parse(item.season.endsAt)]) {
+    const discount = discounts[entry.id] || item.discount || null;
+    for (const window of item.isVisible ? [item.season, discount] : []) {
+      for (const time of [Date.parse(window?.startsAt), Date.parse(window?.endsAt)]) {
         if (time > nowMs && (nextAvailabilityAt === null || time < nextAvailabilityAt)) nextAvailabilityAt = time;
       }
     }
-    return offerOf({ ...seasonalItem(item, nowMs), discount: discounts[entry.id] || item.discount || null }, nowMs);
+    return offerOf({ ...seasonalItem(item, nowMs), discount }, nowMs);
   }).filter((entry) => entry.isVisible || entry.isCore || !!account.owned[entry.id] || avatar[entry.slot] === entry.id);
   return {
     serverTime: nowMs,
@@ -738,10 +742,14 @@ function createKioskService(store, options) {
       });
     },
 
-    async adminAccountActivity(name) {
+    async adminAccountActivity(name, includeWallet = false) {
       const account = await store.get(name);
       if (!account || !accountExists(account)) throw fail(404, 'NO_ACCOUNT');
-      return { createdAt: account.createdAt || null, lastLoginAt: account.lastLoginAt || null };
+      return {
+        createdAt: account.createdAt || null,
+        lastLoginAt: account.lastLoginAt || null,
+        ...(includeWallet && Number.isSafeInteger(account.kohle) && account.kohle >= 0 ? { kohle: account.kohle } : {})
+      };
     },
 
     async accountStats() {
@@ -836,11 +844,16 @@ function createKioskService(store, options) {
           const id = incoming[slot];
           const item = BY_ID[id];
           if (!item || item.slot !== slot) throw fail(400, 'SLOT');
-          if (!owns(account, id)) throw fail(403, 'NOT_OWNED');
+          if (account.avatar?.[slot] !== id && !owns(account, id)) throw fail(403, 'NOT_OWNED');
           if (item.basePrice > 0 && account.owned[id]?.source !== 'starter' && account.avatar?.[slot] !== id) paid = true;
           next[slot] = id;
         }
         if (paid && !admin && !eligible(account)) throw fail(403, 'LOCKED');
+        const standard = BY_ID[body.standardPart];
+        if ((admin || eligible(account)) && standard?.isCore && standard.basePrice === 0 &&
+            next[standard.slot] === standard.id && account.avatar?.[standard.slot] !== standard.id) {
+          account.avatarStandardSaved = true;
+        }
         next.version = account.avatarVersion + 1;
         next.updatedAt = now();
         account.avatar = next;
@@ -889,6 +902,9 @@ function createKioskService(store, options) {
           const threshold = { 'ach-buy_1': 1, 'ach-buy_5': 5, 'ach-buy_10': 10 }[body.id];
           if (threshold && publicAccount(account, time).purchasedIds.length < threshold) throw fail(403, 'PURCHASE_COUNT');
           if (body.id === 'ach-undercover' && (account.lbToggles || 0) < 10) throw fail(403, 'CONSENT_COUNT');
+          if (body.id === 'ach-avatar_anlegen' && !account.avatarStandardSaved && !account.grants?.['achievement:ach-avatar_anlegen']) {
+            throw fail(403, 'AVATAR_NOT_SAVED');
+          }
         }
         const prior = account.grants?.[grant.id] || grant.legacy?.map((id) => account.grants?.[id]).find(Boolean);
         if (!prior || !grant.direct) {

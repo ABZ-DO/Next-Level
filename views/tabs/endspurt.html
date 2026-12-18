@@ -1,43 +1,31 @@
 <!-- TAB: Endspurt -->
 <div class="tab-panel" id="tab-endspurt">
-  <div class="endspurt-hero" id="endspurtHero">
-    <div class="endspurt-art" aria-hidden="true">
-      <svg viewBox="0 0 360 260" fill="none" focusable="false">
-        <path d="M2 223h98M28 202h81M70 181h48M246 48h111M263 70h77M276 92h46" stroke="currentColor" stroke-opacity=".28" stroke-width="2" stroke-linecap="round"/>
-        <g transform="translate(143 47) skewX(-13)">
-          <path d="M0 166V0h161v108H0" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M0 0h40v36H0zm80 0h40v36H80zm80 0h1v36h-1zM40 36h40v36H40zm80 0h41v36h-41zM0 72h40v36H0zm80 0h40v36H80z" fill="currentColor"/>
-        </g>
-      </svg>
-    </div>
+  <div class="tile-title">
+    <span class="icon" aria-hidden="true">🏁</span> Endspurt
     <button type="button" class="gear-btn challenge-gear" id="endspurtGear" onclick="openEndspurtEditor('')" hidden aria-label="Checklistenpunkt hinzufügen" title="Checklistenpunkt hinzufügen">＋</button>
-    <div class="endspurt-hero-copy">
-      <p class="endspurt-kicker" id="endspurtKicker">Das Finale</p>
-      <h2 id="endspurtTitle">Dein Endspurt</h2>
-      <p class="endspurt-lead" id="endspurtLead">Die letzten Aufgaben vor dem Abschied. Du entscheidest, womit du anfängst.</p>
-      <div class="endspurt-launch" id="endspurtLaunch" hidden>
-        <button type="button" class="btn endspurt-start" onclick="nlStartEndspurt()">Endspurt starten <span aria-hidden="true">→</span></button>
-        <span id="endspurtIntroCount"></span>
-      </div>
-    </div>
   </div>
   <p class="hint" id="endspurtNote" hidden></p>
-  <section class="endspurt-board" id="endspurtBoard" aria-labelledby="endspurtTasks" hidden>
-    <div class="endspurt-board-top">
-      <h3 id="endspurtTasks" tabindex="-1">Alle Aufgaben</h3>
-      <span class="endspurt-progress" id="endspurtProgress" role="status"></span>
+  <div class="endspurt-finale-layout">
+    <div class="endspurt-progress">
+      <span id="endspurtProgress" role="status" aria-atomic="true"></span>
+      <span id="endspurtGoal"></span>
     </div>
-    <div class="endspurt-track" id="endspurtMeter" role="progressbar" aria-label="Endspurt-Fortschritt" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">
-      <div id="endspurtFill"></div>
-    </div>
-    <div class="endspurt-grid" id="endspurtGrid"></div>
-  </section>
-  <p class="endspurt-goal" id="endspurtGoal" hidden>
-    <span aria-hidden="true">🏆</span> <span id="endspurtGoalText"></span>
-  </p>
-  <details class="endspurt-admin" id="endspurtAdmin" hidden>
-    <summary>Checkliste verwalten</summary>
-    <div id="endspurtAdminList"></div>
-    <button type="button" class="btn btn-ghost btn-sm" onclick="openEndspurtEditor('')">Punkt hinzufügen</button>
-  </details>
+    <progress class="endspurt-track" id="endspurtFill" max="1" value="0" aria-label="Fortschritt im Endspurt" hidden></progress>
+    <div class="endspurt-stage" id="endspurtGrid"></div>
+    <dialog class="endspurt-confirm" id="endspurtConfirm" aria-labelledby="endspurtConfirmTitle" aria-describedby="endspurtConfirmText">
+      <form method="dialog">
+        <h3 id="endspurtConfirmTitle">Aufgabe erledigt?</h3>
+        <p id="endspurtConfirmText"></p>
+        <div class="endspurt-confirm-actions">
+          <button type="submit" class="btn btn-ghost" value="cancel" autofocus>Noch nicht</button>
+          <button type="submit" class="btn btn-gold" value="done">Ja, erledigt</button>
+        </div>
+      </form>
+    </dialog>
+    <details class="endspurt-admin" id="endspurtAdmin" hidden>
+      <summary>Checkliste verwalten</summary>
+      <div id="endspurtAdminList"></div>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="openEndspurtEditor('')">Punkt hinzufügen</button>
+    </details>
+  </div>
 </div>

@@ -10,7 +10,7 @@ const { badgeDefaults } = require('./badge-defaults');
 const SOCIAL_DAILY = new Set(['streak', 'xp', 'prestige']);
 const SOCIAL_KINDS = new Set([...SOCIAL_DAILY, 'kiosk', 'rank', 'prestige-up', 'unlock', 'share']);
 const berlinDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' });
-const BOARD_PUBLIC = 'name xp totalXP kohle rank prestige module moduleFull badges achievements gender avatar profilePic showcase activeTitle activeTitleId titlePos updated streakFactor streakMax activityPos streakCount weeklyCount officeMapStreak officeMapTotal isArchived isTestUser'.split(' ');
+const BOARD_PUBLIC = 'name xp totalXP rank prestige module moduleFull badges achievements gender avatar profilePic showcase activeTitle activeTitleId titlePos updated streakFactor streakMax activityPos streakCount weeklyCount officeMapStreak officeMapTotal isArchived isTestUser'.split(' ');
 const { createBadgeRedemption } = require('./badge-redemption');
 const { readKeepHashes, proofMatches } = require('./admin-proof');
 const SESSION_SECONDS = 24 * 60 * 60;
@@ -219,7 +219,7 @@ function createApp(options) {
         return send(res, 200, { token, admin, expiresAt });
       }
       if (req.method === 'GET' && url.pathname === '/api/stats/accounts') {
-        await requireSession(req);
+        if (!(await hasAdmin(req))) await requireSession(req);
         return send(res, 200, await service.accountStats());
       }
       if (req.method === 'POST' && url.pathname === '/api/me/leaderboard-consent') {
@@ -325,7 +325,28 @@ function createApp(options) {
         await requireAdmin(req);
         const name = cleanAccountName(url.searchParams.get('name'));
         if (!name) return send(res, 400, { code: 'NAME' });
-        return send(res, 200, await service.adminAccountActivity(name));
+        return send(res, 200, await service.adminAccountActivity(name, url.searchParams.get('include') === 'wallet'));
+      }
+      if (req.method === 'GET' && url.pathname === '/api/admin/leaderboard-profile') {
+        await requireAdmin(req);
+        const name = cleanAccountName(url.searchParams.get('name'));
+        if (!name) return send(res, 400, { code: 'NAME' });
+        if (typeof options.store.adminLeaderboardProfile !== 'function') return send(res, 503, { code: 'PROFILE_UNAVAILABLE' });
+        const archive = url.searchParams.get('archive') === '1';
+        const test = url.searchParams.get('test') === '1';
+        const [profile, activity] = await Promise.allSettled([
+          options.store.adminLeaderboardProfile(name, { archive, test }),
+          archive || test ? null : service.adminAccountActivity(name, true)
+        ]);
+        if (profile.status === 'rejected' && activity.status === 'rejected' && activity.reason?.code !== 'NO_ACCOUNT') {
+          throw profile.reason;
+        }
+        return send(res, 200, {
+          ...(profile.status === 'fulfilled' && profile.value),
+          dates: activity.status === 'fulfilled' ? activity.value : null,
+          incomplete: profile.status === 'rejected' || !!profile.value?.incomplete ||
+            (activity.status === 'rejected' && activity.reason?.code !== 'NO_ACCOUNT')
+        });
       }
       if (req.method === 'POST' && url.pathname === '/api/me/personal-code') {
         const body = await readBody(req);
