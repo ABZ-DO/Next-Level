@@ -44,6 +44,12 @@
             <button type="button" data-basic-hair="hair-short" aria-pressed="false" onclick="tryBasicAvatarHair('hair-short')">Kurz</button>
             <button type="button" data-basic-hair="hair-long" aria-pressed="false" onclick="tryBasicAvatarHair('hair-long')">Lang</button>
           </div>
+          <div id="kioskBeardTint" class="kiosk-beard-tint" hidden>
+            <label for="kioskBeardTintInput">Bartfarbe
+              <input type="color" id="kioskBeardTintInput" value="#f4f1ea" oninput="setSantaBeardTint(this.value)" />
+            </label>
+            <p>Der Weihnachtsmannbart kostet 2.500 Kohle. Danach färbst du ihn hier.</p>
+          </div>
           <p class="kiosk-stage-note" id="kioskStageNote">Anprobieren ändert nur die Vorschau. Gekaufte Teile behältst du für immer.</p>
           <div id="kioskPending" class="kiosk-pending"></div>
           <div class="kiosk-preview-actions">

@@ -934,6 +934,10 @@ function createKioskService(store, options) {
           if (item.basePrice > 0 && account.owned[id]?.source !== 'starter' && account.avatar?.[slot] !== id) paid = true;
           next[slot] = id;
         }
+        const tint = String(incoming.beardTint || '').replace('#', '').toLowerCase();
+        if (/^[0-9a-f]{6}$/.test(tint) && (next.costume === 'costume-santa-beard' || next.costume === 'costume-santa')) {
+          next.beardTint = tint;
+        }
         if (paid && !admin && !eligible(account)) throw fail(403, 'LOCKED');
         const standard = BY_ID[body.standardPart];
         if ((admin || eligible(account)) && standard?.isCore && standard.basePrice === 0 &&

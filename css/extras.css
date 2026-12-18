@@ -171,9 +171,9 @@ html.light-mode #tab-social {
 #tab-social #socialFeed { display:flex; flex-direction:column; gap:8px; padding:12px var(--social-pad) var(--social-pad); }
 #tab-social #socialFeed .feed-post { display:grid; grid-template-columns:auto minmax(0, 1fr); align-items:end; gap:12px; min-width:0; padding:10px 12px 0 4px; border:1px solid var(--card-border); border-radius:12px; background:var(--social-quiet); }
 #tab-social #socialFeed .feed-body { padding-bottom:10px; }
-#tab-social #socialFeed .social-face:not(.social-face-initial) { align-self:end; width:108px; height:128px; margin:0; border:0; border-radius:0; background:none; box-shadow:none; overflow:hidden; }
+#tab-social #socialFeed .social-face:not(.social-face-initial) { align-self:end; width:108px; height:128px; margin:0; border:0; border-radius:0; background:#283459; box-shadow:none; overflow:hidden; }
 #tab-social #socialFeed .social-face:not(.social-face-initial) svg { width:100%; height:100%; display:block; object-fit:contain; object-position:center bottom; }
-#tab-social #socialFeed .social-face svg rect[width="280"] { display:none; }
+#tab-social #socialFeed .social-face svg rect[width="280"] { fill:#283459; }
 #tab-social .feed-post.fresh { animation:social-new-post 1s ease-out; }
 @keyframes social-new-post { from { background:var(--social-accent-bg); } }
 #tab-social .feed-body { display:flex; flex-direction:column; min-width:0; min-height:100%; }

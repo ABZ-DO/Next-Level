@@ -29,7 +29,7 @@ const JEWELRY = [
   ['jewelry-brow', 'Augenbrauenpiercing', 'Silberner Stab an der Braue.', 150, 'brow']
 ];
 const COSTUMES = [
-  ['costume-santa-beard', 'Weihnachtsmannbart', 'Weiß und mächtig.', 250, { facialHairVariant: 'beardMajestic', facialHairProbability: 100, facialHairColor: 'f4f1ea' }],
+  ['costume-santa-beard', 'Weihnachtsmannbart', 'Mächtiger Bart. Nach dem Kauf färbst du ihn mit dem Farbwähler.', 2500, { facialHairVariant: 'beardMajestic', facialHairProbability: 100, facialHairColor: 'f4f1ea' }],
   ['costume-santa-suit', 'Weihnachtsmannanzug', 'Rot mit weißem Kragen.', 300, { clothesVariant: 'collarAndSweater', clothesProbability: 100, clothesColor: 'c4302b' }],
   ['costume-santa', 'Weihnachtsmann komplett', 'Mütze, Bart und Anzug in einem.', 600, { topVariant: 'winterHat03', topProbability: 100, hatColor: 'c4302b', facialHairVariant: 'beardMajestic', facialHairProbability: 100, facialHairColor: 'f4f1ea', clothesVariant: 'collarAndSweater', clothesProbability: 100, clothesColor: 'c4302b' }],
   ['costume-bunny', 'Osterhasenohren', 'Zwei lange Ohren für die Osterzeit.', 250, { overlay: 'bunny' }]
@@ -374,6 +374,8 @@ function migrateAvatar(avatar) {
       if (BY_ID[avatar[slot]] && BY_ID[avatar[slot]].slot === slot) next[slot] = avatar[slot];
     }
     if (typeof avatar.seed === 'string') next.seed = avatar.seed;
+    const tint = String(avatar.beardTint || '').replace('#', '').toLowerCase();
+    if (/^[0-9a-f]{6}$/.test(tint)) next.beardTint = tint;
     return next;
   }
   const pick = (value) => {

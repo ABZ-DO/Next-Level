@@ -25,6 +25,8 @@ function normalizeKioskAvatar(avatar) {
     else if (kioskAvatarSlotsById.get(legacy[slot]) === slot) next[slot] = legacy[slot];
   }
   if (typeof avatar.seed === 'string' && /^nl-[a-z0-9-]{1,40}$/.test(avatar.seed)) next.seed = avatar.seed;
+  const tint = String(avatar.beardTint || '').replace('#', '').toLowerCase();
+  if (/^[0-9a-f]{6}$/.test(tint)) next.beardTint = tint;
   return next;
 }
 

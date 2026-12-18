@@ -246,6 +246,8 @@
     if (avatar.style === 'avataaars') next.style = 'avataaars';
     if (avatar.styleVersion === '11.2.0') next.styleVersion = '11.2.0';
     if (typeof avatar.seed === 'string' && /^nl-[a-z0-9-]{1,40}$/.test(avatar.seed)) next.seed = avatar.seed;
+    const tint = String(avatar.beardTint || '').replace('#', '').toLowerCase();
+    if (/^[0-9a-f]{6}$/.test(tint)) next.beardTint = tint;
     if (slots.every((key) => !next[key]) && !next.seed) return null;
     return next;
   }

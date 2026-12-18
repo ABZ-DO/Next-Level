@@ -702,6 +702,15 @@ function paintBasicHair(group, selected) {
   });
 }
 
+function setSantaBeardTint(value) {
+  const hex = String(value || '').replace('#', '').toLowerCase();
+  if (!/^[0-9a-f]{6}$/.test(hex) || !kioskDraft) return;
+  kioskDraft.beardTint = hex;
+  const stage = document.getElementById('kioskStagePreview');
+  if (stage) delete stage._look;
+  renderKioskDraft();
+}
+
 function tryBasicAvatarHair(id) {
   const item = kioskItem(id);
   if (item && ['hair-short', 'hair-long'].includes(id)) tryKioskItem(item);
@@ -753,7 +762,8 @@ function kioskChangedParts(before, after) {
 }
 
 function draftDirty(account = kioskShopAccount()) {
-  return !!(account && kioskDraft && kioskChangedParts(account.avatar, kioskDraft).length);
+  const tint = (kioskDraft?.beardTint || '') !== (account?.avatar?.beardTint || '');
+  return !!(account && kioskDraft && (kioskChangedParts(account.avatar, kioskDraft).length || tint));
 }
 
 function draftUnowned(account = kioskShopAccount()) {
@@ -832,6 +842,13 @@ function renderKioskDraft(animateSlot) {
     const text = dirty ? 'Anprobe' : 'Gespeichert';
     if (status.textContent !== text) status.textContent = text;
     status.classList.toggle('dirty', dirty);
+  }
+  const tintBox = document.getElementById('kioskBeardTint');
+  const santa = kioskDraft && (kioskDraft.costume === 'costume-santa-beard' || kioskDraft.costume === 'costume-santa');
+  if (tintBox) tintBox.hidden = !santa;
+  const tintInput = document.getElementById('kioskBeardTintInput');
+  if (tintInput && document.activeElement !== tintInput) {
+    tintInput.value = '#' + (kioskDraft?.beardTint || 'f4f1ea');
   }
   const stageTitle = document.getElementById('kioskStageTitle');
   if (stageTitle) {

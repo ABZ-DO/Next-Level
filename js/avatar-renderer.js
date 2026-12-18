@@ -109,6 +109,12 @@ function avatarOptions(avatar) {
       if (key !== 'overlay' && key !== 'frame') options[key] = costume[key];
     });
   }
+  const tint = String(look.beardTint || '').replace('#', '').toLowerCase();
+  if (/^[0-9a-f]{6}$/.test(tint) && (look.costume === 'costume-santa-beard' || look.costume === 'costume-santa')) {
+    options.facialHairColor = tint;
+    options.facialHairProbability = 100;
+    options.facialHairVariant = options.facialHairVariant || 'beardMajestic';
+  }
   return options;
 }
 

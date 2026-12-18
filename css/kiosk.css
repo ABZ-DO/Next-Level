@@ -37,6 +37,11 @@
 .kiosk-stage-kicker { font-size:0.68rem; letter-spacing:0.08em; text-transform:uppercase; color:var(--text-muted); }
 .kiosk-stage-name { font-family:var(--font-accent); font-size:1.35rem; font-weight:800; color:var(--cream); }
 .kiosk-stage-note { margin:4px 0 0; color:var(--text-muted); font-size:0.82rem; }
+.kiosk-beard-tint { margin:8px 0 0; }
+.kiosk-beard-tint[hidden] { display:none; }
+.kiosk-beard-tint label { display:flex; align-items:center; justify-content:center; gap:8px; color:var(--cream); font:700 .78rem var(--font-main); }
+.kiosk-beard-tint input[type="color"] { width:42px; height:28px; padding:0; border:1px solid var(--card-border); border-radius:6px; background:transparent; cursor:pointer; }
+.kiosk-beard-tint p { margin:4px 0 0; color:var(--text-muted); font-size:.72rem; line-height:1.4; text-align:center; }
 
 .kiosk-filters { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
 .kiosk-filter { border:1px solid var(--card-border); background:rgba(255,255,255,0.04); color:var(--text-muted); border-radius:999px; padding:6px 12px; font-family:var(--font-main); font-size:0.75rem; font-weight:700; cursor:pointer; }
